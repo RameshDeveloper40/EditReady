@@ -8,6 +8,7 @@ struct EditorView: View {
     private let agentBridge: AgentBridge
     @State private var isImporting = false
     @State private var isGenerationPresented = false
+    @State private var isShortcutsPresented = false
     @State private var isVersionsPresented = false
     @State private var isTranscriptVisible = true
 
@@ -83,6 +84,9 @@ struct EditorView: View {
         .sheet(isPresented: $isVersionsPresented) {
             VersionsPanelView(viewModel: viewModel)
         }
+        .sheet(isPresented: $isShortcutsPresented) {
+            ShortcutEditorView(viewModel: viewModel)
+        }
         .task { await viewModel.load() }
         .task { await agentBridge.run() }
         .onDisappear { viewModel.tearDown() }
@@ -105,28 +109,33 @@ struct EditorView: View {
             Spacer()
             HStack(spacing: 8) {
                 Button("Import Media", systemImage: "square.and.arrow.down") { isImporting = true }
-                    .keyboardShortcut("i", modifiers: [.command])
+                    .keyboardShortcut(for: .importMedia, in: viewModel)
                     .help("Import media (⌘I)")
                     .accessibilityIdentifier("toolbar.import")
                 Button("Undo", systemImage: "arrow.uturn.backward") {
                     Task { await viewModel.undo() }
                 }
                 .disabled(!viewModel.canUndo)
-                .keyboardShortcut("z", modifiers: [.command])
-                .help("Undo (⌘Z)")
+                .keyboardShortcut(for: .undo, in: viewModel)
+                .help("Undo (\(viewModel.shortcutBinding(for: .undo).displayName))")
                 .accessibilityIdentifier("toolbar.undo")
                 Button("Redo", systemImage: "arrow.uturn.forward") {
                     Task { await viewModel.redo() }
                 }
                 .disabled(!viewModel.canRedo)
-                .keyboardShortcut("z", modifiers: [.command, .shift])
-                .help("Redo (⇧⌘Z)")
+                .keyboardShortcut(for: .redo, in: viewModel)
+                .help("Redo (\(viewModel.shortcutBinding(for: .redo).displayName))")
                 .accessibilityIdentifier("toolbar.redo")
                 Button("Versions", systemImage: "clock.arrow.circlepath") {
                     isVersionsPresented = true
                 }
                 .help("Named versions and checkpoints")
                 .accessibilityIdentifier("toolbar.versions")
+                Button("Shortcuts", systemImage: "keyboard") {
+                    isShortcutsPresented = true
+                }
+                .help("Keyboard shortcuts")
+                .accessibilityIdentifier("toolbar.shortcuts")
                 Button("Transcript", systemImage: "text.bubble") {
                     isTranscriptVisible.toggle()
                 }
@@ -209,7 +218,7 @@ struct EditorView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .keyboardShortcut("e", modifiers: [.command])
+        .keyboardShortcut(for: .export, in: viewModel)
         .accessibilityIdentifier("toolbar.export")
         .accessibilityLabel("Export")
     }
@@ -284,8 +293,8 @@ struct EditorView: View {
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(.space, modifiers: [])
-                .help("Play or pause (Space)")
+                .keyboardShortcut(for: .playPause, in: viewModel)
+                .help("Play or pause (\(viewModel.shortcutBinding(for: .playPause).displayName))")
                 .accessibilityLabel(viewModel.isPlaying ? "Pause" : "Play")
                 .accessibilityIdentifier("transport.play")
                 Button("Forward 5 seconds", systemImage: "goforward.5") { viewModel.skip(by: 5) }

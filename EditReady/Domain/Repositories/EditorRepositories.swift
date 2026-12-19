@@ -26,3 +26,8 @@ nonisolated protocol TimelineVersionRepository {
     func save(_ version: TimelineVersion) async throws
     func delete(versionID: UUID) async throws
 }
+
+nonisolated protocol ShortcutSettingsRepository {
+    func load() async throws -> ShortcutSettings?
+    func save(_ settings: ShortcutSettings) async throws
+}

@@ -281,6 +281,7 @@ struct TestHarness {
     let timelineRepository = StubTimelineRepository()
     let timelineVersionRepository = StubTimelineVersionRepository()
     let settingsRepository = StubProjectSettingsRepository()
+    let shortcutSettingsRepository = StubShortcutSettingsRepository()
     let playbackService = StubPlaybackService()
     let exportService = StubExportService()
     let transcriptionService = StubTranscriptionService()
@@ -305,6 +306,8 @@ struct TestHarness {
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
             saveCanvasUseCase: SaveCanvasUseCase(settingsRepository: settingsRepository),
+            loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase(repository: shortcutSettingsRepository),
+            saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             timelineVersionRepository: timelineVersionRepository,
             playbackService: playbackService,
             exportService: exportService,

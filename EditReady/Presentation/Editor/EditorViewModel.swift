@@ -10,6 +10,8 @@ final class EditorViewModel {
     private(set) var timeline: Timeline = .empty
     private(set) var projectName = RenameProjectUseCase.defaultName
     private(set) var canvas: CanvasSize = .defaultCanvas
+    private(set) var shortcutSettings: ShortcutSettings = .default
+    private(set) var shortcutConflicts: [ShortcutConflict] = []
     private(set) var player = AVPlayer()
     private(set) var playheadSeconds: Double = 0
     private(set) var isPlaying = false
@@ -39,6 +41,8 @@ final class EditorViewModel {
     let resolveMediaURLUseCase: ResolveMediaURLUseCase
     private let renameProjectUseCase: RenameProjectUseCase
     private let saveCanvasUseCase: SaveCanvasUseCase
+    let loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase
+    let saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase
     let timelineVersionRepository: any TimelineVersionRepository
     private let playbackService: any TimelinePlaybackService
     private let exportService: any TimelineExportService
@@ -72,6 +76,8 @@ final class EditorViewModel {
         resolveMediaURLUseCase: ResolveMediaURLUseCase,
         renameProjectUseCase: RenameProjectUseCase,
         saveCanvasUseCase: SaveCanvasUseCase,
+        loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase,
+        saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase,
         timelineVersionRepository: any TimelineVersionRepository,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
@@ -93,6 +99,8 @@ final class EditorViewModel {
         self.resolveMediaURLUseCase = resolveMediaURLUseCase
         self.renameProjectUseCase = renameProjectUseCase
         self.saveCanvasUseCase = saveCanvasUseCase
+        self.loadShortcutSettingsUseCase = loadShortcutSettingsUseCase
+        self.saveShortcutSettingsUseCase = saveShortcutSettingsUseCase
         self.timelineVersionRepository = timelineVersionRepository
         self.playbackService = playbackService
         self.exportService = exportService
@@ -167,6 +175,7 @@ final class EditorViewModel {
             timeline = project.timeline
             installTimeObserver()
             await loadVersions()
+            await loadShortcutSettings()
             await refreshPreview()
             await loadThumbnails(for: project.media)
             await loadWaveforms(for: project.media)
@@ -646,6 +655,14 @@ final class EditorViewModel {
 
     func editVersions(_ change: (inout [TimelineVersion]) -> Void) {
         change(&versions)
+    }
+
+    func editShortcutSettings(_ change: (inout ShortcutSettings) -> Void) {
+        change(&shortcutSettings)
+    }
+
+    func setShortcutConflicts(_ conflicts: [ShortcutConflict]) {
+        shortcutConflicts = conflicts
     }
 
     func rememberAutomaticSnapshot(_ timeline: Timeline?) {
