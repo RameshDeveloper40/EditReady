@@ -11,3 +11,10 @@ nonisolated protocol TimelineRepository {
     func loadTimeline() async throws -> Timeline
     func save(_ timeline: Timeline) async throws
 }
+
+nonisolated protocol ProjectSettingsRepository {
+    func loadProjectName() async throws -> String?
+    func saveProjectName(_ name: String) async throws
+    func loadLastSpeechScript() async throws -> String?
+    func saveLastSpeechScript(_ script: String) async throws
+}

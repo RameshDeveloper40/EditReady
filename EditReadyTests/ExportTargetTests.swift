@@ -1,0 +1,77 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import EditReady
+
+@Suite("Export target")
+struct ExportTargetTests {
+    @Test func qualityHasNoLimit() {
+        #expect(ExportTarget.quality.fileLengthLimit == nil)
+        #expect(ExportTarget.quality.label == "Best quality")
+    }
+
+    @Test func megabytesBecomeByteLimit() {
+        let target = ExportTarget(megabytes: 25)
+        let expected: Int64 = 25 * 1024 * 1024
+        #expect(target.fileLengthLimit == expected, "actual \(String(describing: target.fileLengthLimit))")
+        #expect(target.label == "Target 25 MB")
+    }
+
+    @Test func nonPositiveFallsBackToQuality() {
+        #expect(ExportTarget(megabytes: 0) == .quality)
+        #expect(ExportTarget(megabytes: -5) == .quality)
+    }
+}
+
+@Suite("Export target editor flow")
+@MainActor
+struct ExportTargetEditorFlowTests {
+    @Test func exportPassesTargetToService() async {
+        let harness = TestHarness()
+        harness.mediaLibrary.assets = [MediaAsset(name: "Clip", duration: 5, kind: .video)]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [
+                TimelineClip(
+                    assetID: harness.mediaLibrary.assets[0].id,
+                    sourceRange: TimeRange(start: 0, duration: 5)
+                )
+            ]
+        )
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        viewModel.exportTargetMegabytes = 25
+
+        await viewModel.exportVideo(to: URL(fileURLWithPath: "/tmp/out.mp4"))
+
+        #expect(harness.exportService.exportedTargets.last?.megabytes == 25)
+        viewModel.tearDown()
+    }
+
+    @Test func realExportHonorsTargetSize() async throws {
+        let sourceURL = try await TestMovieFactory.makeMovie()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+        let timeline = Timeline(
+            clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 1))]
+        )
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+
+        let writtenURL = try await AVTimelineExportService(
+            mediaLibrary: PipelineMediaLibrary(mediaURL: sourceURL)
+        ).export(
+            timeline: timeline,
+            captions: [],
+            range: nil,
+            target: ExportTarget(megabytes: 5),
+            to: outputURL
+        )
+
+        let size = try FileManager.default.attributesOfItem(atPath: writtenURL.path)[.size] as? Int64 ?? 0
+        #expect(size > 0)
+        #expect(size <= 5 * 1024 * 1024)
+        let duration = try await AVURLAsset(url: writtenURL).load(.duration)
+        #expect(abs(duration.seconds - 1) < 0.3)
+    }
+}

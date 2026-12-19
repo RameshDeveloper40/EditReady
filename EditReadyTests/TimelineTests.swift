@@ -118,6 +118,179 @@ struct TimelineTests {
     }
 }
 
+@Suite("Timeline audio tracks")
+struct TimelineAudioTrackTests {
+    private func makeAudioClip(start: Double, duration: Double, sourceStart: Double = 0) -> TimelineAudioClip {
+        TimelineAudioClip(
+            assetID: UUID(),
+            sourceRange: TimeRange(start: sourceStart, duration: duration),
+            timelineStart: start
+        )
+    }
+
+    @Test func defaultTimelineHasOneAudioTrack() {
+        #expect(Timeline.empty.audioTracks.count == 1)
+        #expect(Timeline.empty.audioTracks[0].isEmpty)
+    }
+
+    @Test func appendAddsClipAndExtendsDuration() {
+        var timeline = Timeline.empty
+        let clip = makeAudioClip(start: 2, duration: 3)
+        let didAppend = timeline.appendAudioClip(clip, trackIndex: 0)
+        #expect(didAppend)
+        #expect(timeline.duration == 5)
+    }
+
+    @Test func appendRejectsOverlappingClip() {
+        var timeline = Timeline.empty
+        let didAppendFirst = timeline.appendAudioClip(makeAudioClip(start: 0, duration: 4), trackIndex: 0)
+        let didAppendOverlap = timeline.appendAudioClip(makeAudioClip(start: 3, duration: 2), trackIndex: 0)
+        #expect(didAppendFirst)
+        #expect(!didAppendOverlap)
+        #expect(timeline.audioTracks[0].count == 1)
+    }
+
+    @Test func appendAllowsAdjacentClips() {
+        var timeline = Timeline.empty
+        let didAppendFirst = timeline.appendAudioClip(makeAudioClip(start: 0, duration: 2), trackIndex: 0)
+        let didAppendSecond = timeline.appendAudioClip(makeAudioClip(start: 2, duration: 2), trackIndex: 0)
+        #expect(didAppendFirst)
+        #expect(didAppendSecond)
+        #expect(timeline.audioTracks[0].count == 2)
+    }
+
+    @Test func appendToMissingTrackIsRejected() {
+        var timeline = Timeline.empty
+        let didAppend = timeline.appendAudioClip(makeAudioClip(start: 0, duration: 1), trackIndex: 5)
+        #expect(!didAppend)
+    }
+
+    @Test func addAudioTrackReturnsNewIndex() {
+        var timeline = Timeline.empty
+        let index = timeline.addAudioTrack()
+        #expect(index == 1)
+        #expect(timeline.audioTracks.count == 2)
+    }
+
+    @Test func removeAudioTrackKeepsAtLeastOne() {
+        var timeline = Timeline.empty
+        timeline.removeAudioTrack(at: 0)
+        #expect(timeline.audioTracks.count == 1)
+        _ = timeline.addAudioTrack()
+        timeline.removeAudioTrack(at: 0)
+        #expect(timeline.audioTracks.count == 1)
+    }
+
+    @Test func removeAudioTrackDropsItsClips() {
+        var timeline = Timeline.empty
+        _ = timeline.addAudioTrack()
+        _ = timeline.appendAudioClip(makeAudioClip(start: 0, duration: 1), trackIndex: 1)
+        timeline.removeAudioTrack(at: 1)
+        #expect(timeline.allAudioClips.isEmpty)
+    }
+
+    @Test func deleteAudioClipRemovesIt() {
+        var timeline = Timeline.empty
+        let clip = makeAudioClip(start: 0, duration: 1)
+        _ = timeline.appendAudioClip(clip, trackIndex: 0)
+        timeline.deleteAudioClip(id: clip.id)
+        #expect(timeline.allAudioClips.isEmpty)
+        #expect(timeline.duration == 0)
+    }
+
+    @Test func moveAudioClipRepositions() {
+        var timeline = Timeline.empty
+        let clip = makeAudioClip(start: 0, duration: 2)
+        _ = timeline.appendAudioClip(clip, trackIndex: 0)
+        let didMove = timeline.moveAudioClip(id: clip.id, toTimelineStart: 5)
+        #expect(didMove)
+        #expect(timeline.audioClip(id: clip.id)?.timelineStart == 5)
+    }
+
+    @Test func moveAudioClipRejectsOverlap() {
+        var timeline = Timeline.empty
+        let first = makeAudioClip(start: 0, duration: 2)
+        _ = timeline.appendAudioClip(first, trackIndex: 0)
+        _ = timeline.appendAudioClip(makeAudioClip(start: 4, duration: 2), trackIndex: 0)
+        let didMove = timeline.moveAudioClip(id: first.id, toTimelineStart: 3)
+        #expect(!didMove)
+        #expect(timeline.audioClip(id: first.id)?.timelineStart == 0)
+    }
+
+    @Test func moveAudioClipClampsToZero() {
+        var timeline = Timeline.empty
+        let clip = makeAudioClip(start: 2, duration: 1)
+        _ = timeline.appendAudioClip(clip, trackIndex: 0)
+        let didMove = timeline.moveAudioClip(id: clip.id, toTimelineStart: -5)
+        #expect(didMove)
+        #expect(timeline.audioClip(id: clip.id)?.timelineStart == 0)
+    }
+
+    @Test func trimAudioLeadingKeepsRemainingAudioInPlace() {
+        var timeline = Timeline.empty
+        let clip = makeAudioClip(start: 2, duration: 4)
+        _ = timeline.appendAudioClip(clip, trackIndex: 0)
+        timeline.trimAudioClip(id: clip.id, edge: .leading, by: 1, assetDuration: 10)
+        let trimmed = timeline.audioClip(id: clip.id)
+        #expect(trimmed?.sourceRange == TimeRange(start: 1, duration: 3))
+        #expect(trimmed?.timelineStart == 3)
+    }
+
+    @Test func trimAudioTrailingClampsToAssetDuration() {
+        var timeline = Timeline.empty
+        let clip = makeAudioClip(start: 0, duration: 2)
+        _ = timeline.appendAudioClip(clip, trackIndex: 0)
+        timeline.trimAudioClip(id: clip.id, edge: .trailing, by: 50, assetDuration: 3)
+        #expect(timeline.audioClip(id: clip.id)?.sourceRange == TimeRange(start: 0, duration: 3))
+    }
+
+    @Test func trimAudioRejectsOverlap() {
+        var timeline = Timeline.empty
+        let first = makeAudioClip(start: 0, duration: 2)
+        _ = timeline.appendAudioClip(first, trackIndex: 0)
+        _ = timeline.appendAudioClip(makeAudioClip(start: 2.5, duration: 2), trackIndex: 0)
+        timeline.trimAudioClip(id: first.id, edge: .trailing, by: 1, assetDuration: 10)
+        #expect(timeline.audioClip(id: first.id)?.sourceRange.duration == 2)
+    }
+
+    @Test func splitAudioClipProducesTwo() {
+        var timeline = Timeline.empty
+        let clip = makeAudioClip(start: 1, duration: 4)
+        _ = timeline.appendAudioClip(clip, trackIndex: 0)
+        let didSplit = timeline.splitAudioClip(id: clip.id, at: 3)
+        #expect(didSplit)
+        #expect(timeline.audioTracks[0].count == 2)
+        #expect(timeline.audioTracks[0][0].sourceRange == TimeRange(start: 0, duration: 2))
+        #expect(timeline.audioTracks[0][1].sourceRange == TimeRange(start: 2, duration: 2))
+        #expect(timeline.audioTracks[0][1].timelineStart == 3)
+    }
+
+    @Test func splitAudioTooCloseToEdgeIsRejected() {
+        var timeline = Timeline.empty
+        let clip = makeAudioClip(start: 0, duration: 2)
+        _ = timeline.appendAudioClip(clip, trackIndex: 0)
+        let didSplitAtStart = timeline.splitAudioClip(id: clip.id, at: 0.01)
+        let didSplitAtEnd = timeline.splitAudioClip(id: clip.id, at: 1.99)
+        #expect(!didSplitAtStart)
+        #expect(!didSplitAtEnd)
+        #expect(timeline.audioTracks[0].count == 1)
+    }
+
+    @Test func durationUsesLongestTrack() {
+        var timeline = Timeline.empty
+        _ = timeline.appendAudioClip(makeAudioClip(start: 10, duration: 5), trackIndex: 0)
+        #expect(timeline.duration == 15)
+    }
+
+    @Test func emptyOnlyWhenAllTracksEmpty() {
+        var timeline = Timeline.empty
+        _ = timeline.appendAudioClip(makeAudioClip(start: 0, duration: 1), trackIndex: 0)
+        #expect(!timeline.isEmpty)
+        timeline.deleteAudioClip(id: timeline.audioTracks[0][0].id)
+        #expect(timeline.isEmpty)
+    }
+}
+
 @Suite("Timeline history")
 struct TimelineHistoryTests {
     private func makeTimeline() -> Timeline {

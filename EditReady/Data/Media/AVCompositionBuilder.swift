@@ -49,6 +49,28 @@ struct AVCompositionBuilder {
             }
             cursor = cursor + sourceRange.duration
         }
+        for audioTrackClips in timeline.audioTracks where !audioTrackClips.isEmpty {
+            let compositionAudioTrack = composition.addMutableTrack(
+                withMediaType: .audio,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+            )
+            for clip in audioTrackClips {
+                let url = try await mediaLibrary.url(for: clip.assetID)
+                let didAccess = url.startAccessingSecurityScopedResource()
+                defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+                let asset = AVURLAsset(url: url)
+                guard let track = try await asset.loadTracks(withMediaType: .audio).first else { continue }
+                let sourceRange = CMTimeRange(
+                    start: clip.sourceRange.start.cmTime,
+                    duration: clip.sourceRange.duration.cmTime
+                )
+                try compositionAudioTrack?.insertTimeRange(
+                    sourceRange,
+                    of: track,
+                    at: clip.timelineStart.cmTime
+                )
+            }
+        }
         return composition
     }
 }

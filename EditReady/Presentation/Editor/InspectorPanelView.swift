@@ -3,6 +3,8 @@ import SwiftUI
 enum InspectorMode: String, CaseIterable, Identifiable {
     case chat = "Chat"
     case transcript = "Transcript"
+    case graphics = "Graphics"
+    case color = "Color"
 
     var id: String { rawValue }
 }
@@ -22,13 +24,31 @@ struct InspectorPanelView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .accessibilityIdentifier("inspector.modePicker")
             .padding(10)
             Divider().overlay(ColorPalette.border)
             switch mode {
             case .chat:
-                AgentChatPanelView(viewModel: chatViewModel)
+                AgentChatPanelView(
+                    viewModel: chatViewModel,
+                    onAttachSelection: {
+                        chatViewModel.attachReferences(editorViewModel.currentAgentReferences())
+                    },
+                    mentionCandidates: {
+                        editorViewModel.agentMentionCandidates()
+                    }
+                )
             case .transcript:
-                TranscriptPanelView(viewModel: editorViewModel)
+                TranscriptPanelView(
+                    viewModel: editorViewModel,
+                    onAttachToAgent: { word in
+                        chatViewModel.attachReferences([editorViewModel.agentReference(for: word)])
+                    }
+                )
+            case .graphics:
+                TitleInspectorView(editorViewModel: editorViewModel)
+            case .color:
+                ColorInspectorView(editorViewModel: editorViewModel)
             }
         }
         .background(ColorPalette.sidebarBackground)

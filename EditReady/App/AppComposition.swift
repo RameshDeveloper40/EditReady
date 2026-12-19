@@ -1,3 +1,4 @@
+import Foundation
 import OSLog
 import SwiftData
 
@@ -5,33 +6,77 @@ struct AppComposition {
     let modelContainer: ModelContainer
     let editorViewModel: EditorViewModel
     let agentChatViewModel: AgentChatViewModel
+    let agentBridge: AgentBridge
 
     init(inMemory: Bool = false) {
         let container = Self.makeModelContainer(inMemory: inMemory)
         let mediaLibrary = SwiftDataMediaLibraryRepository(modelContext: container.mainContext)
         let timelineRepository = SwiftDataTimelineRepository(modelContext: container.mainContext)
+        let settingsRepository = SwiftDataProjectSettingsRepository(modelContext: container.mainContext)
         let editor = EditorViewModel(
             importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
             loadProjectUseCase: LoadProjectUseCase(
                 mediaLibrary: mediaLibrary,
-                timelineRepository: timelineRepository
+                timelineRepository: timelineRepository,
+                settingsRepository: settingsRepository
             ),
             saveTimelineUseCase: SaveTimelineUseCase(timelineRepository: timelineRepository),
             removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
+            renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
             playbackService: AVTimelinePlaybackService(mediaLibrary: mediaLibrary),
             exportService: AVTimelineExportService(mediaLibrary: mediaLibrary),
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),
             documentExportService: FileDocumentExportService(),
-            thumbnailService: AVMediaThumbnailService(mediaLibrary: mediaLibrary)
+            thumbnailService: AVMediaThumbnailService(mediaLibrary: mediaLibrary),
+            waveformService: AVWaveformService(mediaLibrary: mediaLibrary),
+            generationConfigurationStore: KeychainGenerationConfigurationStore(),
+            generationProviderFactory: AgentGenerationProviderFactory(
+                httpClient: URLSessionHTTPDataClient(),
+                downloadDirectory: Self.generatedMediaDirectory()
+            ),
+            stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory()),
+            sceneDetectionService: AVSceneDetectionService(mediaLibrary: mediaLibrary),
+            loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
+            saveSpeechScriptUseCase: SaveSpeechScriptUseCase(settingsRepository: settingsRepository)
         )
         modelContainer = container
         editorViewModel = editor
-        agentChatViewModel = AgentChatViewModel(editor: editor)
+        agentChatViewModel = AgentChatViewModel(
+            editor: editor,
+            modelConfigurationStore: KeychainAgentModelConfigurationStore(),
+            interpreterFactory: OpenAICompatibleInterpreterFactory(
+                httpClient: URLSessionHTTPDataClient()
+            )
+        )
+        agentBridge = AgentBridge(
+            locations: .standard(applicationSupport: Self.applicationSupportDirectory()),
+            actions: editor
+        )
+    }
+
+    private static func applicationSupportDirectory() -> URL {
+        FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first ?? FileManager.default.temporaryDirectory
+    }
+
+    private static func generatedMediaDirectory() -> URL {
+        let baseDirectory = FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first ?? FileManager.default.temporaryDirectory
+        return baseDirectory.appendingPathComponent("EditReady/Generated Media", isDirectory: true)
     }
 
     private static func makeModelContainer(inMemory: Bool) -> ModelContainer {
-        let schema = Schema([MediaAssetModel.self, TimelineClipModel.self])
+        let schema = Schema([
+            MediaAssetModel.self,
+            TimelineClipModel.self,
+            TimelineAudioClipModel.self,
+            TimelineAudioTrackModel.self,
+            TimelineTitleModel.self,
+            ProjectSettingsModel.self
+        ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
         do {
             return try ModelContainer(for: schema, configurations: [configuration])

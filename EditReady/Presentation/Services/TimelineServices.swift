@@ -8,7 +8,7 @@ protocol TimelinePlaybackService {
 
 @MainActor
 protocol TimelineExportService {
-    func export(timeline: Timeline, captions: [CaptionCue], to url: URL) async throws -> URL
+    func export(timeline: Timeline, captions: [CaptionCue], range: TimeRange?, target: ExportTarget, to url: URL) async throws -> URL
 }
 
 @MainActor
@@ -19,4 +19,18 @@ protocol TranscriptionService {
 @MainActor
 protocol DocumentExportService {
     func write(_ text: String, to url: URL) async throws
+}
+
+@MainActor
+protocol WaveformService {
+    func peaks(for assetID: UUID, bucketCount: Int) async throws -> [Float]
+}
+
+@MainActor
+protocol SceneDetectionService {
+    func detectSceneCuts(in assetID: UUID) async throws -> [Double]
+}
+
+nonisolated protocol StillImageMaterializer {
+    func materialize(imageURL: URL, duration: Double) async throws -> URL
 }

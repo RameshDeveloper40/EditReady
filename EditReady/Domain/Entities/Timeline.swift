@@ -20,14 +20,41 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Sendable {
     let id: UUID
     let assetID: UUID
     var sourceRange: TimeRange
+    var colorCorrection: ColorCorrection
 
-    init(id: UUID = UUID(), assetID: UUID, sourceRange: TimeRange) {
+    init(
+        id: UUID = UUID(),
+        assetID: UUID,
+        sourceRange: TimeRange,
+        colorCorrection: ColorCorrection = .neutral
+    ) {
         self.id = id
         self.assetID = assetID
         self.sourceRange = sourceRange
+        self.colorCorrection = colorCorrection
     }
 
     var duration: Double { sourceRange.duration }
+}
+
+nonisolated struct TimelineAudioClip: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let assetID: UUID
+    var sourceRange: TimeRange
+    var timelineStart: Double
+
+    init(id: UUID = UUID(), assetID: UUID, sourceRange: TimeRange, timelineStart: Double) {
+        self.id = id
+        self.assetID = assetID
+        self.sourceRange = sourceRange
+        self.timelineStart = max(0, timelineStart)
+    }
+
+    var duration: Double { sourceRange.duration }
+
+    var timelineRange: TimeRange {
+        TimeRange(start: timelineStart, duration: sourceRange.duration)
+    }
 }
 
 nonisolated enum TimelineClipEdge: Sendable {
@@ -39,18 +66,40 @@ nonisolated struct Timeline: Equatable, Sendable {
     private static let minimumClipDuration = 0.05
 
     private(set) var clips: [TimelineClip]
+    private(set) var audioTracks: [[TimelineAudioClip]]
+    private(set) var titles: [MotionGraphicsTemplate]
 
-    init(clips: [TimelineClip] = []) {
+    init(
+        clips: [TimelineClip] = [],
+        audioTracks: [[TimelineAudioClip]] = [],
+        titles: [MotionGraphicsTemplate] = []
+    ) {
         self.clips = clips
+        self.audioTracks = audioTracks.isEmpty ? [[]] : audioTracks
+        self.titles = titles
     }
 
     static let empty = Timeline()
 
-    var duration: Double {
+    var videoDuration: Double {
         clips.reduce(0) { $0 + $1.duration }
     }
 
-    var isEmpty: Bool { clips.isEmpty }
+    var allAudioClips: [TimelineAudioClip] {
+        audioTracks.flatMap { $0 }
+    }
+
+    var duration: Double {
+        max(
+            videoDuration,
+            allAudioClips.map(\.timelineRange.end).max() ?? 0,
+            titles.map(\.timelineRange.end).max() ?? 0
+        )
+    }
+
+    var isEmpty: Bool {
+        clips.isEmpty && allAudioClips.isEmpty
+    }
 
     func index(of clipID: UUID) -> Int? {
         clips.firstIndex { $0.id == clipID }
@@ -88,12 +137,14 @@ nonisolated struct Timeline: Equatable, Sendable {
         clips[index] = TimelineClip(
             id: clip.id,
             assetID: clip.assetID,
-            sourceRange: TimeRange(start: clip.sourceRange.start, duration: localTime)
+            sourceRange: TimeRange(start: clip.sourceRange.start, duration: localTime),
+            colorCorrection: clip.colorCorrection
         )
         clips.insert(
             TimelineClip(
                 assetID: clip.assetID,
-                sourceRange: TimeRange(start: clip.sourceRange.start + localTime, duration: clip.duration - localTime)
+                sourceRange: TimeRange(start: clip.sourceRange.start + localTime, duration: clip.duration - localTime),
+                colorCorrection: clip.colorCorrection
             ),
             at: index + 1
         )
@@ -111,6 +162,37 @@ nonisolated struct Timeline: Equatable, Sendable {
             let newEnd = min(max(range.start + Self.minimumClipDuration, range.end + delta), assetDuration)
             clips[index].sourceRange = TimeRange(start: range.start, duration: newEnd - range.start)
         }
+    }
+
+    @discardableResult
+    mutating func splitSource(at sourceTime: Double, assetID: UUID) -> Bool {
+        guard let index = clips.firstIndex(where: {
+            $0.assetID == assetID && $0.sourceRange.contains(sourceTime)
+        }) else { return false }
+        let clip = clips[index]
+        let localTime = sourceTime - clip.sourceRange.start
+        guard localTime > Self.minimumClipDuration,
+              clip.duration - localTime > Self.minimumClipDuration else { return false }
+        clips[index] = TimelineClip(
+            id: clip.id,
+            assetID: clip.assetID,
+            sourceRange: TimeRange(start: clip.sourceRange.start, duration: localTime),
+            colorCorrection: clip.colorCorrection
+        )
+        clips.insert(
+            TimelineClip(
+                assetID: clip.assetID,
+                sourceRange: TimeRange(start: sourceTime, duration: clip.sourceRange.end - sourceTime),
+                colorCorrection: clip.colorCorrection
+            ),
+            at: index + 1
+        )
+        return true
+    }
+
+    mutating func setColorCorrection(_ correction: ColorCorrection, clipID: UUID) {
+        guard let index = index(of: clipID) else { return }
+        clips[index].colorCorrection = correction
     }
 
     mutating func cutSource(assetID: UUID, range: TimeRange) {
@@ -133,7 +215,8 @@ nonisolated struct Timeline: Equatable, Sendable {
                     TimelineClip(
                         id: clip.id,
                         assetID: clip.assetID,
-                        sourceRange: TimeRange(start: clipRange.start, duration: overlapStart - clipRange.start)
+                        sourceRange: TimeRange(start: clipRange.start, duration: overlapStart - clipRange.start),
+                        colorCorrection: clip.colorCorrection
                     )
                 )
             }
@@ -141,11 +224,139 @@ nonisolated struct Timeline: Equatable, Sendable {
                 remainingClips.append(
                     TimelineClip(
                         assetID: clip.assetID,
-                        sourceRange: TimeRange(start: overlapEnd, duration: clipRange.end - overlapEnd)
+                        sourceRange: TimeRange(start: overlapEnd, duration: clipRange.end - overlapEnd),
+                        colorCorrection: clip.colorCorrection
                     )
                 )
             }
         }
         clips = remainingClips
+    }
+
+    func title(id: UUID?) -> MotionGraphicsTemplate? {
+        guard let id else { return nil }
+        return titles.first { $0.id == id }
+    }
+
+    func activeTitle(at time: Double) -> MotionGraphicsTemplate? {
+        titles
+            .filter { $0.timelineRange.contains(time) }
+            .max { $0.timelineStart < $1.timelineStart }
+    }
+
+    mutating func appendTitle(_ title: MotionGraphicsTemplate) {
+        titles.append(title)
+        titles.sort { $0.timelineStart < $1.timelineStart }
+    }
+
+    mutating func updateTitle(_ title: MotionGraphicsTemplate) {
+        guard let index = titles.firstIndex(where: { $0.id == title.id }) else { return }
+        titles[index] = title
+        titles.sort { $0.timelineStart < $1.timelineStart }
+    }
+
+    mutating func deleteTitle(id: UUID) {
+        titles.removeAll { $0.id == id }
+    }
+
+    func audioTrackIndex(of clipID: UUID) -> Int? {
+        audioTracks.firstIndex { track in track.contains { $0.id == clipID } }
+    }
+
+    func audioClip(id: UUID) -> TimelineAudioClip? {
+        allAudioClips.first { $0.id == id }
+    }
+
+    func overlapsAudioClip(_ clip: TimelineAudioClip, trackIndex: Int) -> Bool {
+        guard audioTracks.indices.contains(trackIndex) else { return false }
+        return audioTracks[trackIndex].contains { existing in
+            existing.id != clip.id
+                && clip.timelineStart < existing.timelineRange.end
+                && existing.timelineStart < clip.timelineRange.end
+        }
+    }
+
+    @discardableResult
+    mutating func addAudioTrack() -> Int {
+        audioTracks.append([])
+        return audioTracks.count - 1
+    }
+
+    mutating func removeAudioTrack(at index: Int) {
+        guard audioTracks.indices.contains(index), audioTracks.count > 1 else { return }
+        audioTracks.remove(at: index)
+    }
+
+    @discardableResult
+    mutating func appendAudioClip(_ clip: TimelineAudioClip, trackIndex: Int) -> Bool {
+        guard audioTracks.indices.contains(trackIndex),
+              !overlapsAudioClip(clip, trackIndex: trackIndex) else { return false }
+        audioTracks[trackIndex].append(clip)
+        audioTracks[trackIndex].sort { $0.timelineStart < $1.timelineStart }
+        return true
+    }
+
+    mutating func deleteAudioClip(id: UUID) {
+        for trackIndex in audioTracks.indices {
+            audioTracks[trackIndex].removeAll { $0.id == id }
+        }
+    }
+
+    @discardableResult
+    mutating func moveAudioClip(id: UUID, toTimelineStart start: Double) -> Bool {
+        guard let trackIndex = audioTrackIndex(of: id),
+              let clipIndex = audioTracks[trackIndex].firstIndex(where: { $0.id == id }) else { return false }
+        var candidate = audioTracks[trackIndex][clipIndex]
+        candidate.timelineStart = max(0, start)
+        guard !overlapsAudioClip(candidate, trackIndex: trackIndex) else { return false }
+        audioTracks[trackIndex][clipIndex] = candidate
+        audioTracks[trackIndex].sort { $0.timelineStart < $1.timelineStart }
+        return true
+    }
+
+    mutating func trimAudioClip(id: UUID, edge: TimelineClipEdge, by delta: Double, assetDuration: Double) {
+        guard let trackIndex = audioTrackIndex(of: id),
+              let clipIndex = audioTracks[trackIndex].firstIndex(where: { $0.id == id }) else { return }
+        let range = audioTracks[trackIndex][clipIndex].sourceRange
+        var candidate = audioTracks[trackIndex][clipIndex]
+        switch edge {
+        case .leading:
+            let newStart = min(max(0, range.start + delta), range.end - Self.minimumClipDuration)
+            candidate.sourceRange = TimeRange(start: newStart, duration: range.end - newStart)
+            candidate.timelineStart = max(0, candidate.timelineStart + (newStart - range.start))
+        case .trailing:
+            let newEnd = min(max(range.start + Self.minimumClipDuration, range.end + delta), assetDuration)
+            candidate.sourceRange = TimeRange(start: range.start, duration: newEnd - range.start)
+        }
+        guard !overlapsAudioClip(candidate, trackIndex: trackIndex) else { return }
+        audioTracks[trackIndex][clipIndex] = candidate
+    }
+
+    @discardableResult
+    mutating func splitAudioClip(id: UUID, at timelineTime: Double) -> Bool {
+        guard let trackIndex = audioTrackIndex(of: id),
+              let clipIndex = audioTracks[trackIndex].firstIndex(where: { $0.id == id }) else { return false }
+        let clip = audioTracks[trackIndex][clipIndex]
+        let localTime = timelineTime - clip.timelineStart
+        guard localTime > Self.minimumClipDuration,
+              clip.sourceRange.duration - localTime > Self.minimumClipDuration else { return false }
+        audioTracks[trackIndex][clipIndex] = TimelineAudioClip(
+            id: clip.id,
+            assetID: clip.assetID,
+            sourceRange: TimeRange(start: clip.sourceRange.start, duration: localTime),
+            timelineStart: clip.timelineStart
+        )
+        audioTracks[trackIndex].insert(
+            TimelineAudioClip(
+                assetID: clip.assetID,
+                sourceRange: TimeRange(
+                    start: clip.sourceRange.start + localTime,
+                    duration: clip.sourceRange.duration - localTime
+                ),
+                timelineStart: timelineTime
+            ),
+            at: clipIndex + 1
+        )
+        return true
     }
 }

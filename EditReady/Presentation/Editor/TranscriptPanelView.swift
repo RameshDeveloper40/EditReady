@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct TranscriptPanelView: View {
     let viewModel: EditorViewModel
+    let onAttachToAgent: (TranscriptWord) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -88,7 +89,11 @@ struct TranscriptPanelView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(word.text)
+        .accessibilityHint("Seeks the playhead to this word")
         .contextMenu {
+            Button("Attach to Agent") { onAttachToAgent(word) }
+            Divider()
             Button("Delete from Timeline", role: .destructive) {
                 Task { await viewModel.deleteWord(word.id) }
             }

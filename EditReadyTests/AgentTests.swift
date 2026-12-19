@@ -2,6 +2,10 @@ import Foundation
 import Testing
 @testable import EditReady
 
+private struct StubAgentSettingsFailure: LocalizedError {
+    var errorDescription: String? { "Could not save" }
+}
+
 @MainActor
 private final class StubAgentEditorActions: AgentEditorActions {
     var executedCommands: [String] = []
@@ -26,6 +30,183 @@ private final class StubAgentEditorActions: AgentEditorActions {
     }
 
     func transcribeSelectedAsset() async { executedCommands.append("transcribe") }
+}
+
+final class StubAgentModelConfigurationStore: AgentModelConfigurationStore {
+    var configuration = AgentModelConfiguration.empty
+    var savedConfigurations: [AgentModelConfiguration] = []
+    var saveError: Error?
+
+    func load() throws -> AgentModelConfiguration {
+        configuration
+    }
+
+    func save(_ configuration: AgentModelConfiguration) throws {
+        if let saveError { throw saveError }
+        savedConfigurations.append(configuration)
+        self.configuration = configuration
+    }
+}
+
+enum StubAgentInterpreterOutcome: Sendable {
+    case plan(AgentPlan)
+    case invalidPlan
+    case requestFailure
+}
+
+struct StubAgentInterpreter: AgentCommandInterpreting {
+    let outcome: StubAgentInterpreterOutcome
+
+    func interpret(prompt: String) async throws -> AgentPlan {
+        switch outcome {
+        case .plan(let plan):
+            return plan
+        case .invalidPlan:
+            throw InvalidAgentPlanError.unknownCommand("explode")
+        case .requestFailure:
+            throw AgentInterpretationError.requestFailed(statusCode: 500, detail: nil)
+        }
+    }
+}
+
+final class StubAgentInterpreterFactory: AgentCommandInterpreterFactory {
+    var interpreter: (any AgentCommandInterpreting)?
+    var receivedConfigurations: [AgentModelConfiguration] = []
+
+    func makeInterpreter(configuration: AgentModelConfiguration) -> (any AgentCommandInterpreting)? {
+        receivedConfigurations.append(configuration)
+        return interpreter
+    }
+}
+
+@Suite("Model agent plan parsing")
+struct ModelAgentPlanParserTests {
+    private let parser = ParseModelAgentPlanUseCase()
+
+    @Test func parsesCommandsAndBuildsSummary() throws {
+        let plan = try parser.execute(#"{"commands":[{"type":"undo"},{"type":"showCaptions"}]}"#)
+        #expect(plan.commands == [.undo, .showCaptions])
+        #expect(plan.summary == AgentCommandSummary.make(for: [.undo, .showCaptions]))
+    }
+
+    @Test func ignoresModelProvidedSummary() throws {
+        let plan = try parser.execute(
+            #"{"summary":"Everything is fine","commands":[{"type":"deleteSelectedClip"}]}"#
+        )
+        #expect(plan.summary == "Deleted the selected clip.")
+    }
+
+    @Test func extractsJSONFromCodeFence() throws {
+        let plan = try parser.execute("```json\n{\"commands\":[{\"type\":\"redo\"}]}\n```")
+        #expect(plan.commands == [.redo])
+    }
+
+    @Test func rejectsUnknownCommand() {
+        #expect(throws: InvalidAgentPlanError.unknownCommand("explode")) {
+            try parser.execute(#"{"commands":[{"type":"explode"}]}"#)
+        }
+    }
+
+    @Test func rejectsMissingType() {
+        #expect(throws: InvalidAgentPlanError.missingCommandType) {
+            try parser.execute(#"{"commands":[{"seconds":1}]}"#)
+        }
+    }
+
+    @Test func rejectsEmptyPlan() {
+        #expect(throws: InvalidAgentPlanError.emptyPlan) {
+            try parser.execute(#"{"commands":[]}"#)
+        }
+    }
+
+    @Test func rejectsInvalidTrimSeconds() {
+        #expect(throws: InvalidAgentPlanError.missingTrimSeconds) {
+            try parser.execute(#"{"commands":[{"type":"trimSelectedLeading"}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.unsafeTrimSeconds(99)) {
+            try parser.execute(#"{"commands":[{"type":"trimSelectedTrailing","seconds":99}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.unsafeTrimSeconds(0)) {
+            try parser.execute(#"{"commands":[{"type":"trimSelectedTrailing","seconds":0}]}"#)
+        }
+    }
+
+    @Test func rejectsNonJSON() {
+        #expect(throws: InvalidAgentPlanError.invalidFormat) {
+            try parser.execute("I think you should undo.")
+        }
+    }
+}
+
+@Suite("OpenAI-compatible interpreter")
+struct OpenAICompatibleInterpreterTests {
+    private func makeInterpreter(client: StubHTTPDataClient) -> OpenAICompatibleCommandInterpreter {
+        OpenAICompatibleCommandInterpreter(
+            configuration: AgentModelConfiguration(
+                endpointURL: "https://api.example.com/v1/chat/completions",
+                modelName: "smart-model",
+                apiKey: "secret-key"
+            ),
+            httpClient: client
+        )
+    }
+
+    @Test func sendsChatRequestAndParsesPlan() async throws {
+        let client = StubHTTPDataClient()
+        client.enqueue(json: #"{"choices":[{"message":{"content":"{\"commands\":[{\"type\":\"splitAtPlayhead\"}]}"}}]}"#)
+
+        let plan = try await makeInterpreter(client: client).interpret(prompt: "split here")
+
+        #expect(plan.commands == [.splitAtPlayhead])
+        let request = try #require(client.requests.first)
+        #expect(request.url?.absoluteString == "https://api.example.com/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer secret-key")
+        let body = try #require(request.httpBody)
+        let payload = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(payload["model"] as? String == "smart-model")
+        let messages = try #require(payload["messages"] as? [[String: Any]])
+        #expect(messages.count == 2)
+        #expect(messages[0]["role"] as? String == "system")
+        #expect(messages[1]["content"] as? String == "split here")
+        #expect((payload["response_format"] as? [String: Any])?["type"] as? String == "json_object")
+    }
+
+    @Test func unconfiguredThrows() async {
+        let interpreter = OpenAICompatibleCommandInterpreter(
+            configuration: .empty,
+            httpClient: StubHTTPDataClient()
+        )
+        await #expect(throws: AgentInterpretationError.notConfigured) {
+            try await interpreter.interpret(prompt: "undo")
+        }
+    }
+
+    @Test func httpFailureSurfacesDetail() async {
+        let client = StubHTTPDataClient()
+        client.enqueue(json: #"{"error":{"message":"Bad key"}}"#, statusCode: 401)
+
+        await #expect(throws: AgentInterpretationError.requestFailed(statusCode: 401, detail: "Bad key")) {
+            try await makeInterpreter(client: client).interpret(prompt: "undo")
+        }
+    }
+
+    @Test func emptyChoicesThrows() async {
+        let client = StubHTTPDataClient()
+        client.enqueue(json: #"{"choices":[]}"#)
+
+        await #expect(throws: AgentInterpretationError.emptyResponse) {
+            try await makeInterpreter(client: client).interpret(prompt: "undo")
+        }
+    }
+
+    @Test func invalidPlanPropagates() async {
+        let client = StubHTTPDataClient()
+        client.enqueue(json: #"{"choices":[{"message":{"content":"{\"commands\":[{\"type\":\"explode\"}]}"}}]}"#)
+
+        await #expect(throws: InvalidAgentPlanError.unknownCommand("explode")) {
+            try await makeInterpreter(client: client).interpret(prompt: "boom")
+        }
+    }
 }
 
 @Suite("Agent command interpretation")
@@ -97,7 +278,7 @@ struct AgentChatViewModelTests {
 
     @Test func autoApplyExecutesCommands() async {
         let actions = StubAgentEditorActions()
-        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults())
+        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         await viewModel.send("Split at playhead")
         #expect(actions.executedCommands == ["split"])
         #expect(viewModel.messages.last?.role == .assistant)
@@ -105,7 +286,7 @@ struct AgentChatViewModelTests {
 
     @Test func manualModeProposesUntilApplied() async {
         let actions = StubAgentEditorActions()
-        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults())
+        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         viewModel.settings.autoApplyEdits = false
         await viewModel.send("Undo")
         #expect(actions.executedCommands.isEmpty)
@@ -117,7 +298,7 @@ struct AgentChatViewModelTests {
 
     @Test func discardingProposalDoesNotExecute() async {
         let actions = StubAgentEditorActions()
-        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults())
+        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         viewModel.settings.autoApplyEdits = false
         await viewModel.send("Redo")
         viewModel.discardPendingPlan()
@@ -126,29 +307,29 @@ struct AgentChatViewModelTests {
     }
 
     @Test func unsupportedPromptAddsErrorMessage() async {
-        let viewModel = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: makeDefaults())
+        let viewModel = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         await viewModel.send("Make it cinematic")
         #expect(viewModel.messages.last?.role == .error)
     }
 
     @Test func settingsPersistAcrossInstances() {
         let defaults = makeDefaults()
-        let first = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: defaults)
+        let first = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: defaults, modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         first.settings.autoApplyEdits = false
         first.settings.detailedReplies = true
-        let second = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: defaults)
+        let second = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: defaults, modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         #expect(second.settings == AgentSettings(autoApplyEdits: false, detailedReplies: true))
     }
 
     @Test func detailedRepliesAddsExplanation() async {
-        let viewModel = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: makeDefaults())
+        let viewModel = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         viewModel.settings.detailedReplies = true
         await viewModel.send("Move clip right")
         #expect(viewModel.messages.last?.text.contains("normal edit") == true)
     }
 
     @Test func sendIgnoresBlankPrompt() async {
-        let viewModel = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: makeDefaults())
+        let viewModel = AgentChatViewModel(editor: StubAgentEditorActions(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         let initialCount = viewModel.messages.count
         await viewModel.send("   ")
         #expect(viewModel.messages.count == initialCount)
@@ -156,15 +337,108 @@ struct AgentChatViewModelTests {
 
     @Test func sendUsesPromptField() async {
         let actions = StubAgentEditorActions()
-        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults())
+        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         viewModel.prompt = "Undo"
         await viewModel.send()
         #expect(actions.executedCommands == ["undo"])
     }
 
+    @Test func modelInterpreterPlanIsApplied() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(
+            outcome: .plan(AgentPlan(commands: [.undo], summary: "Undo."))
+        )
+        let viewModel = AgentChatViewModel(
+            editor: actions,
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.send("please undo")
+
+        #expect(actions.executedCommands == ["undo"])
+    }
+
+    @Test func invalidModelPlanIsRejectedWithoutFallback() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(outcome: .invalidPlan)
+        let viewModel = AgentChatViewModel(
+            editor: actions,
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.send("Undo")
+
+        #expect(actions.executedCommands.isEmpty)
+        #expect(viewModel.messages.last?.role == .error)
+        #expect(viewModel.messages.last?.text.contains("Nothing was applied") == true)
+    }
+
+    @Test func modelRequestFailureFallsBackToOfflineParser() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(outcome: .requestFailure)
+        let viewModel = AgentChatViewModel(
+            editor: actions,
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.send("Undo")
+
+        #expect(actions.executedCommands == ["undo"])
+    }
+
+    @Test func savingModelSettingsPersistsAndRebuildsInterpreter() {
+        let store = StubAgentModelConfigurationStore()
+        let factory = StubAgentInterpreterFactory()
+        let viewModel = AgentChatViewModel(
+            editor: StubAgentEditorActions(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: store,
+            interpreterFactory: factory
+        )
+        viewModel.isShowingModelSettings = true
+        viewModel.modelConfiguration = AgentModelConfiguration(
+            endpointURL: "https://api.example.com/v1/chat/completions",
+            modelName: "m",
+            apiKey: "k"
+        )
+
+        viewModel.saveModelSettings()
+
+        #expect(store.savedConfigurations == [viewModel.modelConfiguration])
+        #expect(factory.receivedConfigurations.count == 2)
+        #expect(!viewModel.isShowingModelSettings)
+        #expect(viewModel.modelSettingsError == nil)
+    }
+
+    @Test func modelSettingsSaveFailureKeepsSheetOpen() {
+        let store = StubAgentModelConfigurationStore()
+        store.saveError = StubAgentSettingsFailure()
+        let viewModel = AgentChatViewModel(
+            editor: StubAgentEditorActions(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: store,
+            interpreterFactory: StubAgentInterpreterFactory()
+        )
+        viewModel.isShowingModelSettings = true
+
+        viewModel.saveModelSettings()
+
+        #expect(viewModel.modelSettingsError == "Could not save")
+        #expect(viewModel.isShowingModelSettings)
+    }
+
     @Test func executesEveryCommandKind() async {
         let actions = StubAgentEditorActions()
-        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults())
+        let viewModel = AgentChatViewModel(editor: actions, defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         await viewModel.send(
             "remove filler words, split at playhead, delete clip, move clip left, "
                 + "trim 2 seconds, captions off, transcribe, redo"

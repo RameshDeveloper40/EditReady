@@ -70,7 +70,7 @@ nonisolated struct InterpretAgentCommandUseCase {
         guard !commands.isEmpty else {
             throw UnsupportedAgentRequest(prompt: prompt)
         }
-        return AgentPlan(commands: commands, summary: summary(for: commands))
+        return AgentPlan(commands: commands, summary: AgentCommandSummary.make(for: commands))
     }
 
     private func trimClause(after trimRange: Range<String.Index>, in text: String) -> String {
@@ -83,7 +83,10 @@ nonisolated struct InterpretAgentCommandUseCase {
         text.split { !$0.isNumber && $0 != "." }.compactMap { Double($0) }.first
     }
 
-    private func summary(for commands: [AgentCommand]) -> String {
+}
+
+nonisolated enum AgentCommandSummary {
+    static func make(for commands: [AgentCommand]) -> String {
         commands.map { command in
             switch command {
             case .removeFillerWords: return "Removed filler words."

@@ -27,12 +27,131 @@ final class TimelineClipModel {
     var sourceStart: Double
     var sourceDuration: Double
     var orderIndex: Int
+    var exposure: Double = 0
+    var contrast: Double = 1
+    var saturation: Double = 1
+    var temperature: Double = 0
 
-    init(id: UUID, assetID: UUID, sourceStart: Double, sourceDuration: Double, orderIndex: Int) {
+    init(
+        id: UUID,
+        assetID: UUID,
+        sourceStart: Double,
+        sourceDuration: Double,
+        orderIndex: Int,
+        exposure: Double = 0,
+        contrast: Double = 1,
+        saturation: Double = 1,
+        temperature: Double = 0
+    ) {
         self.id = id
         self.assetID = assetID
         self.sourceStart = sourceStart
         self.sourceDuration = sourceDuration
+        self.orderIndex = orderIndex
+        self.exposure = exposure
+        self.contrast = contrast
+        self.saturation = saturation
+        self.temperature = temperature
+    }
+}
+
+@Model
+final class ProjectSettingsModel {
+    var identifier: String
+    var projectName: String
+    var lastSpeechScript: String = ""
+
+    init(identifier: String, projectName: String, lastSpeechScript: String = "") {
+        self.identifier = identifier
+        self.projectName = projectName
+        self.lastSpeechScript = lastSpeechScript
+    }
+}
+
+@Model
+final class TimelineAudioTrackModel {
+    var trackIndex: Int
+
+    init(trackIndex: Int) {
+        self.trackIndex = trackIndex
+    }
+}
+
+@Model
+final class TimelineTitleModel {
+    var id: UUID
+    var style: String
+    var headline: String
+    var subheadline: String
+    var accentRed: Double
+    var accentGreen: Double
+    var accentBlue: Double
+    var accentAlpha: Double
+    var textRed: Double
+    var textGreen: Double
+    var textBlue: Double
+    var textAlpha: Double
+    var timelineStart: Double
+    var duration: Double
+
+    init(
+        id: UUID,
+        style: String,
+        headline: String,
+        subheadline: String,
+        accentRed: Double,
+        accentGreen: Double,
+        accentBlue: Double,
+        accentAlpha: Double,
+        textRed: Double,
+        textGreen: Double,
+        textBlue: Double,
+        textAlpha: Double,
+        timelineStart: Double,
+        duration: Double
+    ) {
+        self.id = id
+        self.style = style
+        self.headline = headline
+        self.subheadline = subheadline
+        self.accentRed = accentRed
+        self.accentGreen = accentGreen
+        self.accentBlue = accentBlue
+        self.accentAlpha = accentAlpha
+        self.textRed = textRed
+        self.textGreen = textGreen
+        self.textBlue = textBlue
+        self.textAlpha = textAlpha
+        self.timelineStart = timelineStart
+        self.duration = duration
+    }
+}
+
+@Model
+final class TimelineAudioClipModel {
+    var id: UUID
+    var assetID: UUID
+    var sourceStart: Double
+    var sourceDuration: Double
+    var timelineStart: Double
+    var trackIndex: Int
+    var orderIndex: Int
+
+    init(
+        id: UUID,
+        assetID: UUID,
+        sourceStart: Double,
+        sourceDuration: Double,
+        timelineStart: Double,
+        trackIndex: Int,
+        orderIndex: Int
+    ) {
+        self.id = id
+        self.assetID = assetID
+        self.sourceStart = sourceStart
+        self.sourceDuration = sourceDuration
+        self.timelineStart = timelineStart
+        self.trackIndex = trackIndex
         self.orderIndex = orderIndex
     }
 }

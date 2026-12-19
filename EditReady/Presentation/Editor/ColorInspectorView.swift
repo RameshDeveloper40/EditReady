@@ -1,0 +1,86 @@
+import SwiftUI
+
+struct ColorInspectorView: View {
+    let editorViewModel: EditorViewModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("COLOR")
+                    .font(Typography.sectionHeader())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                if let clipID = editorViewModel.selectedClipID {
+                    controls(forClipID: clipID)
+                } else {
+                    Text("Select a video clip on the timeline to grade it.")
+                        .font(Typography.caption())
+                        .foregroundStyle(ColorPalette.textSecondary)
+                }
+            }
+            .padding(12)
+        }
+        .background(ColorPalette.sidebarBackground)
+    }
+
+    private func controls(forClipID clipID: UUID) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            slider("Exposure", range: ColorCorrection.exposureRange, keyPath: \.exposure, clipID: clipID)
+            slider("Contrast", range: ColorCorrection.contrastRange, keyPath: \.contrast, clipID: clipID)
+            slider("Saturation", range: ColorCorrection.saturationRange, keyPath: \.saturation, clipID: clipID)
+            slider("Temperature", range: ColorCorrection.temperatureRange, keyPath: \.temperature, clipID: clipID)
+            HStack {
+                Spacer()
+                Button("Reset") {
+                    Task { await editorViewModel.resetColorCorrection(forClipID: clipID) }
+                }
+                .buttonStyle(EditorButtonStyle())
+                .disabled(editorViewModel.selectedClipCorrection.isNeutral)
+                .accessibilityIdentifier("color.reset")
+            }
+        }
+    }
+
+    private func slider(
+        _ title: String,
+        range: ClosedRange<Double>,
+        keyPath: WritableKeyPath<ColorCorrection, Double>,
+        clipID: UUID
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                Spacer()
+                Text(String(format: "%.2f", editorViewModel.selectedClipCorrection[keyPath: keyPath]))
+                    .font(Typography.mono())
+                    .foregroundStyle(ColorPalette.textPrimary)
+            }
+            Slider(
+                value: binding(keyPath: keyPath, clipID: clipID),
+                in: range,
+                onEditingChanged: { isEditing in
+                    if !isEditing {
+                        Task { await editorViewModel.commitColorCorrection() }
+                    }
+                }
+            )
+            .tint(ColorPalette.accent)
+            .accessibilityLabel(title)
+        }
+    }
+
+    private func binding(
+        keyPath: WritableKeyPath<ColorCorrection, Double>,
+        clipID: UUID
+    ) -> Binding<Double> {
+        Binding(
+            get: { editorViewModel.selectedClipCorrection[keyPath: keyPath] },
+            set: { newValue in
+                var correction = editorViewModel.selectedClipCorrection
+                correction[keyPath: keyPath] = newValue
+                editorViewModel.adjustColorCorrection(correction, forClipID: clipID)
+            }
+        )
+    }
+}
