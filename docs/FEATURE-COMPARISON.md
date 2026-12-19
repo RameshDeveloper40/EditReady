@@ -1,0 +1,149 @@
+# ChatCut vs EditReady
+
+Feature comparison and how each product works. Compiled from https://chatcut.io/ and its published documentation (docs index and full docs, December 2026), plus this repository's code and PRD.
+
+Legend: Supported = works in the product today. Partial = some of the capability exists. Not yet = planned with a linked ticket.
+
+## How ChatCut works
+
+ChatCut is a cloud-first AI video editor with a web app, desktop apps (macOS, Windows, Linux) and agent plugins.
+
+1. You sign in, create a project and upload or generate media. Media lives in ChatCut's cloud, with local media supported in Desktop.
+2. You ask the AI agent to edit in plain language, or edit manually on a multi-track timeline. The agent reads project context, plans changes and applies them as normal, undoable timeline edits.
+3. A transcript with word-level timings backs text-based editing. Deleting words cuts the matching video and audio.
+4. AI generation (video, image, motion graphics, voice, music, sound, avatars, lip sync, translation) runs on ChatCut-hosted models, paid with credits per generation.
+5. Reusable Skills package common jobs (speech cleanup, shorts, ads, packaging) into one-click workflows.
+6. Output goes to video, audio, subtitles, transparent graphics or editable NLE projects, or publishes directly to platforms.
+7. ChatCut Desktop runs a local MCP server (`chatcut_desktop`) so external coding agents (Claude Code, Codex, Cursor, Antigravity, Hermes, Grok, Manus, Muse) can drive the editor.
+
+## How EditReady works
+
+EditReady is a native, local-first macOS editor built with SwiftUI, SwiftData, AVFoundation and Apple Speech.
+
+1. Import media with the file picker. Access is persisted as security-scoped bookmarks in SwiftData, so the project reopens after relaunch without an account.
+2. The media pool lists, searches and manages assets. Adding one appends a clip to the timeline.
+3. The timeline is an ordered sequence of clips over one video/audio track. Clips split at the playhead, trim by dragging edges, reorder, and delete. Every mutation is undoable through a 50-step history.
+4. Preview is an AVComposition rebuilt from the timeline's source ranges, played through AVPlayer. Seeking, 5-second skips, play/pause and zoom are supported.
+5. Speech transcription runs on device with SpeechAnalyzer/SpeechTranscriber. The transcript shows word chips with source time ranges. Deleting a word cuts that source range out of every clip that uses it. Filler words can be removed in one step.
+6. Captions are generated from the transcript, overlaid on the viewer, and exported as SRT. Video export can burn captions in through AVVideoComposition.
+7. The built-in agent chat interprets prompts with a deterministic local parser and executes real editor commands (fillers, split, delete, move, trim, captions, transcribe, undo/redo). Settings control auto-apply and reply detail. No model or key is required.
+8. Export renders the timeline with AVAssetExportSession. EDL export hands the cut to another NLE. Everything works offline; no account, credits or uploads.
+
+Architecture is Clean Architecture plus MVVM: a pure Swift Domain (Timeline, captions, EDL, agent command parsing), Data adapters (SwiftData, AVFoundation, Speech, bookmarks, document export), an `@Observable` Presentation layer, and an App composition root. See `docs/PRD.md` and `AGENTS.md`.
+
+## Feature comparison
+
+### Agent and AI workspace
+
+| Capability | ChatCut | EditReady | Notes |
+| --- | --- | --- | --- |
+| Conversational agent edits the timeline | Supported | Partial | EditReady has a deterministic local command agent, no LLM yet (#25) |
+| Model-backed interpretation with your own key | Supported (hosted models) | Not yet | #25, bring-your-own provider key |
+| Selection references (clips, regions, times, transcript) | Supported | Not yet | #28 |
+| @ mentions of projects and assets | Supported | Not yet | #29 |
+| Website/product link ingestion | Supported | Not yet | #30 |
+| Reusable characters and products | Supported | Not yet | #31 |
+| Agent memory and model settings | Supported | Partial | EditReady persists auto-apply and reply detail settings only (#32) |
+| Prompt queue and task controls | Supported | Not yet | #33 |
+| Generation approval and auto-allow | Supported | Not yet | #34 |
+| Voice library and cloning | Supported | Not yet | #35 |
+| Multi-turn project-aware tools | Supported | Partial | Chat is multi-turn; no project inspection tools (#36) |
+| External coding agents drive the app | Supported | Not yet | #26, MCP/CLI bridge |
+
+### Editing and media
+
+| Capability | ChatCut | EditReady | Notes |
+| --- | --- | --- | --- |
+| Media pool | Supported | Supported | EditReady has search, select, add, remove, reveal, thumbnails; no bins |
+| Built-in music/SFX/effects/library | Supported | Not yet | #56 |
+| Multi-track timeline | Supported | Not yet | Single track today (#37) |
+| Multiple timelines per project | Supported | Not yet | #37 |
+| Move, trim, split, delete clips | Supported | Supported | Plus reorder, 50-step undo |
+| Scene detection split | Supported | Not yet | #39 |
+| Export range (In/Out) | Supported | Not yet | #40 |
+| Pancake timeline and focus mode | Supported | Not yet | #38 |
+| Transcript editing | Supported | Supported | Word cuts and filler cleanup; no speaker/pause tools (#43) |
+| Caption styles and animation | Supported | Partial | Overlay and SRT exist; no style gallery (#41) |
+| Caption translation track | Supported | Not yet | #42 |
+| Voiceover/camera/screen recording | Supported | Not yet | #44 |
+| Versions and checkpoints | Supported | Partial | Undo/redo only (#45) |
+| Shortcut editor | Supported | Partial | Fixed shortcuts, not editable (#46) |
+| Clip inspector (transform, crop, speed, freeze) | Supported | Not yet | #47 |
+| Color grading, LUTs, scopes | Supported | Not yet | #48 |
+| Effects and transitions library | Supported | Not yet | #49 |
+| Stabilization, tracking, face zoom | Supported | Not yet | #50 |
+| Smart retouch | Supported | Not yet | #51 |
+| Background removal | Supported | Not yet | #52 |
+| Proxy playback and relink | Supported | Not yet | #53 |
+| Multicam editor | Supported | Not yet | #54 |
+| Canvas aspect presets | Supported | Not yet | #55 |
+| Audio post (isolation, enhance, ducking) | Supported | Not yet | #57 |
+| Project browser / multi-project home | Supported | Not yet | DaVinci-style project window (#58) |
+
+### Generation
+
+| Capability | ChatCut | EditReady | Notes |
+| --- | --- | --- | --- |
+| Video generation (multi-model) | Supported | Not yet | #10, provider protocol in #9 |
+| Image generation | Supported | Not yet | #11 |
+| Motion graphics generation | Supported | Not yet | #14 |
+| Music and sound effects | Supported | Not yet | #12 |
+| Text-to-speech voiceover | Supported | Not yet | #13 |
+| Avatars/digital humans | Supported | Not yet | #59 |
+| Lip sync | Supported | Not yet | #60 |
+| Translation and dubbing | Supported | Not yet | #61 |
+| Generation references | Supported | Not yet | #62 |
+| Cost estimates and usage history | Supported | Not yet | #63, EditReady uses provider keys, not credits |
+
+### Export, interchange and delivery
+
+| Capability | ChatCut | EditReady | Notes |
+| --- | --- | --- | --- |
+| Video/audio export | Supported | Supported | Local AVAssetExportSession render |
+| Subtitle export | Supported | Supported | SRT |
+| Burned-in captions | Supported | Supported | Optional on video export |
+| Editable NLE interchange | Supported | Partial | EDL out; FCPXML planned (#16), NLE import #64 |
+| Premiere/FCP/Resolve import | Supported | Not yet | #64 |
+| CapCut/Jianying drafts | Supported | Not yet | #65 |
+| Transparent ProRes 4444 export | Supported | Not yet | #66 |
+| Export queue and retries | Supported | Not yet | #67 |
+| Target file size export | Supported | Not yet | #68 |
+| Local 4K/HDR export | Supported | Partial | Export exists; no resolution options yet |
+
+### Platforms, accounts and distribution
+
+| Capability | ChatCut | EditReady | Notes |
+| --- | --- | --- | --- |
+| macOS app | Supported | Supported | Native SwiftUI |
+| Web app | Supported | Not yet | #74 |
+| Windows/Linux | Supported | Not yet | #74 |
+| Mobile/touch editing | Supported (web) | Not yet | #74 |
+| Accounts, sign up, login | Supported | Not yet | #21, website #20 |
+| Subscriptions and credits | Supported | Different | EditReady has no credit meter; paid generation would use user keys |
+| Collaboration and invite links | Supported | Not yet | #69 |
+| Cloud storage/SMB connectors | Supported | Not yet | #70 |
+| Direct publishing and scheduling | Supported | Not yet | #71 |
+| Cross-platform analytics | Supported | Not yet | #72 |
+| Scheduled agent tasks | Supported | Not yet | #73 |
+
+### Skills
+
+| Capability | ChatCut | EditReady | Notes |
+| --- | --- | --- | --- |
+| Skills marketplace and My Skills | Supported | Not yet | #77 |
+| Speech cleanup (retakes, fillers, pauses) | Supported | Partial | Fillers only (#78) |
+| Long video to shorts | Supported | Not yet | #79 |
+| Auto screen demo recorder | Supported | Not yet | #80 |
+| App promo styles | Supported | Not yet | #81 |
+| Explainer styles | Supported | Not yet | #82 |
+| Product ad and UGC styles | Supported | Not yet | #83 |
+| TV commercial styles | Supported | Not yet | #84 |
+| Motion graphics packaging styles | Supported | Not yet | #85 |
+| Viral effects | Supported | Not yet | #86 |
+| Product photo styles | Supported | Not yet | #87 |
+| Recreate a reference video | Supported | Not yet | #88 |
+| Apply a skill to an existing project | Supported | Not yet | #89 |
+
+## Summary
+
+ChatCut is broad: cloud workspace, hosted generation, skills, publishing and account billing. EditReady is narrow and local: import, cut, transcript-clean, caption, export, with an on-device agent and no account or credit system. EditReady's differentiators are offline privacy, native macOS performance, an editable timeline with interchange, and a fully on-device speech pipeline. Its gaps are catalogued as GitHub issues #27-#89, with the roadmap epics in #2-#26.
