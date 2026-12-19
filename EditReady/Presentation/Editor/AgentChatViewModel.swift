@@ -42,10 +42,12 @@ struct AgentMessage: Identifiable, Equatable {
 final class AgentChatViewModel {
     private static let autoApplyKey = "agent.autoApplyEdits"
     private static let detailedRepliesKey = "agent.detailedReplies"
+    private static let maximumReferenceCount = 8
 
     private(set) var messages: [AgentMessage]
     private(set) var pendingPlan: AgentPlan?
     var prompt = ""
+    var attachedReferences: [AgentReference] = []
     var modelConfiguration = AgentModelConfiguration.empty
     var isShowingModelSettings = false
     var modelSettingsError: String?
@@ -93,7 +95,8 @@ final class AgentChatViewModel {
         prompt = ""
         messages.append(AgentMessage(role: .user, text: trimmed))
         do {
-            let plan = try await interpret(trimmed)
+            let plan = try await interpret(trimmed, references: attachedReferences)
+            attachedReferences.removeAll()
             if settings.autoApplyEdits {
                 await apply(plan)
             } else {
@@ -128,16 +131,30 @@ final class AgentChatViewModel {
         messages.append(AgentMessage(role: .assistant, text: "Discarded. \(plan.summary)"))
     }
 
-    private func interpret(_ prompt: String) async throws -> AgentPlan {
+    func attachReferences(_ references: [AgentReference]) {
+        for reference in references where !attachedReferences.contains(where: { $0.id == reference.id }) {
+            guard attachedReferences.count < Self.maximumReferenceCount else { break }
+            attachedReferences.append(reference)
+        }
+    }
+
+    func removeReference(id: String) {
+        attachedReferences.removeAll { $0.id == id }
+    }
+
+    private func interpret(_ prompt: String, references: [AgentReference]) async throws -> AgentPlan {
         guard let modelInterpreter else {
-            return try InterpretAgentCommandUseCase().execute(prompt: prompt)
+            return try InterpretAgentCommandUseCase().execute(prompt: prompt).naming(references)
         }
         do {
-            return try await modelInterpreter.interpret(prompt: prompt)
+            let modelPrompt = references.isEmpty
+                ? prompt
+                : prompt + "\n\nReferences:\n" + references.map { "- \($0.label)" }.joined(separator: "\n")
+            return try await modelInterpreter.interpret(prompt: modelPrompt).naming(references)
         } catch let error as InvalidAgentPlanError {
             throw error
         } catch {
-            return try InterpretAgentCommandUseCase().execute(prompt: prompt)
+            return try InterpretAgentCommandUseCase().execute(prompt: prompt).naming(references)
         }
     }
 

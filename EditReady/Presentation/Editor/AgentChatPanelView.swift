@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AgentChatPanelView: View {
     @Bindable var viewModel: AgentChatViewModel
+    let onAttachSelection: () -> Void
 
     private let suggestions = [
         "Remove filler words",
@@ -21,6 +22,7 @@ struct AgentChatPanelView: View {
             if viewModel.messages.count <= 1 {
                 suggestionRow
             }
+            referenceRow
             composer
         }
         .background(ColorPalette.sidebarBackground)
@@ -36,6 +38,12 @@ struct AgentChatPanelView: View {
                 .tracking(0.8)
                 .foregroundStyle(ColorPalette.textSecondary)
             Spacer()
+            Button("Attach selection", systemImage: "paperclip") { onAttachSelection() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(ColorPalette.textSecondary)
+                .help("Attach the current selection to the next request")
+                .accessibilityIdentifier("agent.attachSelection")
             Menu {
                 Toggle("Auto-apply edits", isOn: $viewModel.settings.autoApplyEdits)
                 Toggle("Detailed replies", isOn: $viewModel.settings.detailedReplies)
@@ -128,6 +136,40 @@ struct AgentChatPanelView: View {
             .padding(.bottom, 6)
         }
         .scrollIndicators(.hidden)
+    }
+
+    @ViewBuilder
+    private var referenceRow: some View {
+        if !viewModel.attachedReferences.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(viewModel.attachedReferences) { reference in
+                        HStack(spacing: 4) {
+                            Text(reference.label)
+                                .font(Typography.caption())
+                                .foregroundStyle(ColorPalette.textPrimary)
+                                .lineLimit(1)
+                            Button {
+                                viewModel.removeReference(id: reference.id)
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 8, weight: .bold))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(ColorPalette.textSecondary)
+                            .accessibilityLabel("Remove reference")
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(ColorPalette.surfaceRaised)
+                        .clipShape(Capsule())
+                    }
+                }
+                .padding(.horizontal, 10)
+            }
+            .scrollIndicators(.hidden)
+            .accessibilityIdentifier("agent.references")
+        }
     }
 
     private var composer: some View {

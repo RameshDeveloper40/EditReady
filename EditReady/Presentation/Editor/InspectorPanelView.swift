@@ -29,9 +29,19 @@ struct InspectorPanelView: View {
             Divider().overlay(ColorPalette.border)
             switch mode {
             case .chat:
-                AgentChatPanelView(viewModel: chatViewModel)
+                AgentChatPanelView(
+                    viewModel: chatViewModel,
+                    onAttachSelection: {
+                        chatViewModel.attachReferences(editorViewModel.currentAgentReferences())
+                    }
+                )
             case .transcript:
-                TranscriptPanelView(viewModel: editorViewModel)
+                TranscriptPanelView(
+                    viewModel: editorViewModel,
+                    onAttachToAgent: { word in
+                        chatViewModel.attachReferences([editorViewModel.agentReference(for: word)])
+                    }
+                )
             case .graphics:
                 TitleInspectorView(editorViewModel: editorViewModel)
             case .color:
