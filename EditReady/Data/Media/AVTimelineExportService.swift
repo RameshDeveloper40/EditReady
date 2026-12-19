@@ -16,14 +16,15 @@ struct AVTimelineExportService: TimelineExportService {
         ) else {
             throw MediaCompositionError.exportUnavailable
         }
-        if !captions.isEmpty {
+        if !captions.isEmpty || !timeline.titles.isEmpty {
             let baseVideoComposition = try await AVVideoComposition.videoComposition(withPropertiesOf: composition)
             var configuration = AVVideoComposition.Configuration()
             configuration.renderSize = baseVideoComposition.renderSize
             configuration.frameDuration = baseVideoComposition.frameDuration
             configuration.instructions = baseVideoComposition.instructions
-            configuration.animationTool = CaptionAnimation.makeTool(
+            configuration.animationTool = TimelineOverlayAnimation.makeTool(
                 captions: captions,
+                titles: timeline.titles,
                 renderSize: baseVideoComposition.renderSize,
                 totalDuration: composition.duration.seconds
             )

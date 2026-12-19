@@ -257,7 +257,7 @@ struct MediaPipelineTests {
 }
 
 @MainActor
-private enum TestMovieFactory {
+enum TestMovieFactory {
     static func makeMovie() async throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

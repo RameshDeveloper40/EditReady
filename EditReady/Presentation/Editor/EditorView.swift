@@ -179,6 +179,10 @@ struct EditorView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let activeTitle = viewModel.activeTitle {
+                MotionGraphicsPreviewView(template: activeTitle)
+                    .allowsHitTesting(false)
+            }
             if let caption = viewModel.currentCaption {
                 VStack {
                     Spacer()

@@ -3,6 +3,7 @@ import SwiftUI
 enum InspectorMode: String, CaseIterable, Identifiable {
     case chat = "Chat"
     case transcript = "Transcript"
+    case graphics = "Graphics"
 
     var id: String { rawValue }
 }
@@ -30,6 +31,8 @@ struct InspectorPanelView: View {
                 AgentChatPanelView(viewModel: chatViewModel)
             case .transcript:
                 TranscriptPanelView(viewModel: editorViewModel)
+            case .graphics:
+                TitleInspectorView(editorViewModel: editorViewModel)
             }
         }
         .background(ColorPalette.sidebarBackground)

@@ -22,6 +22,7 @@ final class EditorViewModel {
     private(set) var waveforms: [UUID: [Float]] = [:]
     var selectedClipID: UUID?
     var selectedAudioClipID: UUID?
+    var selectedTitleID: UUID?
     var selectedAssetID: UUID?
     let generation = GenerationPanelState()
     var generationProviders = GenerationProviderRegistry()
@@ -126,11 +127,19 @@ final class EditorViewModel {
     func selectClip(id: UUID) {
         selectedClipID = id
         selectedAudioClipID = nil
+        selectedTitleID = nil
     }
 
     func selectAudioClip(id: UUID) {
         selectedAudioClipID = id
         selectedClipID = nil
+        selectedTitleID = nil
+    }
+
+    func selectTitle(id: UUID) {
+        selectedTitleID = id
+        selectedClipID = nil
+        selectedAudioClipID = nil
     }
 
     func load() async {
@@ -222,6 +231,10 @@ final class EditorViewModel {
     }
 
     func deleteSelectedClip() async {
+        if let selectedTitleID {
+            await deleteTitle(id: selectedTitleID)
+            return
+        }
         if let selectedAudioClipID {
             await deleteAudioClip(id: selectedAudioClipID)
             return
@@ -592,8 +605,12 @@ final class EditorViewModel {
         player.pause()
     }
 
-    private func recordHistory() {
+    func recordHistory() {
         history.record(timeline)
+    }
+
+    func editTimeline(_ change: (inout Timeline) -> Void) {
+        change(&timeline)
     }
 
     private func loadThumbnails(for assets: [MediaAsset]) async {
@@ -625,7 +642,7 @@ final class EditorViewModel {
         }
     }
 
-    private func persistAndRefresh() async {
+    func persistAndRefresh() async {
         do {
             try await saveTimelineUseCase.execute(timeline)
         } catch {

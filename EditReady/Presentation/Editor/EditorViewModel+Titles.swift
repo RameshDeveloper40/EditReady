@@ -1,0 +1,35 @@
+import Foundation
+
+extension EditorViewModel {
+    var selectedTitle: MotionGraphicsTemplate? {
+        timeline.title(id: selectedTitleID)
+    }
+
+    var activeTitle: MotionGraphicsTemplate? {
+        timeline.activeTitle(at: playheadSeconds)
+    }
+
+    func addTitle(style: MotionGraphicsStyle) async {
+        recordHistory()
+        let title = MotionGraphicsTemplate(style: style, timelineStart: playheadSeconds)
+        editTimeline { $0.appendTitle(title) }
+        selectTitle(id: title.id)
+        await persistAndRefresh()
+    }
+
+    func deleteTitle(id: UUID) async {
+        recordHistory()
+        editTimeline { $0.deleteTitle(id: id) }
+        if selectedTitleID == id {
+            selectedTitleID = nil
+        }
+        await persistAndRefresh()
+    }
+
+    func applyTitleEdits(_ editedTitle: MotionGraphicsTemplate) async {
+        guard timeline.title(id: editedTitle.id) != nil else { return }
+        recordHistory()
+        editTimeline { $0.updateTitle(editedTitle) }
+        await persistAndRefresh()
+    }
+}

@@ -3,6 +3,7 @@ import SwiftUI
 struct TimelineView: View {
     static let basePixelsPerSecond = 60.0
     private static let rulerHeight = 26.0
+    private static let titleLaneHeight = 34.0
     private static let videoLaneHeight = 80.0
     private static let audioLaneHeight = 56.0
     private static let gutterWidth = 56.0
@@ -26,6 +27,7 @@ struct TimelineView: View {
 
     private var contentHeight: Double {
         Self.rulerHeight
+            + Self.titleLaneHeight
             + Self.videoLaneHeight
             + Double(viewModel.timeline.audioTracks.count) * Self.audioLaneHeight
     }
@@ -83,10 +85,27 @@ struct TimelineView: View {
                 .disabled(!viewModel.canMoveSelectedClip(offset: 1))
                 .help("Move selected clip right")
             Button("Delete", systemImage: "trash") { Task { await viewModel.deleteSelectedClip() } }
-                .disabled(viewModel.selectedClipID == nil && viewModel.selectedAudioClipID == nil)
+                .disabled(
+                    viewModel.selectedClipID == nil
+                        && viewModel.selectedAudioClipID == nil
+                        && viewModel.selectedTitleID == nil
+                )
                 .keyboardShortcut(.delete, modifiers: [.command])
                 .help("Delete selected clip (⌘⌫)")
                 .accessibilityIdentifier("timeline.delete")
+            Menu {
+                ForEach(MotionGraphicsStyle.allCases) { style in
+                    Button(style.displayName) {
+                        Task { await viewModel.addTitle(style: style) }
+                    }
+                }
+            } label: {
+                Label("Add Title", systemImage: "textformat")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Add a title at the playhead")
+            .accessibilityIdentifier("timeline.addTitle")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(EditorButtonStyle())
@@ -106,6 +125,12 @@ struct TimelineView: View {
                         pixelsPerSecond: pixelsPerSecond
                     )
                     .frame(height: Self.rulerHeight)
+                }
+                HStack(spacing: 0) {
+                    laneLabel(title: "T1", icon: "textformat")
+                        .frame(width: Self.gutterWidth, height: Self.titleLaneHeight)
+                    titleLane
+                        .frame(height: Self.titleLaneHeight)
                 }
                 HStack(spacing: 0) {
                     laneLabel(title: "V1", icon: "film")
@@ -159,6 +184,59 @@ struct TimelineView: View {
                     .foregroundStyle(ColorPalette.textSecondary)
                     .padding(.leading, 12)
                     .padding(.top, 12)
+            }
+        }
+    }
+
+    private var titleLane: some View {
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(ColorPalette.panelBackground)
+            ForEach(viewModel.timeline.titles) { title in
+                Button {
+                    viewModel.selectTitle(id: title.id)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "textformat")
+                            .font(.system(size: 9))
+                        Text(title.headline)
+                            .font(Typography.caption())
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(ColorPalette.textPrimary)
+                    .padding(.horizontal, 6)
+                    .frame(
+                        width: max(24, title.duration * pixelsPerSecond),
+                        height: 24,
+                        alignment: .leading
+                    )
+                    .background(
+                        viewModel.selectedTitleID == title.id
+                            ? ColorPalette.clipSelected
+                            : ColorPalette.surfaceRaised
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .strokeBorder(
+                                viewModel.selectedTitleID == title.id
+                                    ? ColorPalette.accent
+                                    : ColorPalette.border
+                            )
+                    )
+                }
+                .buttonStyle(.plain)
+                .offset(x: title.timelineStart * pixelsPerSecond)
+                .accessibilityLabel("Title \(title.headline)")
+                .accessibilityIdentifier("timeline.title")
+            }
+        }
+        .overlay(alignment: .leading) {
+            if viewModel.timeline.titles.isEmpty {
+                Text("Add titles from the toolbar.")
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                    .padding(.leading, 12)
             }
         }
     }

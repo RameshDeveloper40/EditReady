@@ -60,10 +60,16 @@ nonisolated struct Timeline: Equatable, Sendable {
 
     private(set) var clips: [TimelineClip]
     private(set) var audioTracks: [[TimelineAudioClip]]
+    private(set) var titles: [MotionGraphicsTemplate]
 
-    init(clips: [TimelineClip] = [], audioTracks: [[TimelineAudioClip]] = []) {
+    init(
+        clips: [TimelineClip] = [],
+        audioTracks: [[TimelineAudioClip]] = [],
+        titles: [MotionGraphicsTemplate] = []
+    ) {
         self.clips = clips
         self.audioTracks = audioTracks.isEmpty ? [[]] : audioTracks
+        self.titles = titles
     }
 
     static let empty = Timeline()
@@ -77,7 +83,11 @@ nonisolated struct Timeline: Equatable, Sendable {
     }
 
     var duration: Double {
-        max(videoDuration, allAudioClips.map(\.timelineRange.end).max() ?? 0)
+        max(
+            videoDuration,
+            allAudioClips.map(\.timelineRange.end).max() ?? 0,
+            titles.map(\.timelineRange.end).max() ?? 0
+        )
     }
 
     var isEmpty: Bool {
@@ -179,6 +189,32 @@ nonisolated struct Timeline: Equatable, Sendable {
             }
         }
         clips = remainingClips
+    }
+
+    func title(id: UUID?) -> MotionGraphicsTemplate? {
+        guard let id else { return nil }
+        return titles.first { $0.id == id }
+    }
+
+    func activeTitle(at time: Double) -> MotionGraphicsTemplate? {
+        titles
+            .filter { $0.timelineRange.contains(time) }
+            .max { $0.timelineStart < $1.timelineStart }
+    }
+
+    mutating func appendTitle(_ title: MotionGraphicsTemplate) {
+        titles.append(title)
+        titles.sort { $0.timelineStart < $1.timelineStart }
+    }
+
+    mutating func updateTitle(_ title: MotionGraphicsTemplate) {
+        guard let index = titles.firstIndex(where: { $0.id == title.id }) else { return }
+        titles[index] = title
+        titles.sort { $0.timelineStart < $1.timelineStart }
+    }
+
+    mutating func deleteTitle(id: UUID) {
+        titles.removeAll { $0.id == id }
     }
 
     func audioTrackIndex(of clipID: UUID) -> Int? {

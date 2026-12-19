@@ -4,18 +4,12 @@ import QuartzCore
 
 @MainActor
 enum CaptionAnimation {
-    static func makeTool(
+    static func makeCaptionLayer(
         captions: [CaptionCue],
         renderSize: CGSize,
         totalDuration: Double
-    ) -> AVVideoCompositionCoreAnimationTool? {
+    ) -> CALayer? {
         guard !captions.isEmpty, totalDuration > 0 else { return nil }
-
-        let parentLayer = CALayer()
-        let videoLayer = CALayer()
-        parentLayer.frame = CGRect(origin: .zero, size: renderSize)
-        videoLayer.frame = parentLayer.bounds
-        parentLayer.addSublayer(videoLayer)
 
         let textLayer = CATextLayer()
         textLayer.frame = CGRect(x: 40, y: 40, width: renderSize.width - 80, height: 96)
@@ -26,7 +20,6 @@ enum CaptionAnimation {
         textLayer.backgroundColor = NSColor.black.withAlphaComponent(0.65).cgColor
         textLayer.cornerRadius = 8
         textLayer.isWrapped = true
-        parentLayer.addSublayer(textLayer)
 
         let animation = CAKeyframeAnimation(keyPath: "string")
         animation.beginTime = AVCoreAnimationBeginTimeAtZero
@@ -36,12 +29,7 @@ enum CaptionAnimation {
         animation.values = segments.map(\.text)
         animation.keyTimes = segments.map { NSNumber(value: $0.time / totalDuration) }
         textLayer.add(animation, forKey: "captionText")
-
-        let toolConfiguration = AVVideoCompositionCoreAnimationTool.Configuration(
-            postProcessingAsVideoLayers: [videoLayer],
-            containingLayer: parentLayer
-        )
-        return AVVideoCompositionCoreAnimationTool(configuration: toolConfiguration)
+        return textLayer
     }
 
     private static func captionSegments(

@@ -56,6 +56,7 @@ struct AppComposition {
             TimelineClipModel.self,
             TimelineAudioClipModel.self,
             TimelineAudioTrackModel.self,
+            TimelineTitleModel.self,
             ProjectSettingsModel.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)

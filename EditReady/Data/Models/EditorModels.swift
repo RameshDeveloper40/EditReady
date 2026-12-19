@@ -60,6 +60,56 @@ final class TimelineAudioTrackModel {
 }
 
 @Model
+final class TimelineTitleModel {
+    var id: UUID
+    var style: String
+    var headline: String
+    var subheadline: String
+    var accentRed: Double
+    var accentGreen: Double
+    var accentBlue: Double
+    var accentAlpha: Double
+    var textRed: Double
+    var textGreen: Double
+    var textBlue: Double
+    var textAlpha: Double
+    var timelineStart: Double
+    var duration: Double
+
+    init(
+        id: UUID,
+        style: String,
+        headline: String,
+        subheadline: String,
+        accentRed: Double,
+        accentGreen: Double,
+        accentBlue: Double,
+        accentAlpha: Double,
+        textRed: Double,
+        textGreen: Double,
+        textBlue: Double,
+        textAlpha: Double,
+        timelineStart: Double,
+        duration: Double
+    ) {
+        self.id = id
+        self.style = style
+        self.headline = headline
+        self.subheadline = subheadline
+        self.accentRed = accentRed
+        self.accentGreen = accentGreen
+        self.accentBlue = accentBlue
+        self.accentAlpha = accentAlpha
+        self.textRed = textRed
+        self.textGreen = textGreen
+        self.textBlue = textBlue
+        self.textAlpha = textAlpha
+        self.timelineStart = timelineStart
+        self.duration = duration
+    }
+}
+
+@Model
 final class TimelineAudioClipModel {
     var id: UUID
     var assetID: UUID
