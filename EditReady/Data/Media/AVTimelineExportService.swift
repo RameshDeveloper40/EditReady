@@ -12,28 +12,61 @@ struct AVTimelineExportService: TimelineExportService {
         timeline: Timeline,
         captions: [CaptionCue],
         range: TimeRange?,
+        target: ExportTarget,
         to url: URL
     ) async throws -> URL {
         let composition = try await builder.makeComposition(for: timeline)
+        let videoComposition = try await makeVideoComposition(
+            for: composition,
+            timeline: timeline,
+            captions: captions
+        )
+        do {
+            return try await runExport(
+                composition: composition,
+                videoComposition: videoComposition,
+                range: range,
+                fileLengthLimit: target.fileLengthLimit,
+                to: url
+            )
+        } catch {
+            guard target.fileLengthLimit != nil else { throw error }
+            return try await runExport(
+                composition: composition,
+                videoComposition: videoComposition,
+                range: range,
+                fileLengthLimit: nil,
+                to: url
+            )
+        }
+    }
+
+    private func runExport(
+        composition: AVComposition,
+        videoComposition: AVVideoComposition?,
+        range: TimeRange?,
+        fileLengthLimit: Int64?,
+        to url: URL
+    ) async throws -> URL {
         guard let session = AVAssetExportSession(
             asset: composition,
             presetName: AVAssetExportPresetHighestQuality
         ) else {
             throw MediaCompositionError.exportUnavailable
         }
+        session.videoComposition = videoComposition
         if let range {
             session.timeRange = CMTimeRange(
                 start: CMTime(seconds: range.start, preferredTimescale: 600),
                 duration: CMTime(seconds: range.duration, preferredTimescale: 600)
             )
         }
-        session.videoComposition = try await makeVideoComposition(
-            for: composition,
-            timeline: timeline,
-            captions: captions
-        )
+        if let fileLengthLimit {
+            session.fileLengthLimit = fileLengthLimit
+        }
         let fileType: AVFileType = session.supportedFileTypes.contains(.mp4) ? .mp4 : .mov
         let outputURL = url.deletingPathExtension().appendingPathExtension(fileType == .mp4 ? "mp4" : "mov")
+        try? FileManager.default.removeItem(at: outputURL)
         try await session.export(to: outputURL, as: fileType)
         return outputURL
     }

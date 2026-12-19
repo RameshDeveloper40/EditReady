@@ -145,6 +145,13 @@ struct EditorView: View {
                 .disabled(viewModel.timeline.isEmpty)
             Button("Export FCPXML…") { exportFCPXML() }
                 .disabled(viewModel.timeline.isEmpty)
+            Divider()
+            Picker("Export Size", selection: $viewModel.exportTargetMegabytes) {
+                Text("Best Quality").tag(0.0)
+                Text("25 MB").tag(25.0)
+                Text("50 MB").tag(50.0)
+                Text("100 MB").tag(100.0)
+            }
         } label: {
             Label("Export", systemImage: "square.and.arrow.up")
                 .font(Typography.caption())
@@ -254,6 +261,12 @@ struct EditorView: View {
                     .font(Typography.caption())
                     .foregroundStyle(ColorPalette.accent)
                     .accessibilityIdentifier("transport.exportRange")
+            }
+            if viewModel.exportTarget.megabytes != nil {
+                Text(viewModel.exportTarget.label)
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                    .accessibilityIdentifier("transport.exportTarget")
             }
 
             Slider(value: playheadBinding, in: 0...max(viewModel.timeline.duration, 0.01))

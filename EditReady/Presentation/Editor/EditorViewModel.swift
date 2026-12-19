@@ -26,6 +26,7 @@ final class EditorViewModel {
     var selectedAssetID: UUID?
     let generation = GenerationPanelState()
     let exportRange = ExportRangeState()
+    var exportTargetMegabytes: Double = 0
     var generationProviders = GenerationProviderRegistry()
     var generationTask: Task<Void, Never>?
 
@@ -547,7 +548,7 @@ final class EditorViewModel {
         }
         exportState = .exporting
         do {
-            let finishedURL = try await exportService.export(timeline: timeline, captions: captions, range: effectiveExportRange, to: url)
+            let finishedURL = try await exportService.export(timeline: timeline, captions: captions, range: effectiveExportRange, target: exportTarget, to: url)
             guard !Task.isCancelled else {
                 exportState = .idle
                 return
