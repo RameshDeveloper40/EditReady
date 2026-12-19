@@ -33,6 +33,9 @@ struct InspectorPanelView: View {
                     viewModel: chatViewModel,
                     onAttachSelection: {
                         chatViewModel.attachReferences(editorViewModel.currentAgentReferences())
+                    },
+                    mentionCandidates: {
+                        editorViewModel.agentMentionCandidates()
                     }
                 )
             case .transcript:

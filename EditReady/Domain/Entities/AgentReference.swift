@@ -1,6 +1,7 @@
 import Foundation
 
 nonisolated enum AgentReference: Identifiable, Equatable, Sendable {
+    case project(name: String)
     case clip(id: UUID, name: String, range: TimeRange)
     case audioClip(id: UUID, name: String, range: TimeRange)
     case title(id: UUID, name: String, range: TimeRange)
@@ -9,6 +10,7 @@ nonisolated enum AgentReference: Identifiable, Equatable, Sendable {
 
     var id: String {
         switch self {
+        case .project(let name): return "project-\(name)"
         case .clip(let id, _, _): return "clip-\(id.uuidString)"
         case .audioClip(let id, _, _): return "audio-\(id.uuidString)"
         case .title(let id, _, _): return "title-\(id.uuidString)"
@@ -19,6 +21,8 @@ nonisolated enum AgentReference: Identifiable, Equatable, Sendable {
 
     var label: String {
         switch self {
+        case .project(let name):
+            return "project \"\(name)\""
         case .clip(_, let name, let range):
             return "clip \"\(name)\" at \(rangeLabel(range))"
         case .audioClip(_, let name, let range):

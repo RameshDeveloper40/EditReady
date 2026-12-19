@@ -3,6 +3,9 @@ import SwiftUI
 struct AgentChatPanelView: View {
     @Bindable var viewModel: AgentChatViewModel
     let onAttachSelection: () -> Void
+    let mentionCandidates: () -> [AgentMention]
+
+    @State private var mentionQuery: String?
 
     private let suggestions = [
         "Remove filler words",
@@ -23,6 +26,9 @@ struct AgentChatPanelView: View {
                 suggestionRow
             }
             referenceRow
+            if let mentionQuery {
+                mentionList(mentionQuery)
+            }
             composer
         }
         .background(ColorPalette.sidebarBackground)
@@ -172,6 +178,70 @@ struct AgentChatPanelView: View {
         }
     }
 
+    @ViewBuilder
+    private func mentionList(_ query: String) -> some View {
+        let matches = Array(
+            mentionCandidates()
+                .filter { $0.label.localizedCaseInsensitiveContains(query) }
+                .prefix(6)
+        )
+        if !matches.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(matches) { mention in
+                    Button {
+                        insert(mention)
+                    } label: {
+                        HStack {
+                            Text(mention.label)
+                                .font(Typography.body())
+                                .foregroundStyle(ColorPalette.textPrimary)
+                            Spacer()
+                            Text(mention.kind.rawValue)
+                                .font(Typography.caption())
+                                .foregroundStyle(ColorPalette.textSecondary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .background(ColorPalette.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .padding(.horizontal, 10)
+            .accessibilityIdentifier("agent.mentionList")
+        }
+    }
+
+    private func updateMentionQuery() {
+        let text = viewModel.prompt
+        guard let atIndex = text.lastIndex(of: "@") else {
+            mentionQuery = nil
+            return
+        }
+        let query = text[text.index(after: atIndex)...]
+        guard !query.isEmpty, !query.contains(where: \.isWhitespace) else {
+            mentionQuery = nil
+            return
+        }
+        mentionQuery = String(query)
+    }
+
+    private func insert(_ mention: AgentMention) {
+        guard let atIndex = viewModel.prompt.lastIndex(of: "@") else { return }
+        viewModel.prompt = String(viewModel.prompt[..<atIndex]) + "@\(mention.label) "
+        viewModel.attachReferences([mention.reference])
+        mentionQuery = nil
+    }
+
+    private func sendPrompt() {
+        let candidates = mentionCandidates()
+        let prompt = viewModel.prompt
+        mentionQuery = nil
+        Task { await viewModel.sendWithMentions(prompt, candidates: candidates) }
+    }
+
     private var composer: some View {
         HStack(spacing: 8) {
             TextField("Ask the agent to edit…", text: $viewModel.prompt)
@@ -179,11 +249,14 @@ struct AgentChatPanelView: View {
                 .font(Typography.body())
                 .foregroundStyle(ColorPalette.textPrimary)
                 .accessibilityLabel("Message to the agent")
+                .onChange(of: viewModel.prompt) { _, _ in
+                    updateMentionQuery()
+                }
                 .onSubmit {
-                    Task { await viewModel.send() }
+                    sendPrompt()
                 }
             Button("Send", systemImage: "arrow.up.circle.fill") {
-                Task { await viewModel.send() }
+                sendPrompt()
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)

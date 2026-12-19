@@ -1,3 +1,5 @@
+import Foundation
+
 extension EditorViewModel: AgentEditorActions {}
 
 extension EditorViewModel {
@@ -24,5 +26,46 @@ extension EditorViewModel {
 
     func agentReference(for word: TranscriptWord) -> AgentReference {
         .transcriptWord(wordID: word.id, text: word.text, range: word.sourceRange)
+    }
+
+    func agentMentionCandidates() -> [AgentMention] {
+        var mentions: [AgentMention] = [
+            AgentMention(
+                id: "project-\(projectName)",
+                label: projectName,
+                kind: .project,
+                reference: .project(name: projectName)
+            )
+        ]
+        for asset in assets {
+            mentions.append(
+                AgentMention(
+                    id: "asset-\(asset.id.uuidString)",
+                    label: asset.name,
+                    kind: .asset,
+                    reference: .clip(
+                        id: asset.id,
+                        name: asset.name,
+                        range: TimeRange(start: 0, duration: asset.duration)
+                    )
+                )
+            )
+        }
+        for (index, clip) in timeline.clips.enumerated() {
+            let name = assets.first { $0.id == clip.assetID }?.name ?? "Clip"
+            mentions.append(
+                AgentMention(
+                    id: "mention-clip-\(clip.id.uuidString)",
+                    label: "\(name) \(index + 1)",
+                    kind: .clip,
+                    reference: .clip(
+                        id: clip.id,
+                        name: name,
+                        range: timeline.timelineRange(ofClipAt: index)
+                    )
+                )
+            )
+        }
+        return mentions
     }
 }
