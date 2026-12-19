@@ -1,0 +1,105 @@
+import Foundation
+
+nonisolated enum AgentCommand: Equatable, Sendable {
+    case removeFillerWords
+    case splitAtPlayhead
+    case deleteSelectedClip
+    case moveSelectedClipLeft
+    case moveSelectedClipRight
+    case trimSelectedLeading(seconds: Double)
+    case trimSelectedTrailing(seconds: Double)
+    case undo
+    case redo
+    case showCaptions
+    case hideCaptions
+    case transcribeSelectedAsset
+}
+
+nonisolated struct AgentPlan: Equatable, Sendable {
+    let commands: [AgentCommand]
+    let summary: String
+}
+
+nonisolated struct UnsupportedAgentRequest: LocalizedError {
+    let prompt: String
+
+    var errorDescription: String? {
+        "I can't do that yet. Try: remove filler words, split at playhead, delete clip, move clip left, trim 2 seconds, captions on, transcribe or undo."
+    }
+}
+
+nonisolated struct InterpretAgentCommandUseCase {
+    func execute(prompt: String) throws -> AgentPlan {
+        let text = prompt.lowercased()
+        var commands: [AgentCommand] = []
+
+        if text.contains("filler") {
+            commands.append(.removeFillerWords)
+        }
+        if text.contains("split") || text.contains("cut here") {
+            commands.append(.splitAtPlayhead)
+        }
+        if text.contains("delete"), text.contains("clip") || text.contains("selection") {
+            commands.append(.deleteSelectedClip)
+        }
+        if text.contains("move"), text.contains("left") {
+            commands.append(.moveSelectedClipLeft)
+        }
+        if text.contains("move"), text.contains("right") {
+            commands.append(.moveSelectedClipRight)
+        }
+        if text.contains("undo") {
+            commands.append(.undo)
+        }
+        if text.contains("redo") {
+            commands.append(.redo)
+        }
+        if text.contains("transcribe") {
+            commands.append(.transcribeSelectedAsset)
+        }
+        if text.contains("caption") {
+            let shouldHide = text.contains("off") || text.contains("hide")
+            commands.append(shouldHide ? .hideCaptions : .showCaptions)
+        }
+        if let trimRange = text.range(of: "trim"), let seconds = firstNumber(in: trimClause(after: trimRange, in: text)) {
+            let clause = trimClause(after: trimRange, in: text)
+            let isLeading = clause.contains("start") || clause.contains("begin") || clause.contains("left")
+            commands.append(isLeading ? .trimSelectedLeading(seconds: seconds) : .trimSelectedTrailing(seconds: seconds))
+        }
+
+        guard !commands.isEmpty else {
+            throw UnsupportedAgentRequest(prompt: prompt)
+        }
+        return AgentPlan(commands: commands, summary: summary(for: commands))
+    }
+
+    private func trimClause(after trimRange: Range<String.Index>, in text: String) -> String {
+        let remainder = String(text[trimRange.upperBound...])
+        let beforeComma = remainder.components(separatedBy: ",").first ?? remainder
+        return beforeComma.components(separatedBy: " and ").first ?? beforeComma
+    }
+
+    private func firstNumber(in text: String) -> Double? {
+        text.split { !$0.isNumber && $0 != "." }.compactMap { Double($0) }.first
+    }
+
+    private func summary(for commands: [AgentCommand]) -> String {
+        commands.map { command in
+            switch command {
+            case .removeFillerWords: return "Removed filler words."
+            case .splitAtPlayhead: return "Split at the playhead."
+            case .deleteSelectedClip: return "Deleted the selected clip."
+            case .moveSelectedClipLeft: return "Moved the clip left."
+            case .moveSelectedClipRight: return "Moved the clip right."
+            case .trimSelectedLeading(let seconds): return "Trimmed \(seconds)s from the start."
+            case .trimSelectedTrailing(let seconds): return "Trimmed \(seconds)s from the end."
+            case .undo: return "Undid the last edit."
+            case .redo: return "Redid the edit."
+            case .showCaptions: return "Turned captions on."
+            case .hideCaptions: return "Turned captions off."
+            case .transcribeSelectedAsset: return "Transcribed the selected media."
+            }
+        }
+        .joined(separator: " ")
+    }
+}

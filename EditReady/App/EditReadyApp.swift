@@ -7,7 +7,10 @@ struct EditReadyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            EditorView(viewModel: composition.editorViewModel)
+            EditorView(
+                viewModel: composition.editorViewModel,
+                agentViewModel: composition.agentChatViewModel
+            )
         }
         .modelContainer(composition.modelContainer)
         .defaultSize(width: 1200, height: 760)

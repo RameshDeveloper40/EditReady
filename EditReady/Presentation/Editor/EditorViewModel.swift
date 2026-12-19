@@ -1,6 +1,8 @@
+import AppKit
 import AVFoundation
 import Foundation
 import Observation
+import OSLog
 
 @Observable
 final class EditorViewModel {
@@ -15,6 +17,7 @@ final class EditorViewModel {
     private(set) var transcriptAssetID: UUID?
     private(set) var isTranscribing = false
     private(set) var isShowingCaptions = false
+    private(set) var thumbnails: [UUID: NSImage] = [:]
     var selectedClipID: UUID?
     var selectedAssetID: UUID?
 
@@ -22,40 +25,46 @@ final class EditorViewModel {
     private let loadProjectUseCase: LoadProjectUseCase
     private let saveTimelineUseCase: SaveTimelineUseCase
     private let removeMediaUseCase: RemoveMediaUseCase
+    private let resolveMediaURLUseCase: ResolveMediaURLUseCase
     private let playbackService: any TimelinePlaybackService
     private let exportService: any TimelineExportService
     private let transcriptionService: any TranscriptionService
     private let documentExportService: any DocumentExportService
+    private let thumbnailService: any MediaThumbnailService
+    private let logger = Logger(subsystem: "EditReady", category: "Editor")
 
     private var timeObserver: Any?
     private var previewTask: Task<Void, Never>?
-    private var undoStack: [Timeline] = []
-    private var redoStack: [Timeline] = []
+    private var exportTask: Task<Void, Never>?
+    private var history = TimelineHistory()
     private var isTrimming = false
-    private let maximumUndoDepth = 50
 
     init(
         importMediaUseCase: ImportMediaUseCase,
         loadProjectUseCase: LoadProjectUseCase,
         saveTimelineUseCase: SaveTimelineUseCase,
         removeMediaUseCase: RemoveMediaUseCase,
+        resolveMediaURLUseCase: ResolveMediaURLUseCase,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
         transcriptionService: any TranscriptionService,
-        documentExportService: any DocumentExportService
+        documentExportService: any DocumentExportService,
+        thumbnailService: any MediaThumbnailService
     ) {
         self.importMediaUseCase = importMediaUseCase
         self.loadProjectUseCase = loadProjectUseCase
         self.saveTimelineUseCase = saveTimelineUseCase
         self.removeMediaUseCase = removeMediaUseCase
+        self.resolveMediaURLUseCase = resolveMediaURLUseCase
         self.playbackService = playbackService
         self.exportService = exportService
         self.transcriptionService = transcriptionService
         self.documentExportService = documentExportService
+        self.thumbnailService = thumbnailService
     }
 
-    var canUndo: Bool { !undoStack.isEmpty }
-    var canRedo: Bool { !redoStack.isEmpty }
+    var canUndo: Bool { history.canUndo }
+    var canRedo: Bool { history.canRedo }
 
     var transcriptWords: [TranscriptWord] {
         transcriptAssetID.flatMap { transcripts[$0] } ?? []
@@ -89,19 +98,23 @@ final class EditorViewModel {
             timeline = project.timeline
             installTimeObserver()
             await refreshPreview()
+            await loadThumbnails(for: project.media)
         } catch {
             present(error)
         }
     }
 
     func importMedia(from urls: [URL]) async {
+        var importedAssets: [MediaAsset] = []
         for url in urls {
             do {
-                assets.append(try await importMediaUseCase.execute(url: url))
+                importedAssets.append(try await importMediaUseCase.execute(url: url))
             } catch {
                 present(error)
             }
         }
+        assets.append(contentsOf: importedAssets)
+        await loadThumbnails(for: importedAssets)
     }
 
     func selectAsset(_ asset: MediaAsset) {
@@ -120,10 +133,20 @@ final class EditorViewModel {
             try await removeMediaUseCase.execute(assetID: asset.id)
             assets.removeAll { $0.id == asset.id }
             transcripts[asset.id] = nil
+            thumbnails[asset.id] = nil
             if transcriptAssetID == asset.id { transcriptAssetID = nil }
             if selectedAssetID == asset.id { selectedAssetID = nil }
         } catch {
             present(error)
+        }
+    }
+
+    func mediaURL(for asset: MediaAsset) async -> URL? {
+        do {
+            return try await resolveMediaURLUseCase.execute(assetID: asset.id)
+        } catch {
+            present(error)
+            return nil
         }
     }
 
@@ -192,16 +215,20 @@ final class EditorViewModel {
         await persistAndRefresh()
     }
 
+    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async {
+        guard let selectedClipID else { return }
+        trimClip(id: selectedClipID, edge: edge, by: seconds)
+        await commitTrim()
+    }
+
     func undo() async {
-        guard let previous = undoStack.popLast() else { return }
-        redoStack.append(timeline)
+        guard let previous = history.undo(current: timeline) else { return }
         timeline = previous
         await persistAndRefresh()
     }
 
     func redo() async {
-        guard let next = redoStack.popLast() else { return }
-        undoStack.append(timeline)
+        guard let next = history.redo(current: timeline) else { return }
         timeline = next
         await persistAndRefresh()
     }
@@ -230,7 +257,11 @@ final class EditorViewModel {
     }
 
     func toggleCaptions() {
-        isShowingCaptions.toggle()
+        setCaptionsVisible(!isShowingCaptions)
+    }
+
+    func setCaptionsVisible(_ visible: Bool) {
+        isShowingCaptions = visible
     }
 
     func transcribeSelectedAsset() async {
@@ -260,6 +291,11 @@ final class EditorViewModel {
         await persistAndRefresh()
     }
 
+    func deleteWord(_ wordID: UUID) async {
+        guard let transcriptAssetID else { return }
+        await deleteWord(assetID: transcriptAssetID, wordID: wordID)
+    }
+
     func removeFillerWords(assetID: UUID) async {
         guard let words = transcripts[assetID] else { return }
         let fillerWords = DetectFillerWordsUseCase().execute(words: words)
@@ -274,6 +310,11 @@ final class EditorViewModel {
         let fillerIDs = Set(fillerWords.map(\.id))
         transcripts[assetID]?.removeAll { fillerIDs.contains($0.id) }
         await persistAndRefresh()
+    }
+
+    func removeFillerWordsFromTranscript() async {
+        guard let transcriptAssetID else { return }
+        await removeFillerWords(assetID: transcriptAssetID)
     }
 
     func seekToWord(assetID: UUID, wordID: UUID) {
@@ -292,28 +333,49 @@ final class EditorViewModel {
         seekToWord(assetID: transcriptAssetID, wordID: wordID)
     }
 
-    func deleteWord(_ wordID: UUID) async {
-        guard let transcriptAssetID else { return }
-        await deleteWord(assetID: transcriptAssetID, wordID: wordID)
+    func startExport(to url: URL, includeCaptions: Bool) {
+        exportTask?.cancel()
+        exportTask = Task {
+            await exportVideo(to: url, captions: includeCaptions ? captionCues : [])
+        }
     }
 
-    func removeFillerWordsFromTranscript() async {
-        guard let transcriptAssetID else { return }
-        await removeFillerWords(assetID: transcriptAssetID)
+    func cancelExport() {
+        exportTask?.cancel()
+        exportTask = nil
+        exportState = .idle
     }
 
     func exportVideo(to url: URL) async {
+        await exportVideo(to: url, captions: [])
+    }
+
+    func exportVideoWithCaptions(to url: URL) async {
+        await exportVideo(to: url, captions: captionCues)
+    }
+
+    private func exportVideo(to url: URL, captions: [CaptionCue]) async {
         guard !timeline.isEmpty else {
             errorMessage = "Add clips to the timeline before exporting."
             return
         }
         exportState = .exporting
         do {
-            exportState = .finished(try await exportService.export(timeline: timeline, to: url))
+            let finishedURL = try await exportService.export(timeline: timeline, captions: captions, to: url)
+            guard !Task.isCancelled else {
+                exportState = .idle
+                return
+            }
+            exportState = .finished(finishedURL)
         } catch {
+            guard !Task.isCancelled else {
+                exportState = .idle
+                return
+            }
             exportState = .failed(error.localizedDescription)
             present(error)
         }
+        exportTask = nil
     }
 
     func exportCaptions(to url: URL) async {
@@ -355,6 +417,7 @@ final class EditorViewModel {
 
     func tearDown() {
         previewTask?.cancel()
+        exportTask?.cancel()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
         }
@@ -363,11 +426,21 @@ final class EditorViewModel {
     }
 
     private func recordHistory() {
-        undoStack.append(timeline)
-        if undoStack.count > maximumUndoDepth {
-            undoStack.removeFirst()
+        history.record(timeline)
+    }
+
+    private func loadThumbnails(for assets: [MediaAsset]) async {
+        for asset in assets where thumbnails[asset.id] == nil {
+            do {
+                if let thumbnail = try await thumbnailService.thumbnail(for: asset.id) {
+                    thumbnails[asset.id] = thumbnail
+                }
+            } catch {
+                logger.error(
+                    "Thumbnail failed for \(asset.name, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+            }
         }
-        redoStack.removeAll()
     }
 
     private func persistAndRefresh() async {

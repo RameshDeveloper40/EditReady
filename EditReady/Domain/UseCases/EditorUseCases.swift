@@ -56,3 +56,15 @@ nonisolated struct RemoveMediaUseCase {
         try await mediaLibrary.delete(assetID: assetID)
     }
 }
+
+nonisolated struct ResolveMediaURLUseCase {
+    private let mediaLibrary: any MediaLibraryRepository
+
+    init(mediaLibrary: any MediaLibraryRepository) {
+        self.mediaLibrary = mediaLibrary
+    }
+
+    func execute(assetID: UUID) async throws -> URL {
+        try await mediaLibrary.url(for: assetID)
+    }
+}

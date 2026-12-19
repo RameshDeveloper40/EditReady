@@ -23,14 +23,27 @@ final class EditReadyUITests: XCTestCase {
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    func testInspectorAndZoomControls() throws {
         let app = XCUIApplication()
         app.launch()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+        XCTAssertTrue(app.staticTexts["MEDIA"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["AGENT"].exists)
+        XCTAssertTrue(app.staticTexts["TIMELINE"].exists)
+
+        app.buttons["inspector.toggle"].click()
+        XCTAssertFalse(app.staticTexts["AGENT"].exists)
+
+        app.buttons["inspector.toggle"].click()
+        XCTAssertTrue(app.staticTexts["AGENT"].waitForExistence(timeout: 2))
+
+        app.buttons["Zoom In"].click()
+        XCTAssertTrue(app.staticTexts["125%"].waitForExistence(timeout: 2))
+        app.buttons["Zoom Out"].click()
+        XCTAssertTrue(app.staticTexts["100%"].waitForExistence(timeout: 2))
+
+        XCTAssertTrue(app.buttons["transport.play"].exists)
+        XCTAssertTrue(app.buttons["transport.captions"].exists)
     }
 
     @MainActor

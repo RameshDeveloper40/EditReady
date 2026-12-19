@@ -4,13 +4,13 @@ import SwiftData
 struct AppComposition {
     let modelContainer: ModelContainer
     let editorViewModel: EditorViewModel
+    let agentChatViewModel: AgentChatViewModel
 
     init(inMemory: Bool = false) {
         let container = Self.makeModelContainer(inMemory: inMemory)
         let mediaLibrary = SwiftDataMediaLibraryRepository(modelContext: container.mainContext)
         let timelineRepository = SwiftDataTimelineRepository(modelContext: container.mainContext)
-        modelContainer = container
-        editorViewModel = EditorViewModel(
+        let editor = EditorViewModel(
             importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
             loadProjectUseCase: LoadProjectUseCase(
                 mediaLibrary: mediaLibrary,
@@ -18,11 +18,16 @@ struct AppComposition {
             ),
             saveTimelineUseCase: SaveTimelineUseCase(timelineRepository: timelineRepository),
             removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
+            resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             playbackService: AVTimelinePlaybackService(mediaLibrary: mediaLibrary),
             exportService: AVTimelineExportService(mediaLibrary: mediaLibrary),
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),
-            documentExportService: FileDocumentExportService()
+            documentExportService: FileDocumentExportService(),
+            thumbnailService: AVMediaThumbnailService(mediaLibrary: mediaLibrary)
         )
+        modelContainer = container
+        editorViewModel = editor
+        agentChatViewModel = AgentChatViewModel(editor: editor)
     }
 
     private static func makeModelContainer(inMemory: Bool) -> ModelContainer {

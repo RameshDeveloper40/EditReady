@@ -8,7 +8,7 @@ protocol TimelinePlaybackService {
 
 @MainActor
 protocol TimelineExportService {
-    func export(timeline: Timeline, to url: URL) async throws -> URL
+    func export(timeline: Timeline, captions: [CaptionCue], to url: URL) async throws -> URL
 }
 
 @MainActor

@@ -4,11 +4,13 @@ import UniformTypeIdentifiers
 
 struct EditorView: View {
     @State private var viewModel: EditorViewModel
+    @State private var agentViewModel: AgentChatViewModel
     @State private var isImporting = false
     @State private var isTranscriptVisible = true
 
-    init(viewModel: EditorViewModel) {
+    init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel) {
         _viewModel = State(initialValue: viewModel)
+        _agentViewModel = State(initialValue: agentViewModel)
     }
 
     var body: some View {
@@ -19,10 +21,18 @@ struct EditorView: View {
                 MediaPoolView(
                     assets: viewModel.assets,
                     selectedAssetID: viewModel.selectedAssetID,
+                    thumbnails: viewModel.thumbnails,
                     isAssetInUse: viewModel.isAssetInUse,
                     onSelect: viewModel.selectAsset,
                     onAdd: { asset in Task { await viewModel.addAssetToTimeline(asset) } },
                     onTranscribe: { asset in Task { await viewModel.transcribe(asset) } },
+                    onReveal: { asset in
+                        Task {
+                            if let url = await viewModel.mediaURL(for: asset) {
+                                NSWorkspace.shared.activateFileViewerSelecting([url])
+                            }
+                        }
+                    },
                     onRemove: { asset in Task { await viewModel.removeAsset(asset) } },
                     onImport: { isImporting = true }
                 )
@@ -30,8 +40,11 @@ struct EditorView: View {
                 editorArea
                     .frame(minWidth: 560)
                 if isTranscriptVisible {
-                    TranscriptPanelView(viewModel: viewModel)
-                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 380)
+                    InspectorPanelView(
+                        editorViewModel: viewModel,
+                        chatViewModel: agentViewModel
+                    )
+                    .frame(minWidth: 280, idealWidth: 320, maxWidth: 400)
                 }
             }
         }
@@ -87,6 +100,7 @@ struct EditorView: View {
                     isTranscriptVisible.toggle()
                 }
                 .help("Show or hide transcript")
+                .accessibilityIdentifier("inspector.toggle")
             }
             .labelStyle(.iconOnly)
             .buttonStyle(EditorButtonStyle())
@@ -99,8 +113,10 @@ struct EditorView: View {
 
     private var exportMenu: some View {
         Menu {
-            Button("Export Video…") { exportVideo() }
+            Button("Export Video…") { exportVideo(includeCaptions: false) }
                 .disabled(viewModel.timeline.isEmpty)
+            Button("Export Video with Captions…") { exportVideo(includeCaptions: true) }
+                .disabled(viewModel.captionCues.isEmpty)
             Button("Export Captions (SRT)…") { exportCaptions() }
                 .disabled(viewModel.captionCues.isEmpty)
             Button("Export EDL…") { exportEDL() }
@@ -184,6 +200,8 @@ struct EditorView: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(.space, modifiers: [])
                 .help("Play or pause (Space)")
+                .accessibilityLabel(viewModel.isPlaying ? "Pause" : "Play")
+                .accessibilityIdentifier("transport.play")
                 Button("Forward 5 seconds", systemImage: "goforward.5") { viewModel.skip(by: 5) }
                     .help("Forward 5 seconds")
             }
@@ -211,9 +229,16 @@ struct EditorView: View {
             .labelStyle(.iconOnly)
             .buttonStyle(EditorButtonStyle())
             .help("Toggle captions")
+            .accessibilityIdentifier("transport.captions")
 
             if case .exporting = viewModel.exportState {
-                ProgressView().controlSize(.small)
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Button("Cancel Export", systemImage: "xmark") { viewModel.cancelExport() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(EditorButtonStyle())
+                        .help("Cancel export")
+                }
             }
             if case .finished(let url) = viewModel.exportState {
                 Button("Reveal \(url.lastPathComponent)", systemImage: "folder") {
@@ -240,9 +265,9 @@ struct EditorView: View {
         )
     }
 
-    private func exportVideo() {
+    private func exportVideo(includeCaptions: Bool) {
         guard let url = NSSavePanel.present(contentType: .mpeg4Movie, defaultName: "Edit.mp4") else { return }
-        Task { await viewModel.exportVideo(to: url) }
+        viewModel.startExport(to: url, includeCaptions: includeCaptions)
     }
 
     private func exportCaptions() {

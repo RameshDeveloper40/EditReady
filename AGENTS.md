@@ -19,6 +19,7 @@ Rules:
 - Protocols are small (interface segregation). One responsibility per type.
 - New dependency: protocol first, implementation in the outer layer, injected from `AppComposition`.
 - New capability: a small port in the layer that needs it (`Presentation/Services/TimelineServices.swift` for playback, export, transcription and document export), implementation in Data, injection from the composition root.
+- Chat/agent: `AgentChatViewModel` owns chat state and settings; it executes parsed `AgentPlan`s through the `AgentEditorActions` port implemented by `EditorViewModel`. Prompt parsing is pure Domain logic (`InterpretAgentCommandUseCase`). Never fake an AI action: a command performs a real edit or returns an explicit error.
 - SOLID: single-purpose types, protocol seams only where there is a real second implementation (SwiftData, AVFoundation, Speech, tests), exhaustive negative paths, no god view models. `EditorViewModel` is split by concern (media, timeline edits, history, transcript, export); extract a facet into its own type before it grows past ~350 lines.
 
 ## Swift style: KISS, YAGNI, clean code

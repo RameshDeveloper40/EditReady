@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Foundation
 import Testing
@@ -65,13 +66,34 @@ private final class StubPlaybackService: TimelinePlaybackService {
 @MainActor
 private final class StubExportService: TimelineExportService {
     var exportedURLs: [URL] = []
+    var exportedCaptionCounts: [Int] = []
+    var error: Error?
+    var holdUntilCancelled = false
+
+    @MainActor
+    func export(timeline: Timeline, captions: [CaptionCue], to url: URL) async throws -> URL {
+        if holdUntilCancelled {
+            while !Task.isCancelled {
+                await Task.yield()
+            }
+            throw CancellationError()
+        }
+        if let error { throw error }
+        exportedURLs.append(url)
+        exportedCaptionCounts.append(captions.count)
+        return url
+    }
+}
+
+@MainActor
+private final class StubThumbnailService: MediaThumbnailService {
+    var image: NSImage?
     var error: Error?
 
     @MainActor
-    func export(timeline: Timeline, to url: URL) async throws -> URL {
+    func thumbnail(for assetID: UUID) async throws -> NSImage? {
         if let error { throw error }
-        exportedURLs.append(url)
-        return url
+        return image
     }
 }
 
@@ -113,6 +135,7 @@ private struct TestHarness {
     let exportService = StubExportService()
     let transcriptionService = StubTranscriptionService()
     let documentExportService = StubDocumentExportService()
+    let thumbnailService = StubThumbnailService()
 
     func makeViewModel() -> EditorViewModel {
         EditorViewModel(
@@ -123,10 +146,12 @@ private struct TestHarness {
             ),
             saveTimelineUseCase: SaveTimelineUseCase(timelineRepository: timelineRepository),
             removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
+            resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             playbackService: playbackService,
             exportService: exportService,
             transcriptionService: transcriptionService,
-            documentExportService: documentExportService
+            documentExportService: documentExportService,
+            thumbnailService: thumbnailService
         )
     }
 }
@@ -632,6 +657,85 @@ struct EditorViewModelTests {
         await viewModel.transcribe(asset)
         await viewModel.exportCaptions(to: URL(fileURLWithPath: "/tmp/captions.srt"))
         #expect(viewModel.errorMessage == "Test failure")
+        viewModel.tearDown()
+    }
+
+    @Test func trimSelectedClipTrimsAndCommits() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 4, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        viewModel.selectedClipID = viewModel.timeline.clips[0].id
+        await viewModel.trimSelectedClip(edge: .trailing, by: -1)
+        #expect(viewModel.timeline.duration == 3)
+        #expect(harness.timelineRepository.timeline.duration == 3)
+        viewModel.tearDown()
+    }
+
+    @Test func captionsVisibilityCanBeSetExactly() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        viewModel.setCaptionsVisible(true)
+        #expect(viewModel.isShowingCaptions)
+        viewModel.setCaptionsVisible(false)
+        #expect(!viewModel.isShowingCaptions)
+        viewModel.tearDown()
+    }
+
+    @Test func mediaURLResolvesThroughUseCase() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 2, kind: .video)
+        let viewModel = harness.makeViewModel()
+        let resolvedURL = await viewModel.mediaURL(for: asset)
+        #expect(resolvedURL == URL(fileURLWithPath: "/tmp/clip.mov"))
+        viewModel.tearDown()
+    }
+
+    @Test func thumbnailsLoadOnProjectLoad() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 2, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.thumbnailService.image = NSImage(size: NSSize(width: 10, height: 10))
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        #expect(viewModel.thumbnails[asset.id] != nil)
+        viewModel.tearDown()
+    }
+
+    @Test func exportWithCaptionsPassesCues() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "hello", sourceRange: TimeRange(start: 1, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.transcribe(asset)
+        await viewModel.exportVideoWithCaptions(to: URL(fileURLWithPath: "/tmp/edit.mp4"))
+        #expect(harness.exportService.exportedCaptionCounts == [1])
+        viewModel.tearDown()
+    }
+
+    @Test func cancellingExportResetsState() async {
+        let harness = TestHarness()
+        harness.exportService.holdUntilCancelled = true
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+        viewModel.startExport(to: URL(fileURLWithPath: "/tmp/edit.mp4"), includeCaptions: false)
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+        viewModel.cancelExport()
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+        #expect(viewModel.exportState == .idle)
         viewModel.tearDown()
     }
 }
