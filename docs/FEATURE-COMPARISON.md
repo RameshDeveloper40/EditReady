@@ -161,6 +161,58 @@ Architecture is Clean Architecture plus MVVM: a pure Swift Domain (Timeline, cap
 | Recreate a reference video | Supported | Not yet | #88 |
 | Apply a skill to an existing project | Supported | Not yet | #89 |
 
+## Tech stack to build a ChatCut-equivalent product
+
+ChatCut's internal stack is not public. The facts below come from its documentation (measured claims about behavior); the stack after them is a recommendation for EditReady (inferred engineering judgment, not a copy of ChatCut).
+
+### What ChatCut's docs establish (facts)
+
+- Surfaces: web app, native Desktop for macOS (Apple Silicon and Intel), Windows x64 and Linux x64, plus agent plugins. Desktop runs a local MCP server named `chatcut_desktop`.
+- Web export renders in the browser when possible and falls back to cloud rendering, with MP4 H.264 or WebM VP8 output, 1080p on Free and 4K needing a paid plan and a capable browser.
+- Desktop renders locally with resolution, bitrate, range, HDR and ProRes 4444 alpha options, and keeps an export queue with retries.
+- Projects, uploads, credits, collaboration, publishing, analytics, scheduled tasks and hosted generation models live in the cloud. Free includes 5 transcription hours; paid plans add recurring credits and monthly transcription hours.
+- One editing model spans surfaces: the same timeline can be edited in the browser, on Desktop, or by an external agent through MCP.
+
+The design implication is one shared project document and one command surface, with heavy work (render, generation, transcription) split between the local machine and cloud workers.
+
+### Recommended EditReady stack (inferred)
+
+| Layer | Recommendation | Why |
+| --- | --- | --- |
+| Project document | Versioned JSON schema, stable UUIDs, CRDT-ready fields; `Codable` in Swift and the same schema in TypeScript | One format shared by macOS, Windows, web and agents |
+| Agent command surface | MCP server exposing typed editor tools; `AgentCommand` plans serialized as JSON | Built-in and external agents use the same tools; no private backdoor |
+| macOS client | Keep SwiftUI + AVFoundation + Apple Speech (current app) | Native performance, on-device AI, existing CA/MVVM code |
+| Web editor | TypeScript + React or Svelte, WebCodecs for decode, WebGPU for preview effects, FFmpeg.wasm for fallback render | The only way to get browser editing; widely supported path |
+| Windows client | Tauri shell hosting the shared web editor plus native FFmpeg/Media Foundation render | One UI codebase for web and Windows without giving up local render |
+| Media engine | FFmpeg as the cross-platform render/transcode core; AVFoundation on macOS for hardware acceleration; Media Foundation on Windows | Consistent output across platforms, platform acceleration where available |
+| Speech | Apple Speech on macOS; whisper.cpp or a cloud ASR provider on Windows/web | Keeps macOS on-device while covering other surfaces |
+| Backend API | TypeScript or Go service with PostgreSQL, Redis queues and S3-compatible storage plus CDN | Boring, scalable base for projects, media and jobs |
+| Auth | Email magic link plus Google and Apple OAuth; secure token storage (Keychain, Windows Credential Manager) | Matches ChatCut's sign-in shape without copying it |
+| Billing | Stripe subscriptions plus a credits ledger and entitlement checks | Supports free tier, paid plans and generation costs |
+| Collaboration | Yjs or Automerge CRDT over WebSocket for the project document | Real-time multi-user editing without lock-based conflicts |
+| AI gateway | Provider adapters (OpenAI-compatible), job queue, cost estimate before submit, approval cards, user-supplied or hosted keys | Keeps generation pluggable and honest about cost |
+| Agent orchestration | LLM tool calling over the MCP tools, memory store, prompt queue | Model-backed agent on top of the deterministic parser |
+| Cloud render | Worker pool running the same render graph as local, with progress, retries and export history | Browser and thin clients can export without a fast GPU |
+| Publishing | Platform OAuth APIs plus a scheduler | YouTube, TikTok, Instagram, X and Chinese platforms |
+| Analytics | Product analytics (PostHog or similar) and OpenTelemetry plus Sentry for diagnostics | Measure activation and catch failures |
+| Distribution | Notarized macOS DMG with Sparkle updates; signed Windows installer with an updater; web on a CDN | Users install and update without friction |
+| Testing | Golden project fixtures and export checksum comparisons across surfaces; contract tests for MCP tools | Proves the same project renders the same cut everywhere |
+
+### Phased build plan
+
+1. P0 (done): native macOS editor core with local project, timeline, transcript, captions, exports and agent chat.
+2. P1: project format v1, MCP tool server, JSON agent protocol; external agents (Claude Code, Codex, Cursor) drive the editor.
+3. P2: web editor MVP (import, timeline, transcript, captions, 1080p browser export) sharing the project format.
+4. P3: Windows desktop shell around the web editor with local FFmpeg render, plus signed installers.
+5. P4: accounts, billing, cloud render, collaboration, generation providers, publishing and analytics.
+
+### Main risks
+
+- Cross-platform media parity: codecs, color management and frame timing differ per OS. Mitigate with FFmpeg as the reference renderer and golden-file tests.
+- Cost: cloud render and hosted generation burn money per minute. Keep local render first, price generation honestly.
+- Scope: ChatCut has years of surface area. Ship the local editor + agent bridge first, then web, then Windows.
+- Codec licensing: H.264, HEVC and ProRes have different legal constraints per platform.
+
 ## Summary
 
 ChatCut is broad: cloud workspace, hosted generation, skills, publishing and account billing. EditReady is narrow and local: import, cut, transcript-clean, caption, export, with an on-device agent and no account or credit system. EditReady's differentiators are offline privacy, native macOS performance, an editable timeline with interchange, and a fully on-device speech pipeline. Its gaps are catalogued as GitHub issues #27-#89, with the roadmap epics in #2-#26.
