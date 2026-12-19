@@ -20,6 +20,16 @@ struct AgentSettings: Equatable {
     var autoAllowCategories: Set<AgentActionCategory> = Set(AgentActionCategory.allCases)
 }
 
+struct QueuedAgentPrompt: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let text: String
+
+    init(id: UUID = UUID(), text: String) {
+        self.id = id
+        self.text = text
+    }
+}
+
 struct AgentMessage: Identifiable, Equatable {
     enum Role {
         case user
@@ -50,6 +60,8 @@ final class AgentChatViewModel {
     private(set) var pendingPlan: AgentPlan?
     private(set) var memory = AgentMemory()
     private(set) var memoryError: String?
+    private(set) var isRunning = false
+    private(set) var queuedPrompts: [QueuedAgentPrompt] = []
     var prompt = ""
     var attachedReferences: [AgentReference] = []
     var modelConfiguration = AgentModelConfiguration.empty
@@ -65,6 +77,7 @@ final class AgentChatViewModel {
     private let modelConfigurationStore: any AgentModelConfigurationStore
     private let interpreterFactory: any AgentCommandInterpreterFactory
     private var modelInterpreter: (any AgentCommandInterpreting)?
+    private var isStopRequested = false
 
     init(
         editor: any AgentEditorActions,
@@ -106,11 +119,43 @@ final class AgentChatViewModel {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         prompt = ""
+        queuedPrompts.append(QueuedAgentPrompt(text: trimmed))
+        await drainQueue()
+    }
+
+    func stop() {
+        guard isRunning else { return }
+        isStopRequested = true
+        queuedPrompts.removeAll()
+    }
+
+    func removeQueuedPrompt(id: UUID) {
+        queuedPrompts.removeAll { $0.id == id }
+    }
+
+    private func drainQueue() async {
+        guard !isRunning else { return }
+        isRunning = true
+        defer { isRunning = false }
+        while let next = queuedPrompts.first {
+            queuedPrompts.removeFirst()
+            isStopRequested = false
+            await run(next.text)
+        }
+    }
+
+    private func run(_ trimmed: String) async {
         messages.append(AgentMessage(role: .user, text: trimmed))
         do {
             let plan = try await interpret(trimmed, references: attachedReferences)
             attachedReferences.removeAll()
             recordMemory(prompt: trimmed, summary: plan.summary)
+            guard !isStopRequested else {
+                messages.append(
+                    AgentMessage(role: .assistant, text: "Stopped before applying: \(plan.summary)")
+                )
+                return
+            }
             await handle(plan)
         } catch {
             messages.append(AgentMessage(role: .error, text: error.localizedDescription))
@@ -234,6 +279,15 @@ final class AgentChatViewModel {
         if !allowedCommands.isEmpty {
             await execute(allowedCommands)
         }
+        guard !isStopRequested else {
+            messages.append(
+                AgentMessage(
+                    role: .assistant,
+                    text: "Stopped. Completed changes stay on the timeline and are undoable."
+                )
+            )
+            return
+        }
         guard !heldCommands.isEmpty else {
             appendReply(for: plan)
             return
@@ -248,6 +302,7 @@ final class AgentChatViewModel {
 
     private func execute(_ commands: [AgentCommand]) async {
         for command in commands {
+            guard !isStopRequested else { return }
             await AgentCommandRunner.run(command, on: editor)
         }
     }

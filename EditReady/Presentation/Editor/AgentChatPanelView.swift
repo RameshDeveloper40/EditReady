@@ -26,6 +26,7 @@ struct AgentChatPanelView: View {
                 suggestionRow
             }
             referenceRow
+            queueRow
             if let mentionQuery {
                 mentionList(mentionQuery)
             }
@@ -179,6 +180,42 @@ struct AgentChatPanelView: View {
     }
 
     @ViewBuilder
+    private var queueRow: some View {
+        if !viewModel.queuedPrompts.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(viewModel.queuedPrompts) { queued in
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(ColorPalette.textSecondary)
+                            .accessibilityHidden(true)
+                        Text(queued.text)
+                            .font(Typography.caption())
+                            .foregroundStyle(ColorPalette.textPrimary)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Button {
+                            viewModel.removeQueuedPrompt(id: queued.id)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(ColorPalette.textSecondary)
+                        .accessibilityLabel("Remove queued prompt")
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(ColorPalette.surfaceRaised)
+                    .clipShape(Capsule())
+                }
+            }
+            .padding(.horizontal, 10)
+            .accessibilityIdentifier("agent.queue")
+        }
+    }
+
+    @ViewBuilder
     private func mentionList(_ query: String) -> some View {
         let matches = Array(
             mentionCandidates()
@@ -255,6 +292,17 @@ struct AgentChatPanelView: View {
                 .onSubmit {
                     sendPrompt()
                 }
+            if viewModel.isRunning {
+                Button("Stop", systemImage: "stop.circle.fill") {
+                    viewModel.stop()
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(ColorPalette.playhead)
+                .help("Stop the running request")
+                .accessibilityLabel("Stop the running request")
+                .accessibilityIdentifier("agent.stop")
+            }
             Button("Send", systemImage: "arrow.up.circle.fill") {
                 sendPrompt()
             }
@@ -262,7 +310,9 @@ struct AgentChatPanelView: View {
             .buttonStyle(.plain)
             .foregroundStyle(ColorPalette.accent)
             .disabled(viewModel.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .help(viewModel.isRunning ? "Queue this prompt" : "Send message")
             .accessibilityLabel("Send message")
+            .accessibilityIdentifier("agent.send")
         }
         .padding(8)
         .background(ColorPalette.surfaceBackground)
