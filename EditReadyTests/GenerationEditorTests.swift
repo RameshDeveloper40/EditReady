@@ -41,6 +41,17 @@ private struct StubSpeechProvider: SpeechGenerationProvider {
     }
 }
 
+private struct StubMusicProvider: MusicGenerationProvider {
+    let providerName = "stub-music"
+
+    func generateMusic(_ request: MusicGenerationRequest) async throws -> GenerationArtifact {
+        GenerationArtifact(
+            capability: .music,
+            fileURL: URL(fileURLWithPath: "/tmp/generated-music.m4a")
+        )
+    }
+}
+
 private struct StubImageProvider: ImageGenerationProvider {
     let providerName = "stub-image"
 
@@ -178,6 +189,32 @@ struct GenerationEditorTests {
 
         #expect(viewModel.generation.phase == .finished("generated-speech"))
         #expect(viewModel.timeline.allAudioClips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func musicGenerationAddsAudioAssetWithItsDuration() async {
+        let harness = TestHarness()
+        harness.mediaLibrary.importedKind = .audio
+        harness.generationConfigurationStore.configuration = GenerationConfiguration(
+            serviceName: "Agent",
+            baseURL: "https://agent.example.com/generate"
+        )
+        harness.generationProviderFactory.registry = GenerationProviderRegistry(
+            musicProviders: [StubMusicProvider()]
+        )
+        let viewModel = harness.makeViewModel()
+        await viewModel.prepareGeneration()
+        viewModel.generation.capability = .music
+        viewModel.generation.prompt = "Warm piano bed"
+
+        viewModel.startGeneration()
+        await waitForGenerationToFinish(viewModel)
+
+        #expect(viewModel.generation.phase == .finished("generated-music"))
+        #expect(viewModel.assets.map(\.kind) == [.audio])
+        let audioClip = viewModel.timeline.allAudioClips.first
+        #expect(audioClip?.sourceRange.duration == 5)
+        #expect(audioClip?.assetID == viewModel.assets.first?.id)
         viewModel.tearDown()
     }
 
