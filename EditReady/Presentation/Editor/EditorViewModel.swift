@@ -32,12 +32,12 @@ final class EditorViewModel {
     private let loadProjectUseCase: LoadProjectUseCase
     private let saveTimelineUseCase: SaveTimelineUseCase
     private let removeMediaUseCase: RemoveMediaUseCase
-    private let resolveMediaURLUseCase: ResolveMediaURLUseCase
+    let resolveMediaURLUseCase: ResolveMediaURLUseCase
     private let renameProjectUseCase: RenameProjectUseCase
     private let playbackService: any TimelinePlaybackService
     private let exportService: any TimelineExportService
     private let transcriptionService: any TranscriptionService
-    private let documentExportService: any DocumentExportService
+    let documentExportService: any DocumentExportService
     private let thumbnailService: any MediaThumbnailService
     private let waveformService: any WaveformService
     let generationConfigurationStore: any GenerationConfigurationStore
@@ -589,6 +589,10 @@ final class EditorViewModel {
 
     func present(_ error: Error) {
         errorMessage = error.localizedDescription
+    }
+
+    func presentNotice(_ message: String) {
+        errorMessage = message
     }
 
     func clearError() {

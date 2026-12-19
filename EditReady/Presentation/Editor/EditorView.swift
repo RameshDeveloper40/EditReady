@@ -55,12 +55,21 @@ struct EditorView: View {
         .preferredColorScheme(.dark)
         .fileImporter(
             isPresented: $isImporting,
-            allowedContentTypes: [.movie, .audio],
+            allowedContentTypes: [.movie, .audio, .xml],
             allowsMultipleSelection: true
         ) { result in
             switch result {
             case .success(let urls):
-                Task { await viewModel.importMedia(from: urls) }
+                let fcpxmlURLs = urls.filter { $0.pathExtension.lowercased() == "xml" || $0.pathExtension.lowercased() == "fcpxml" }
+                let mediaURLs = urls.filter { !fcpxmlURLs.contains($0) }
+                Task {
+                    if !mediaURLs.isEmpty {
+                        await viewModel.importMedia(from: mediaURLs)
+                    }
+                    for fcpxmlURL in fcpxmlURLs {
+                        await viewModel.importFCPXML(from: fcpxmlURL)
+                    }
+                }
             case .failure(let error):
                 viewModel.present(error)
             }
@@ -130,6 +139,8 @@ struct EditorView: View {
             Button("Export Captions (SRT)…") { exportCaptions() }
                 .disabled(viewModel.captionCues.isEmpty)
             Button("Export EDL…") { exportEDL() }
+                .disabled(viewModel.timeline.isEmpty)
+            Button("Export FCPXML…") { exportFCPXML() }
                 .disabled(viewModel.timeline.isEmpty)
         } label: {
             Label("Export", systemImage: "square.and.arrow.up")
@@ -308,6 +319,14 @@ struct EditorView: View {
             defaultName: "Edit.edl"
         ) else { return }
         Task { await viewModel.exportEDL(to: url) }
+    }
+
+    private func exportFCPXML() {
+        guard let url = NSSavePanel.present(
+            contentType: UTType(filenameExtension: "fcpxml") ?? .xml,
+            defaultName: "Edit.fcpxml"
+        ) else { return }
+        Task { await viewModel.exportFCPXML(to: url) }
     }
 }
 
