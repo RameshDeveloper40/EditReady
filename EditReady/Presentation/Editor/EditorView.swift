@@ -249,6 +249,12 @@ struct EditorView: View {
             Text(viewModel.timeline.duration.clockLabel)
                 .font(Typography.mono())
                 .foregroundStyle(ColorPalette.textSecondary)
+            if let range = viewModel.effectiveExportRange {
+                Text("In/Out \(range.start.shortClockLabel)-\(range.end.shortClockLabel)")
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.accent)
+                    .accessibilityIdentifier("transport.exportRange")
+            }
 
             Slider(value: playheadBinding, in: 0...max(viewModel.timeline.duration, 0.01))
                 .tint(ColorPalette.accent)

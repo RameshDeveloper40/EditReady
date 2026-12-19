@@ -73,6 +73,22 @@ struct TimelineView: View {
             }
             .help("Add an audio track")
             .accessibilityIdentifier("timeline.addAudioTrack")
+            Button("Mark In", systemImage: "inset.filled.rectangle.and.person.filled") {
+                viewModel.markInAtPlayhead()
+            }
+            .help("Mark the export range start at the playhead")
+            .accessibilityIdentifier("timeline.markIn")
+            Button("Mark Out", systemImage: "rectangle.inset.filled") {
+                viewModel.markOutAtPlayhead()
+            }
+            .help("Mark the export range end at the playhead")
+            .accessibilityIdentifier("timeline.markOut")
+            Button("Clear Range", systemImage: "xmark.rectangle") {
+                viewModel.clearExportRange()
+            }
+            .disabled(viewModel.exportRange.range == nil)
+            .help("Clear the export range")
+            .accessibilityIdentifier("timeline.clearRange")
             Button("Detect Scenes", systemImage: "rectangle.split.3x1") {
                 Task { await viewModel.detectScenesForSelectedClip() }
             }
@@ -126,10 +142,19 @@ struct TimelineView: View {
                 HStack(spacing: 0) {
                     Color.clear
                         .frame(width: Self.gutterWidth, height: Self.rulerHeight)
-                    TimelineRuler(
-                        duration: max(viewModel.timeline.duration, 8),
-                        pixelsPerSecond: pixelsPerSecond
-                    )
+                    ZStack(alignment: .leading) {
+                        TimelineRuler(
+                            duration: max(viewModel.timeline.duration, 8),
+                            pixelsPerSecond: pixelsPerSecond
+                        )
+                        if let range = viewModel.exportRange.range {
+                            Rectangle()
+                                .fill(ColorPalette.accent.opacity(0.35))
+                                .frame(width: range.duration * pixelsPerSecond)
+                                .offset(x: range.start * pixelsPerSecond)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .frame(height: Self.rulerHeight)
                 }
                 HStack(spacing: 0) {

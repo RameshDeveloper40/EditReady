@@ -8,13 +8,24 @@ struct AVTimelineExportService: TimelineExportService {
         builder = AVCompositionBuilder(mediaLibrary: mediaLibrary)
     }
 
-    func export(timeline: Timeline, captions: [CaptionCue], to url: URL) async throws -> URL {
+    func export(
+        timeline: Timeline,
+        captions: [CaptionCue],
+        range: TimeRange?,
+        to url: URL
+    ) async throws -> URL {
         let composition = try await builder.makeComposition(for: timeline)
         guard let session = AVAssetExportSession(
             asset: composition,
             presetName: AVAssetExportPresetHighestQuality
         ) else {
             throw MediaCompositionError.exportUnavailable
+        }
+        if let range {
+            session.timeRange = CMTimeRange(
+                start: CMTime(seconds: range.start, preferredTimescale: 600),
+                duration: CMTime(seconds: range.duration, preferredTimescale: 600)
+            )
         }
         session.videoComposition = try await makeVideoComposition(
             for: composition,

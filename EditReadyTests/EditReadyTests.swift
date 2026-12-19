@@ -101,11 +101,12 @@ final class StubPlaybackService: TimelinePlaybackService {
 final class StubExportService: TimelineExportService {
     var exportedURLs: [URL] = []
     var exportedCaptionCounts: [Int] = []
+    var exportedRanges: [TimeRange?] = []
     var error: Error?
     var holdUntilCancelled = false
 
     @MainActor
-    func export(timeline: Timeline, captions: [CaptionCue], to url: URL) async throws -> URL {
+    func export(timeline: Timeline, captions: [CaptionCue], range: TimeRange?, to url: URL) async throws -> URL {
         if holdUntilCancelled {
             while !Task.isCancelled {
                 await Task.yield()
@@ -115,6 +116,7 @@ final class StubExportService: TimelineExportService {
         if let error { throw error }
         exportedURLs.append(url)
         exportedCaptionCounts.append(captions.count)
+        exportedRanges.append(range)
         return url
     }
 }
