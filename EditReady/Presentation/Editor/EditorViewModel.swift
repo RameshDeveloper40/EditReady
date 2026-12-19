@@ -9,6 +9,7 @@ final class EditorViewModel {
     private(set) var assets: [MediaAsset] = []
     private(set) var timeline: Timeline = .empty
     private(set) var projectName = RenameProjectUseCase.defaultName
+    private(set) var canvas: CanvasSize = .defaultCanvas
     private(set) var player = AVPlayer()
     private(set) var playheadSeconds: Double = 0
     private(set) var isPlaying = false
@@ -37,6 +38,7 @@ final class EditorViewModel {
     private let removeMediaUseCase: RemoveMediaUseCase
     let resolveMediaURLUseCase: ResolveMediaURLUseCase
     private let renameProjectUseCase: RenameProjectUseCase
+    private let saveCanvasUseCase: SaveCanvasUseCase
     let timelineVersionRepository: any TimelineVersionRepository
     private let playbackService: any TimelinePlaybackService
     private let exportService: any TimelineExportService
@@ -69,6 +71,7 @@ final class EditorViewModel {
         removeMediaUseCase: RemoveMediaUseCase,
         resolveMediaURLUseCase: ResolveMediaURLUseCase,
         renameProjectUseCase: RenameProjectUseCase,
+        saveCanvasUseCase: SaveCanvasUseCase,
         timelineVersionRepository: any TimelineVersionRepository,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
@@ -89,6 +92,7 @@ final class EditorViewModel {
         self.removeMediaUseCase = removeMediaUseCase
         self.resolveMediaURLUseCase = resolveMediaURLUseCase
         self.renameProjectUseCase = renameProjectUseCase
+        self.saveCanvasUseCase = saveCanvasUseCase
         self.timelineVersionRepository = timelineVersionRepository
         self.playbackService = playbackService
         self.exportService = exportService
@@ -158,6 +162,7 @@ final class EditorViewModel {
         do {
             let project = try await loadProjectUseCase.execute()
             projectName = project.name
+            canvas = project.canvas
             assets = project.media
             timeline = project.timeline
             installTimeObserver()
@@ -173,6 +178,15 @@ final class EditorViewModel {
     func renameProject(to proposedName: String) async {
         do {
             projectName = try await renameProjectUseCase.execute(proposedName)
+        } catch {
+            present(error)
+        }
+    }
+
+    func setCanvas(_ preset: CanvasPreset) async {
+        do {
+            canvas = try await saveCanvasUseCase.execute(preset.canvasSize)
+            await refreshPreview()
         } catch {
             present(error)
         }
@@ -554,7 +568,7 @@ final class EditorViewModel {
         }
         exportState = .exporting
         do {
-            let finishedURL = try await exportService.export(timeline: timeline, captions: captions, range: effectiveExportRange, target: exportTarget, to: url)
+            let finishedURL = try await exportService.export(timeline: timeline, captions: captions, range: effectiveExportRange, target: exportTarget, canvas: canvas, to: url)
             guard !Task.isCancelled else {
                 exportState = .idle
                 return
@@ -686,7 +700,7 @@ final class EditorViewModel {
         let resumeTime = playheadSeconds
         let task = Task {
             do {
-                let item = try await self.playbackService.makePlayerItem(for: self.timeline)
+                let item = try await self.playbackService.makePlayerItem(for: self.timeline, canvas: self.canvas)
                 guard !Task.isCancelled else { return }
                 self.player.replaceCurrentItem(with: item)
                 self.seek(to: min(resumeTime, self.timeline.duration))

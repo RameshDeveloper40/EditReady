@@ -244,7 +244,7 @@ struct ColorCorrectionExportTests {
 
         let writtenURL = try await AVTimelineExportService(
             mediaLibrary: PipelineMediaLibrary(mediaURL: sourceURL)
-        ).export(timeline: timeline, captions: [], range: nil, target: .quality, to: outputURL)
+        ).export(timeline: timeline, captions: [], range: nil, target: .quality, canvas: .defaultCanvas, to: outputURL)
 
         let exportedDuration = try await AVURLAsset(url: writtenURL).load(.duration)
         #expect(abs(exportedDuration.seconds - 1) < 0.3)

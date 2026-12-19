@@ -61,6 +61,29 @@ final class SwiftDataProjectSettingsRepository: ProjectSettingsRepository {
         try modelContext.save()
     }
 
+    @MainActor
+    func loadCanvasSize() async throws -> CanvasSize? {
+        try settingsModel().map { CanvasSize(width: $0.canvasWidth, height: $0.canvasHeight) }
+    }
+
+    @MainActor
+    func saveCanvasSize(_ size: CanvasSize) async throws {
+        if let settings = try settingsModel() {
+            settings.canvasWidth = size.width
+            settings.canvasHeight = size.height
+        } else {
+            modelContext.insert(
+                ProjectSettingsModel(
+                    identifier: Self.settingsIdentifier,
+                    projectName: RenameProjectUseCase.defaultName,
+                    canvasWidth: size.width,
+                    canvasHeight: size.height
+                )
+            )
+        }
+        try modelContext.save()
+    }
+
     private func settingsModel() throws -> ProjectSettingsModel? {
         let identifier = Self.settingsIdentifier
         let descriptor = FetchDescriptor<ProjectSettingsModel>(

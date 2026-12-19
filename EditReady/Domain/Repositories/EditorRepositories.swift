@@ -17,6 +17,8 @@ nonisolated protocol ProjectSettingsRepository {
     func saveProjectName(_ name: String) async throws
     func loadLastSpeechScript() async throws -> String?
     func saveLastSpeechScript(_ script: String) async throws
+    func loadCanvasSize() async throws -> CanvasSize?
+    func saveCanvasSize(_ size: CanvasSize) async throws
 }
 
 nonisolated protocol TimelineVersionRepository {

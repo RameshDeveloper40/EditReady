@@ -57,7 +57,7 @@ struct MediaPipelineTests {
         #expect(composition.duration.seconds > 0.5)
 
         let playerItem = try await AVTimelinePlaybackService(mediaLibrary: mediaLibrary)
-            .makePlayerItem(for: timeline)
+            .makePlayerItem(for: timeline, canvas: .defaultCanvas)
         #expect(playerItem.asset.duration.seconds > 0.5)
 
         let outputURL = FileManager.default.temporaryDirectory
@@ -66,7 +66,7 @@ struct MediaPipelineTests {
         defer { try? FileManager.default.removeItem(at: outputURL) }
 
         let writtenURL = try await AVTimelineExportService(mediaLibrary: mediaLibrary)
-            .export(timeline: timeline, captions: [], range: nil, target: .quality, to: outputURL)
+            .export(timeline: timeline, captions: [], range: nil, target: .quality, canvas: .defaultCanvas, to: outputURL)
         #expect(FileManager.default.fileExists(atPath: writtenURL.path))
 
         let exportedDuration = try await AVURLAsset(url: writtenURL).load(.duration)
@@ -88,7 +88,7 @@ struct MediaPipelineTests {
         defer { try? FileManager.default.removeItem(at: outputURL) }
 
         let writtenURL = try await AVTimelineExportService(mediaLibrary: mediaLibrary)
-            .export(timeline: timeline, captions: captions, range: nil, target: .quality, to: outputURL)
+            .export(timeline: timeline, captions: captions, range: nil, target: .quality, canvas: .defaultCanvas, to: outputURL)
         #expect(FileManager.default.fileExists(atPath: writtenURL.path))
         let exportedDuration = try await AVURLAsset(url: writtenURL).load(.duration)
         #expect(abs(exportedDuration.seconds - 1) < 0.3)
@@ -407,7 +407,7 @@ struct AudioOnlyCompositionTests {
         defer { try? FileManager.default.removeItem(at: outputURL) }
         let writtenURL = try await AVTimelineExportService(
             mediaLibrary: PipelineMediaLibrary(mediaURL: audioURL)
-        ).export(timeline: timeline, captions: [], range: nil, target: .quality, to: outputURL)
+        ).export(timeline: timeline, captions: [], range: nil, target: .quality, canvas: .defaultCanvas, to: outputURL)
         let exportedDuration = try await AVURLAsset(url: writtenURL).load(.duration)
         #expect(exportedDuration.seconds >= 2.4)
     }

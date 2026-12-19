@@ -135,11 +135,47 @@ struct EditorView: View {
             }
             .labelStyle(.iconOnly)
             .buttonStyle(EditorButtonStyle())
+            canvasMenu
             exportMenu
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(ColorPalette.sidebarBackground)
+    }
+
+    private var canvasMenu: some View {
+        Menu {
+            ForEach(CanvasPreset.allCases) { preset in
+                Button {
+                    Task { await viewModel.setCanvas(preset) }
+                } label: {
+                    if viewModel.canvas == preset.canvasSize {
+                        Label(preset.title, systemImage: "checkmark")
+                    } else {
+                        Text(preset.title)
+                    }
+                }
+            }
+        } label: {
+            Label("Canvas", systemImage: "rectangle.dashed")
+                .font(Typography.caption())
+                .labelStyle(.iconOnly)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(ColorPalette.surfaceRaised)
+                .foregroundStyle(ColorPalette.textPrimary)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7)
+                        .strokeBorder(ColorPalette.border)
+                )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Canvas aspect ratio")
+        .accessibilityLabel("Canvas aspect ratio")
+        .accessibilityIdentifier("toolbar.canvas")
     }
 
     private var exportMenu: some View {
@@ -193,6 +229,7 @@ struct EditorView: View {
         ZStack {
             Color.black
             PlayerView(player: viewModel.player)
+                .aspectRatio(viewModel.canvas.aspectRatio, contentMode: .fit)
                 .accessibilityLabel("Video preview")
             if viewModel.timeline.isEmpty {
                 VStack(spacing: 8) {

@@ -13,13 +13,15 @@ struct AVTimelineExportService: TimelineExportService {
         captions: [CaptionCue],
         range: TimeRange?,
         target: ExportTarget,
+        canvas: CanvasSize,
         to url: URL
     ) async throws -> URL {
         let composition = try await builder.makeComposition(for: timeline)
         let videoComposition = try await makeVideoComposition(
             for: composition,
             timeline: timeline,
-            captions: captions
+            captions: captions,
+            canvas: canvas
         )
         do {
             return try await runExport(
@@ -74,46 +76,23 @@ struct AVTimelineExportService: TimelineExportService {
     private func makeVideoComposition(
         for composition: AVComposition,
         timeline: Timeline,
-        captions: [CaptionCue]
+        captions: [CaptionCue],
+        canvas: CanvasSize
     ) async throws -> AVVideoComposition? {
-        let colorComposition = try await ColorVideoComposition.makeVideoComposition(
-            for: composition,
-            timeline: timeline
-        )
         let needsOverlay = !captions.isEmpty || !timeline.titles.isEmpty
-        guard colorComposition != nil || needsOverlay else { return nil }
-
-        let renderSize: CGSize
-        let frameDuration: CMTime
-        if let colorComposition {
-            renderSize = colorComposition.renderSize
-            frameDuration = colorComposition.frameDuration
-        } else {
-            let base = try await AVVideoComposition.videoComposition(withPropertiesOf: composition)
-            renderSize = base.renderSize
-            frameDuration = base.frameDuration
-        }
-
         let overlayTool = needsOverlay
             ? TimelineOverlayAnimation.makeTool(
                 captions: captions,
                 titles: timeline.titles,
-                renderSize: renderSize,
+                renderSize: CGSize(width: canvas.width, height: canvas.height),
                 totalDuration: composition.duration.seconds
             )
             : nil
-
-        if let colorComposition {
-            colorComposition.animationTool = overlayTool
-            return colorComposition
-        }
-
-        let base = try await AVVideoComposition.videoComposition(withPropertiesOf: composition)
-        var configuration = AVVideoComposition.Configuration()
-        configuration.renderSize = renderSize
-        configuration.frameDuration = frameDuration
-        configuration.instructions = base.instructions
-        configuration.animationTool = overlayTool
-        return AVVideoComposition(configuration: configuration)
+        return try await ColorVideoComposition.makeVideoComposition(
+            for: composition,
+            timeline: timeline,
+            canvas: canvas,
+            animationTool: overlayTool
+        )
     }
 }

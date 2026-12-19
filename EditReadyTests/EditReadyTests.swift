@@ -61,6 +61,7 @@ final class StubTimelineRepository: TimelineRepository {
 final class StubProjectSettingsRepository: ProjectSettingsRepository {
     var projectName: String?
     var lastSpeechScript: String?
+    var canvasSize: CanvasSize?
     var saveError: Error?
 
     @MainActor
@@ -84,15 +85,28 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
         if let saveError { throw saveError }
         lastSpeechScript = script
     }
+
+    @MainActor
+    func loadCanvasSize() async throws -> CanvasSize? {
+        canvasSize
+    }
+
+    @MainActor
+    func saveCanvasSize(_ size: CanvasSize) async throws {
+        if let saveError { throw saveError }
+        canvasSize = size
+    }
 }
 
 @MainActor
 final class StubPlaybackService: TimelinePlaybackService {
     var error: Error?
+    var requestedCanvases: [CanvasSize] = []
 
     @MainActor
-    func makePlayerItem(for timeline: Timeline) async throws -> AVPlayerItem {
+    func makePlayerItem(for timeline: Timeline, canvas: CanvasSize) async throws -> AVPlayerItem {
         if let error { throw error }
+        requestedCanvases.append(canvas)
         return AVPlayerItem(asset: AVMutableComposition())
     }
 }
@@ -103,6 +117,7 @@ final class StubExportService: TimelineExportService {
     var exportedCaptionCounts: [Int] = []
     var exportedRanges: [TimeRange?] = []
     var exportedTargets: [ExportTarget] = []
+    var exportedCanvases: [CanvasSize] = []
     var error: Error?
     var holdUntilCancelled = false
 
@@ -112,6 +127,7 @@ final class StubExportService: TimelineExportService {
         captions: [CaptionCue],
         range: TimeRange?,
         target: ExportTarget,
+        canvas: CanvasSize,
         to url: URL
     ) async throws -> URL {
         if holdUntilCancelled {
@@ -125,6 +141,7 @@ final class StubExportService: TimelineExportService {
         exportedCaptionCounts.append(captions.count)
         exportedRanges.append(range)
         exportedTargets.append(target)
+        exportedCanvases.append(canvas)
         return url
     }
 }
@@ -287,6 +304,7 @@ struct TestHarness {
             removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
+            saveCanvasUseCase: SaveCanvasUseCase(settingsRepository: settingsRepository),
             timelineVersionRepository: timelineVersionRepository,
             playbackService: playbackService,
             exportService: exportService,

@@ -3,12 +3,12 @@ import Foundation
 
 @MainActor
 protocol TimelinePlaybackService {
-    func makePlayerItem(for timeline: Timeline) async throws -> AVPlayerItem
+    func makePlayerItem(for timeline: Timeline, canvas: CanvasSize) async throws -> AVPlayerItem
 }
 
 @MainActor
 protocol TimelineExportService {
-    func export(timeline: Timeline, captions: [CaptionCue], range: TimeRange?, target: ExportTarget, to url: URL) async throws -> URL
+    func export(timeline: Timeline, captions: [CaptionCue], range: TimeRange?, target: ExportTarget, canvas: CanvasSize, to url: URL) async throws -> URL
 }
 
 @MainActor
