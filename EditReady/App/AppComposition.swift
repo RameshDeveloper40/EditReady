@@ -31,7 +31,7 @@ struct AppComposition {
             waveformService: AVWaveformService(mediaLibrary: mediaLibrary),
             generationConfigurationStore: KeychainGenerationConfigurationStore(),
             generationProviderFactory: AgentGenerationProviderFactory(
-                httpClient: URLSessionGenerationHTTPClient(),
+                httpClient: URLSessionHTTPDataClient(),
                 downloadDirectory: Self.generatedMediaDirectory()
             ),
             stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory()),
@@ -40,7 +40,13 @@ struct AppComposition {
         )
         modelContainer = container
         editorViewModel = editor
-        agentChatViewModel = AgentChatViewModel(editor: editor)
+        agentChatViewModel = AgentChatViewModel(
+            editor: editor,
+            modelConfigurationStore: KeychainAgentModelConfigurationStore(),
+            interpreterFactory: OpenAICompatibleInterpreterFactory(
+                httpClient: URLSessionHTTPDataClient()
+            )
+        )
     }
 
     private static func generatedMediaDirectory() -> URL {

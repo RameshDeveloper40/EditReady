@@ -1,12 +1,12 @@
 import Foundation
 
 nonisolated struct AgentGenerationProviderFactory: GenerationProviderFactory {
-    private let httpClient: any GenerationHTTPClient
+    private let httpClient: any HTTPDataClient
     private let downloadDirectory: URL
     private let pollInterval: Duration
 
     init(
-        httpClient: any GenerationHTTPClient,
+        httpClient: any HTTPDataClient,
         downloadDirectory: URL,
         pollInterval: Duration = .seconds(2)
     ) {

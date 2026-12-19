@@ -1,10 +1,10 @@
 import Foundation
 
-nonisolated protocol GenerationHTTPClient: Sendable {
+nonisolated protocol HTTPDataClient: Sendable {
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
-nonisolated struct URLSessionGenerationHTTPClient: GenerationHTTPClient {
+nonisolated struct URLSessionHTTPDataClient: HTTPDataClient {
     private let session: URLSession
 
     init(session: URLSession = .shared) {
@@ -69,13 +69,13 @@ nonisolated struct AgentProviderConfiguration: Equatable, Sendable {
 nonisolated struct AgentGenerationProvider: VideoGenerationProvider, ImageGenerationProvider, MusicGenerationProvider, SpeechGenerationProvider {
     let providerName: String
     private let configuration: AgentProviderConfiguration
-    private let httpClient: any GenerationHTTPClient
+    private let httpClient: any HTTPDataClient
     private let downloadDirectory: URL
     private let pollInterval: Duration
 
     init(
         configuration: AgentProviderConfiguration,
-        httpClient: any GenerationHTTPClient,
+        httpClient: any HTTPDataClient,
         downloadDirectory: URL,
         pollInterval: Duration = .seconds(2)
     ) {

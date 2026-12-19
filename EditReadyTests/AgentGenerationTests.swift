@@ -8,7 +8,7 @@ enum StubHTTPError: Error {
     case invalidResponse
 }
 
-final class StubGenerationHTTPClient: GenerationHTTPClient, Sendable {
+final class StubHTTPDataClient: HTTPDataClient, Sendable {
     struct RecordedResponse: Sendable {
         let data: Data
         let statusCode: Int
@@ -62,7 +62,7 @@ private let queuedRequestJSON = """
 struct AgentGenerationProviderTests {
     private func makeProvider(
         downloadDirectory: URL,
-        client: StubGenerationHTTPClient,
+        client: StubHTTPDataClient,
         pollInterval: Duration = .milliseconds(1)
     ) -> AgentGenerationProvider {
         AgentGenerationProvider(
@@ -86,7 +86,7 @@ struct AgentGenerationProviderTests {
     @Test func generateVideoRunsQueueAndDownloadsArtifact() async throws {
         let directory = makeDownloadDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let client = StubGenerationHTTPClient()
+        let client = StubHTTPDataClient()
         client.enqueue(json: queuedRequestJSON)
         client.enqueue(json: #"{"status":"in_progress"}"#)
         client.enqueue(json: #"{"status":"COMPLETED"}"#)
@@ -122,7 +122,7 @@ struct AgentGenerationProviderTests {
     @Test func speechRequestSendsTextAndVoice() async throws {
         let directory = makeDownloadDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let client = StubGenerationHTTPClient()
+        let client = StubHTTPDataClient()
         client.enqueue(json: #"{"audio":{"url":"https://cdn.example.com/voice.mp3"}}"#)
         client.enqueue(data: Data("voice-bytes".utf8))
 
@@ -141,7 +141,7 @@ struct AgentGenerationProviderTests {
     @Test func noAPIKeyOmitsAuthorizationHeader() async throws {
         let directory = makeDownloadDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let client = StubGenerationHTTPClient()
+        let client = StubHTTPDataClient()
         client.enqueue(json: #"{"images":[{"url":"https://cdn.example.com/frame.png"}]}"#)
         client.enqueue(data: Data("image-bytes".utf8))
         let provider = AgentGenerationProvider(
@@ -161,7 +161,7 @@ struct AgentGenerationProviderTests {
     }
 
     @Test func submitFailureSurfacesAgentError() async {
-        let client = StubGenerationHTTPClient()
+        let client = StubHTTPDataClient()
         client.enqueue(json: #"{"detail":"Invalid API key"}"#, statusCode: 401)
 
         await #expect(throws: AgentGenerationError.requestFailed(statusCode: 401, detail: "Invalid API key")) {
@@ -171,7 +171,7 @@ struct AgentGenerationProviderTests {
     }
 
     @Test func statusFailureSurfacesAgentError() async {
-        let client = StubGenerationHTTPClient()
+        let client = StubHTTPDataClient()
         client.enqueue(json: queuedRequestJSON)
         client.enqueue(json: #"{"detail":"Request not found"}"#, statusCode: 404)
 
@@ -182,7 +182,7 @@ struct AgentGenerationProviderTests {
     }
 
     @Test func failedStatusStopsPollingWithError() async {
-        let client = StubGenerationHTTPClient()
+        let client = StubHTTPDataClient()
         client.enqueue(json: queuedRequestJSON)
         client.enqueue(json: #"{"status":"FAILED"}"#)
 
@@ -193,7 +193,7 @@ struct AgentGenerationProviderTests {
     }
 
     @Test func resultWithoutMediaURLFails() async {
-        let client = StubGenerationHTTPClient()
+        let client = StubHTTPDataClient()
         client.enqueue(json: queuedRequestJSON)
         client.enqueue(json: #"{"status":"COMPLETED"}"#)
         client.enqueue(json: #"{"status":"ok"}"#)
@@ -205,7 +205,7 @@ struct AgentGenerationProviderTests {
     }
 
     @Test func failedDownloadSurfacesError() async {
-        let client = StubGenerationHTTPClient()
+        let client = StubHTTPDataClient()
         client.enqueue(json: queuedRequestJSON)
         client.enqueue(json: #"{"status":"COMPLETED"}"#)
         client.enqueue(json: #"{"video":{"url":"https://cdn.example.com/clip.mp4"}}"#)
@@ -218,7 +218,7 @@ struct AgentGenerationProviderTests {
     }
 
     @Test func cancellingSendsRemoteCancelAndRethrows() async throws {
-        let client = StubGenerationHTTPClient()
+        let client = StubHTTPDataClient()
         client.enqueue(json: queuedRequestJSON)
         for _ in 0..<100 {
             client.enqueue(json: #"{"status":"IN_PROGRESS"}"#)
@@ -246,7 +246,7 @@ struct AgentGenerationProviderTests {
 struct AgentGenerationProviderFactoryTests {
     private func makeFactory() -> AgentGenerationProviderFactory {
         AgentGenerationProviderFactory(
-            httpClient: StubGenerationHTTPClient(),
+            httpClient: StubHTTPDataClient(),
             downloadDirectory: FileManager.default.temporaryDirectory,
             pollInterval: .milliseconds(1)
         )

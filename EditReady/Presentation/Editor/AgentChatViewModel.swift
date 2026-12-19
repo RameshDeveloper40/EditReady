@@ -46,16 +46,29 @@ final class AgentChatViewModel {
     private(set) var messages: [AgentMessage]
     private(set) var pendingPlan: AgentPlan?
     var prompt = ""
+    var modelConfiguration = AgentModelConfiguration.empty
+    var isShowingModelSettings = false
+    var modelSettingsError: String?
     var settings: AgentSettings {
         didSet { saveSettings() }
     }
 
     private let editor: any AgentEditorActions
     private let defaults: UserDefaults
+    private let modelConfigurationStore: any AgentModelConfigurationStore
+    private let interpreterFactory: any AgentCommandInterpreterFactory
+    private var modelInterpreter: (any AgentCommandInterpreting)?
 
-    init(editor: any AgentEditorActions, defaults: UserDefaults = .standard) {
+    init(
+        editor: any AgentEditorActions,
+        defaults: UserDefaults = .standard,
+        modelConfigurationStore: any AgentModelConfigurationStore,
+        interpreterFactory: any AgentCommandInterpreterFactory
+    ) {
         self.editor = editor
         self.defaults = defaults
+        self.modelConfigurationStore = modelConfigurationStore
+        self.interpreterFactory = interpreterFactory
         settings = AgentSettings(
             autoApplyEdits: defaults.object(forKey: Self.autoApplyKey) as? Bool ?? true,
             detailedReplies: defaults.object(forKey: Self.detailedRepliesKey) as? Bool ?? false
@@ -66,6 +79,8 @@ final class AgentChatViewModel {
                 text: "Tell me what to change in the edit. I can remove filler words, split, trim, move clips, toggle captions, transcribe and undo."
             )
         ]
+        modelConfiguration = (try? modelConfigurationStore.load()) ?? .empty
+        modelInterpreter = interpreterFactory.makeInterpreter(configuration: modelConfiguration)
     }
 
     func send() async {
@@ -78,7 +93,7 @@ final class AgentChatViewModel {
         prompt = ""
         messages.append(AgentMessage(role: .user, text: trimmed))
         do {
-            let plan = try InterpretAgentCommandUseCase().execute(prompt: trimmed)
+            let plan = try await interpret(trimmed)
             if settings.autoApplyEdits {
                 await apply(plan)
             } else {
@@ -87,6 +102,17 @@ final class AgentChatViewModel {
             }
         } catch {
             messages.append(AgentMessage(role: .error, text: error.localizedDescription))
+        }
+    }
+
+    func saveModelSettings() {
+        do {
+            try modelConfigurationStore.save(modelConfiguration)
+            modelInterpreter = interpreterFactory.makeInterpreter(configuration: modelConfiguration)
+            modelSettingsError = nil
+            isShowingModelSettings = false
+        } catch {
+            modelSettingsError = error.localizedDescription
         }
     }
 
@@ -100,6 +126,19 @@ final class AgentChatViewModel {
         guard let plan = pendingPlan else { return }
         pendingPlan = nil
         messages.append(AgentMessage(role: .assistant, text: "Discarded. \(plan.summary)"))
+    }
+
+    private func interpret(_ prompt: String) async throws -> AgentPlan {
+        guard let modelInterpreter else {
+            return try InterpretAgentCommandUseCase().execute(prompt: prompt)
+        }
+        do {
+            return try await modelInterpreter.interpret(prompt: prompt)
+        } catch let error as InvalidAgentPlanError {
+            throw error
+        } catch {
+            return try InterpretAgentCommandUseCase().execute(prompt: prompt)
+        }
     }
 
     private func apply(_ plan: AgentPlan) async {

@@ -24,6 +24,9 @@ struct AgentChatPanelView: View {
             composer
         }
         .background(ColorPalette.sidebarBackground)
+        .sheet(isPresented: $viewModel.isShowingModelSettings) {
+            AgentModelSettingsView(viewModel: viewModel)
+        }
     }
 
     private var header: some View {
@@ -36,6 +39,8 @@ struct AgentChatPanelView: View {
             Menu {
                 Toggle("Auto-apply edits", isOn: $viewModel.settings.autoApplyEdits)
                 Toggle("Detailed replies", isOn: $viewModel.settings.detailedReplies)
+                Divider()
+                Button("Model Settings…") { viewModel.isShowingModelSettings = true }
             } label: {
                 Image(systemName: "gearshape")
                     .foregroundStyle(ColorPalette.textSecondary)
