@@ -15,6 +15,7 @@ struct AppComposition {
         let timelineVersionRepository = SwiftDataTimelineVersionRepository(modelContext: container.mainContext)
         let settingsRepository = SwiftDataProjectSettingsRepository(modelContext: container.mainContext)
         let shortcutSettingsRepository = UserDefaultsShortcutSettingsRepository()
+        let exportHistoryRepository = UserDefaultsExportHistoryRepository()
         let editor = EditorViewModel(
             importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
             loadProjectUseCase: LoadProjectUseCase(
@@ -31,6 +32,7 @@ struct AppComposition {
             loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             timelineVersionRepository: timelineVersionRepository,
+            exportHistoryRepository: exportHistoryRepository,
             playbackService: AVTimelinePlaybackService(mediaLibrary: mediaLibrary),
             exportService: AVTimelineExportService(mediaLibrary: mediaLibrary),
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),

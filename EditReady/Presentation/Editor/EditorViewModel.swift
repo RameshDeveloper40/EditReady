@@ -17,6 +17,7 @@ final class EditorViewModel {
     private(set) var playheadSeconds: Double = 0
     private(set) var isPlaying = false
     private(set) var exportState: ExportState = .idle
+    private(set) var exportQueue = ExportQueue()
     private(set) var errorMessage: String?
     private(set) var transcripts: [UUID: [TranscriptWord]] = [:]
     private(set) var transcriptAssetID: UUID?
@@ -46,8 +47,9 @@ final class EditorViewModel {
     let loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase
     let saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase
     let timelineVersionRepository: any TimelineVersionRepository
+    let exportHistoryRepository: any ExportHistoryRepository
     private let playbackService: any TimelinePlaybackService
-    private let exportService: any TimelineExportService
+    let exportService: any TimelineExportService
     private let transcriptionService: any TranscriptionService
     let documentExportService: any DocumentExportService
     private let thumbnailService: any MediaThumbnailService
@@ -64,6 +66,7 @@ final class EditorViewModel {
     private var timeObserver: Any?
     private var previewTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
+    private var exportQueueTask: Task<Void, Never>?
     private var history = TimelineHistory()
     private var lastAutomaticSnapshot: Timeline?
     private var isTrimming = false
@@ -82,6 +85,7 @@ final class EditorViewModel {
         loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase,
         saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase,
         timelineVersionRepository: any TimelineVersionRepository,
+        exportHistoryRepository: any ExportHistoryRepository,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
         transcriptionService: any TranscriptionService,
@@ -106,6 +110,7 @@ final class EditorViewModel {
         self.loadShortcutSettingsUseCase = loadShortcutSettingsUseCase
         self.saveShortcutSettingsUseCase = saveShortcutSettingsUseCase
         self.timelineVersionRepository = timelineVersionRepository
+        self.exportHistoryRepository = exportHistoryRepository
         self.playbackService = playbackService
         self.exportService = exportService
         self.transcriptionService = transcriptionService
@@ -193,6 +198,7 @@ final class EditorViewModel {
             installTimeObserver()
             await loadVersions()
             await loadShortcutSettings()
+            await loadExportHistory()
             await refreshPreview()
             await loadThumbnails(for: project.media)
             await loadWaveforms(for: project.media)
@@ -655,6 +661,7 @@ final class EditorViewModel {
     func tearDown() {
         previewTask?.cancel()
         exportTask?.cancel()
+        exportQueueTask?.cancel()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
         }
@@ -672,6 +679,22 @@ final class EditorViewModel {
 
     func editVersions(_ change: (inout [TimelineVersion]) -> Void) {
         change(&versions)
+    }
+
+    func setExportState(_ state: ExportState) {
+        exportState = state
+    }
+
+    func editExportQueue(_ change: (inout ExportQueue) -> Void) {
+        change(&exportQueue)
+    }
+
+    func setExportQueueTask(_ task: Task<Void, Never>?) {
+        exportQueueTask = task
+    }
+
+    var runningExportQueueTask: Task<Void, Never>? {
+        exportQueueTask
     }
 
     func setTranscriptWords(_ words: [TranscriptWord], for assetID: UUID) {

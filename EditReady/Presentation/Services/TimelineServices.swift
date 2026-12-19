@@ -8,7 +8,22 @@ protocol TimelinePlaybackService {
 
 @MainActor
 protocol TimelineExportService {
-    func export(timeline: Timeline, captions: [CaptionCue], captionStyles: CaptionStyleSettings, range: TimeRange?, target: ExportTarget, canvas: CanvasSize, to url: URL) async throws -> URL
+    func export(timeline: Timeline, captions: [CaptionCue], captionStyles: CaptionStyleSettings, range: TimeRange?, target: ExportTarget, canvas: CanvasSize, to url: URL, progressHandler: (@MainActor @Sendable (Double) -> Void)?) async throws -> URL
+}
+
+extension TimelineExportService {
+    func export(timeline: Timeline, captions: [CaptionCue], captionStyles: CaptionStyleSettings, range: TimeRange?, target: ExportTarget, canvas: CanvasSize, to url: URL) async throws -> URL {
+        try await export(
+            timeline: timeline,
+            captions: captions,
+            captionStyles: captionStyles,
+            range: range,
+            target: target,
+            canvas: canvas,
+            to: url,
+            progressHandler: nil
+        )
+    }
 }
 
 @MainActor

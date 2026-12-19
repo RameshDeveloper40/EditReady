@@ -15,7 +15,8 @@ struct AVTimelineExportService: TimelineExportService {
         range: TimeRange?,
         target: ExportTarget,
         canvas: CanvasSize,
-        to url: URL
+        to url: URL,
+        progressHandler: (@MainActor @Sendable (Double) -> Void)?
     ) async throws -> URL {
         let composition = try await builder.makeComposition(for: timeline)
         let videoComposition = try await makeVideoComposition(
@@ -31,7 +32,8 @@ struct AVTimelineExportService: TimelineExportService {
                 videoComposition: videoComposition,
                 range: range,
                 fileLengthLimit: target.fileLengthLimit,
-                to: url
+                to: url,
+                progressHandler: progressHandler
             )
         } catch {
             guard target.fileLengthLimit != nil else { throw error }
@@ -40,7 +42,8 @@ struct AVTimelineExportService: TimelineExportService {
                 videoComposition: videoComposition,
                 range: range,
                 fileLengthLimit: nil,
-                to: url
+                to: url,
+                progressHandler: progressHandler
             )
         }
     }
@@ -50,7 +53,8 @@ struct AVTimelineExportService: TimelineExportService {
         videoComposition: AVVideoComposition?,
         range: TimeRange?,
         fileLengthLimit: Int64?,
-        to url: URL
+        to url: URL,
+        progressHandler: (@MainActor @Sendable (Double) -> Void)?
     ) async throws -> URL {
         guard let session = AVAssetExportSession(
             asset: composition,
@@ -71,7 +75,17 @@ struct AVTimelineExportService: TimelineExportService {
         let fileType: AVFileType = session.supportedFileTypes.contains(.mp4) ? .mp4 : .mov
         let outputURL = url.deletingPathExtension().appendingPathExtension(fileType == .mp4 ? "mp4" : "mov")
         try? FileManager.default.removeItem(at: outputURL)
+        let progressTask = progressHandler.map { report in
+            Task {
+                while !Task.isCancelled {
+                    report(Double(session.progress))
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+            }
+        }
+        defer { progressTask?.cancel() }
         try await session.export(to: outputURL, as: fileType)
+        progressHandler?(1)
         return outputURL
     }
 

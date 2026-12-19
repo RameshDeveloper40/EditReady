@@ -142,9 +142,12 @@ final class StubExportService: TimelineExportService {
         range: TimeRange?,
         target: ExportTarget,
         canvas: CanvasSize,
-        to url: URL
+        to url: URL,
+        progressHandler: (@MainActor @Sendable (Double) -> Void)?
     ) async throws -> URL {
         exportedCaptionStyles.append(captionStyles)
+        progressHandler?(0.5)
+        progressHandler?(1)
         if holdUntilCancelled {
             while !Task.isCancelled {
                 await Task.yield()
@@ -297,6 +300,7 @@ struct TestHarness {
     let timelineVersionRepository = StubTimelineVersionRepository()
     let settingsRepository = StubProjectSettingsRepository()
     let shortcutSettingsRepository = StubShortcutSettingsRepository()
+    let exportHistoryRepository = StubExportHistoryRepository()
     let playbackService = StubPlaybackService()
     let exportService = StubExportService()
     let transcriptionService = StubTranscriptionService()
@@ -325,6 +329,7 @@ struct TestHarness {
             loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             timelineVersionRepository: timelineVersionRepository,
+            exportHistoryRepository: exportHistoryRepository,
             playbackService: playbackService,
             exportService: exportService,
             transcriptionService: transcriptionService,

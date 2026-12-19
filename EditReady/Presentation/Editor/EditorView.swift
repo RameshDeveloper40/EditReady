@@ -10,6 +10,7 @@ struct EditorView: View {
     @State private var isGenerationPresented = false
     @State private var isShortcutsPresented = false
     @State private var isCaptionStylesPresented = false
+    @State private var isExportQueuePresented = false
     @State private var isVersionsPresented = false
     @State private var isTranscriptVisible = true
 
@@ -90,6 +91,9 @@ struct EditorView: View {
         }
         .sheet(isPresented: $isCaptionStylesPresented) {
             CaptionStyleGalleryView(viewModel: viewModel)
+        }
+        .sheet(isPresented: $isExportQueuePresented) {
+            ExportQueueView(viewModel: viewModel)
         }
         .task { await viewModel.load() }
         .task { await agentBridge.run() }
@@ -208,6 +212,9 @@ struct EditorView: View {
                 .disabled(viewModel.timeline.isEmpty)
             Button("Export FCPXML…") { exportFCPXML() }
                 .disabled(viewModel.timeline.isEmpty)
+            Divider()
+            Button("Export Queue…") { isExportQueuePresented = true }
+                .accessibilityIdentifier("export.queue")
             Divider()
             Picker("Export Size", selection: $viewModel.exportTargetMegabytes) {
                 Text("Best Quality").tag(0.0)
@@ -377,7 +384,7 @@ struct EditorView: View {
 
     private func exportVideo(includeCaptions: Bool) {
         guard let url = NSSavePanel.present(contentType: .mpeg4Movie, defaultName: "Edit.mp4") else { return }
-        viewModel.startExport(to: url, includeCaptions: includeCaptions)
+        Task { await viewModel.enqueueExport(to: url, includeCaptions: includeCaptions) }
     }
 
     private func exportCaptions() {

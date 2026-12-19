@@ -29,6 +29,11 @@ nonisolated protocol TimelineVersionRepository {
     func delete(versionID: UUID) async throws
 }
 
+nonisolated protocol ExportHistoryRepository {
+    func loadJobs() async throws -> [ExportJob]
+    func saveJobs(_ jobs: [ExportJob]) async throws
+}
+
 nonisolated protocol ShortcutSettingsRepository {
     func load() async throws -> ShortcutSettings?
     func save(_ settings: ShortcutSettings) async throws
