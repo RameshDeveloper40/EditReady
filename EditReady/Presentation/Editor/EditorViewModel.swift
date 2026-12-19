@@ -53,6 +53,8 @@ final class EditorViewModel {
     private var exportTask: Task<Void, Never>?
     private var history = TimelineHistory()
     private var isTrimming = false
+    var isAdjustingColor = false
+    var colorPreviewTask: Task<Void, Never>?
 
     init(
         importMediaUseCase: ImportMediaUseCase,
@@ -655,7 +657,7 @@ final class EditorViewModel {
         await refreshPreview()
     }
 
-    private func refreshPreview() async {
+    func refreshPreview() async {
         previewTask?.cancel()
         let resumeTime = playheadSeconds
         let task = Task {

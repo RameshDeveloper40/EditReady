@@ -20,11 +20,18 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Sendable {
     let id: UUID
     let assetID: UUID
     var sourceRange: TimeRange
+    var colorCorrection: ColorCorrection
 
-    init(id: UUID = UUID(), assetID: UUID, sourceRange: TimeRange) {
+    init(
+        id: UUID = UUID(),
+        assetID: UUID,
+        sourceRange: TimeRange,
+        colorCorrection: ColorCorrection = .neutral
+    ) {
         self.id = id
         self.assetID = assetID
         self.sourceRange = sourceRange
+        self.colorCorrection = colorCorrection
     }
 
     var duration: Double { sourceRange.duration }
@@ -130,12 +137,14 @@ nonisolated struct Timeline: Equatable, Sendable {
         clips[index] = TimelineClip(
             id: clip.id,
             assetID: clip.assetID,
-            sourceRange: TimeRange(start: clip.sourceRange.start, duration: localTime)
+            sourceRange: TimeRange(start: clip.sourceRange.start, duration: localTime),
+            colorCorrection: clip.colorCorrection
         )
         clips.insert(
             TimelineClip(
                 assetID: clip.assetID,
-                sourceRange: TimeRange(start: clip.sourceRange.start + localTime, duration: clip.duration - localTime)
+                sourceRange: TimeRange(start: clip.sourceRange.start + localTime, duration: clip.duration - localTime),
+                colorCorrection: clip.colorCorrection
             ),
             at: index + 1
         )
@@ -153,6 +162,11 @@ nonisolated struct Timeline: Equatable, Sendable {
             let newEnd = min(max(range.start + Self.minimumClipDuration, range.end + delta), assetDuration)
             clips[index].sourceRange = TimeRange(start: range.start, duration: newEnd - range.start)
         }
+    }
+
+    mutating func setColorCorrection(_ correction: ColorCorrection, clipID: UUID) {
+        guard let index = index(of: clipID) else { return }
+        clips[index].colorCorrection = correction
     }
 
     mutating func cutSource(assetID: UUID, range: TimeRange) {
@@ -175,7 +189,8 @@ nonisolated struct Timeline: Equatable, Sendable {
                     TimelineClip(
                         id: clip.id,
                         assetID: clip.assetID,
-                        sourceRange: TimeRange(start: clipRange.start, duration: overlapStart - clipRange.start)
+                        sourceRange: TimeRange(start: clipRange.start, duration: overlapStart - clipRange.start),
+                        colorCorrection: clip.colorCorrection
                     )
                 )
             }
@@ -183,7 +198,8 @@ nonisolated struct Timeline: Equatable, Sendable {
                 remainingClips.append(
                     TimelineClip(
                         assetID: clip.assetID,
-                        sourceRange: TimeRange(start: overlapEnd, duration: clipRange.end - overlapEnd)
+                        sourceRange: TimeRange(start: overlapEnd, duration: clipRange.end - overlapEnd),
+                        colorCorrection: clip.colorCorrection
                     )
                 )
             }

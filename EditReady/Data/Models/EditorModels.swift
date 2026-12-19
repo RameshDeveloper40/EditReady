@@ -27,13 +27,31 @@ final class TimelineClipModel {
     var sourceStart: Double
     var sourceDuration: Double
     var orderIndex: Int
+    var exposure: Double = 0
+    var contrast: Double = 1
+    var saturation: Double = 1
+    var temperature: Double = 0
 
-    init(id: UUID, assetID: UUID, sourceStart: Double, sourceDuration: Double, orderIndex: Int) {
+    init(
+        id: UUID,
+        assetID: UUID,
+        sourceStart: Double,
+        sourceDuration: Double,
+        orderIndex: Int,
+        exposure: Double = 0,
+        contrast: Double = 1,
+        saturation: Double = 1,
+        temperature: Double = 0
+    ) {
         self.id = id
         self.assetID = assetID
         self.sourceStart = sourceStart
         self.sourceDuration = sourceDuration
         self.orderIndex = orderIndex
+        self.exposure = exposure
+        self.contrast = contrast
+        self.saturation = saturation
+        self.temperature = temperature
     }
 }
 

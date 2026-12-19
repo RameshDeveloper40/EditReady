@@ -16,23 +16,60 @@ struct AVTimelineExportService: TimelineExportService {
         ) else {
             throw MediaCompositionError.exportUnavailable
         }
-        if !captions.isEmpty || !timeline.titles.isEmpty {
-            let baseVideoComposition = try await AVVideoComposition.videoComposition(withPropertiesOf: composition)
-            var configuration = AVVideoComposition.Configuration()
-            configuration.renderSize = baseVideoComposition.renderSize
-            configuration.frameDuration = baseVideoComposition.frameDuration
-            configuration.instructions = baseVideoComposition.instructions
-            configuration.animationTool = TimelineOverlayAnimation.makeTool(
-                captions: captions,
-                titles: timeline.titles,
-                renderSize: baseVideoComposition.renderSize,
-                totalDuration: composition.duration.seconds
-            )
-            session.videoComposition = AVVideoComposition(configuration: configuration)
-        }
+        session.videoComposition = try await makeVideoComposition(
+            for: composition,
+            timeline: timeline,
+            captions: captions
+        )
         let fileType: AVFileType = session.supportedFileTypes.contains(.mp4) ? .mp4 : .mov
         let outputURL = url.deletingPathExtension().appendingPathExtension(fileType == .mp4 ? "mp4" : "mov")
         try await session.export(to: outputURL, as: fileType)
         return outputURL
+    }
+
+    private func makeVideoComposition(
+        for composition: AVComposition,
+        timeline: Timeline,
+        captions: [CaptionCue]
+    ) async throws -> AVVideoComposition? {
+        let colorComposition = try await ColorVideoComposition.makeVideoComposition(
+            for: composition,
+            timeline: timeline
+        )
+        let needsOverlay = !captions.isEmpty || !timeline.titles.isEmpty
+        guard colorComposition != nil || needsOverlay else { return nil }
+
+        let renderSize: CGSize
+        let frameDuration: CMTime
+        if let colorComposition {
+            renderSize = colorComposition.renderSize
+            frameDuration = colorComposition.frameDuration
+        } else {
+            let base = try await AVVideoComposition.videoComposition(withPropertiesOf: composition)
+            renderSize = base.renderSize
+            frameDuration = base.frameDuration
+        }
+
+        let overlayTool = needsOverlay
+            ? TimelineOverlayAnimation.makeTool(
+                captions: captions,
+                titles: timeline.titles,
+                renderSize: renderSize,
+                totalDuration: composition.duration.seconds
+            )
+            : nil
+
+        if let colorComposition {
+            colorComposition.animationTool = overlayTool
+            return colorComposition
+        }
+
+        let base = try await AVVideoComposition.videoComposition(withPropertiesOf: composition)
+        var configuration = AVVideoComposition.Configuration()
+        configuration.renderSize = renderSize
+        configuration.frameDuration = frameDuration
+        configuration.instructions = base.instructions
+        configuration.animationTool = overlayTool
+        return AVVideoComposition(configuration: configuration)
     }
 }

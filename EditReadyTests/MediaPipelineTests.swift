@@ -9,7 +9,7 @@ import Testing
 private struct MediaTestError: Error {}
 
 @MainActor
-private final class PipelineMediaLibrary: MediaLibraryRepository {
+final class PipelineMediaLibrary: MediaLibraryRepository {
     let mediaURL: URL
 
     init(mediaURL: URL) {
