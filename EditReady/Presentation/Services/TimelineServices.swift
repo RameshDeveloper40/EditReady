@@ -26,6 +26,11 @@ protocol WaveformService {
     func peaks(for assetID: UUID, bucketCount: Int) async throws -> [Float]
 }
 
+@MainActor
+protocol SceneDetectionService {
+    func detectSceneCuts(in assetID: UUID) async throws -> [Double]
+}
+
 nonisolated protocol StillImageMaterializer {
     func materialize(imageURL: URL, duration: Double) async throws -> URL
 }

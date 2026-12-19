@@ -220,6 +220,16 @@ final class StubGenerationProviderFactory: GenerationProviderFactory {
     }
 }
 
+final class StubSceneDetectionService: SceneDetectionService {
+    var cuts: [Double] = []
+    var error: Error?
+
+    func detectSceneCuts(in assetID: UUID) async throws -> [Double] {
+        if let error { throw error }
+        return cuts
+    }
+}
+
 final class StubStillImageMaterializer: StillImageMaterializer {
     var materializedURL = URL(fileURLWithPath: "/tmp/materialized-still.mov")
     var materializedImageURLs: [URL] = []
@@ -252,6 +262,7 @@ struct TestHarness {
     let generationConfigurationStore = StubGenerationConfigurationStore()
     let generationProviderFactory = StubGenerationProviderFactory()
     let stillImageMaterializer = StubStillImageMaterializer()
+    let sceneDetectionService = StubSceneDetectionService()
 
     func makeViewModel() -> EditorViewModel {
         EditorViewModel(
@@ -274,6 +285,7 @@ struct TestHarness {
             generationConfigurationStore: generationConfigurationStore,
             generationProviderFactory: generationProviderFactory,
             stillImageMaterializer: stillImageMaterializer,
+            sceneDetectionService: sceneDetectionService,
             loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
             saveSpeechScriptUseCase: SaveSpeechScriptUseCase(settingsRepository: settingsRepository)
         )

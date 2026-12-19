@@ -36,6 +36,7 @@ struct AppComposition {
                 downloadDirectory: Self.generatedMediaDirectory()
             ),
             stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory()),
+            sceneDetectionService: AVSceneDetectionService(mediaLibrary: mediaLibrary),
             loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
             saveSpeechScriptUseCase: SaveSpeechScriptUseCase(settingsRepository: settingsRepository)
         )

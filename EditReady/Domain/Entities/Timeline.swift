@@ -164,6 +164,32 @@ nonisolated struct Timeline: Equatable, Sendable {
         }
     }
 
+    @discardableResult
+    mutating func splitSource(at sourceTime: Double, assetID: UUID) -> Bool {
+        guard let index = clips.firstIndex(where: {
+            $0.assetID == assetID && $0.sourceRange.contains(sourceTime)
+        }) else { return false }
+        let clip = clips[index]
+        let localTime = sourceTime - clip.sourceRange.start
+        guard localTime > Self.minimumClipDuration,
+              clip.duration - localTime > Self.minimumClipDuration else { return false }
+        clips[index] = TimelineClip(
+            id: clip.id,
+            assetID: clip.assetID,
+            sourceRange: TimeRange(start: clip.sourceRange.start, duration: localTime),
+            colorCorrection: clip.colorCorrection
+        )
+        clips.insert(
+            TimelineClip(
+                assetID: clip.assetID,
+                sourceRange: TimeRange(start: sourceTime, duration: clip.sourceRange.end - sourceTime),
+                colorCorrection: clip.colorCorrection
+            ),
+            at: index + 1
+        )
+        return true
+    }
+
     mutating func setColorCorrection(_ correction: ColorCorrection, clipID: UUID) {
         guard let index = index(of: clipID) else { return }
         clips[index].colorCorrection = correction

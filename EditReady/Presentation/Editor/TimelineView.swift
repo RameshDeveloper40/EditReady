@@ -73,6 +73,12 @@ struct TimelineView: View {
             }
             .help("Add an audio track")
             .accessibilityIdentifier("timeline.addAudioTrack")
+            Button("Detect Scenes", systemImage: "rectangle.split.3x1") {
+                Task { await viewModel.detectScenesForSelectedClip() }
+            }
+            .disabled(viewModel.selectedClipID == nil)
+            .help("Detect scene changes in the selected clip and split it")
+            .accessibilityIdentifier("timeline.detectScenes")
             Button("Split", systemImage: "scissors") { Task { await viewModel.splitAtPlayhead() } }
                 .disabled(!viewModel.canSplitAtPlayhead)
                 .keyboardShortcut("b", modifiers: [.command])

@@ -43,6 +43,7 @@ final class EditorViewModel {
     let generationConfigurationStore: any GenerationConfigurationStore
     let generationProviderFactory: any GenerationProviderFactory
     let stillImageMaterializer: any StillImageMaterializer
+    let sceneDetectionService: any SceneDetectionService
     let loadSpeechScriptUseCase: LoadSpeechScriptUseCase
     let saveSpeechScriptUseCase: SaveSpeechScriptUseCase
     private let logger = Logger(subsystem: "EditReady", category: "Editor")
@@ -72,6 +73,7 @@ final class EditorViewModel {
         generationConfigurationStore: any GenerationConfigurationStore,
         generationProviderFactory: any GenerationProviderFactory,
         stillImageMaterializer: any StillImageMaterializer,
+        sceneDetectionService: any SceneDetectionService,
         loadSpeechScriptUseCase: LoadSpeechScriptUseCase,
         saveSpeechScriptUseCase: SaveSpeechScriptUseCase
     ) {
@@ -90,6 +92,7 @@ final class EditorViewModel {
         self.generationConfigurationStore = generationConfigurationStore
         self.generationProviderFactory = generationProviderFactory
         self.stillImageMaterializer = stillImageMaterializer
+        self.sceneDetectionService = sceneDetectionService
         self.loadSpeechScriptUseCase = loadSpeechScriptUseCase
         self.saveSpeechScriptUseCase = saveSpeechScriptUseCase
     }

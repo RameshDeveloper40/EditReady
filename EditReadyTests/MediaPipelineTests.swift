@@ -258,7 +258,10 @@ struct MediaPipelineTests {
 
 @MainActor
 enum TestMovieFactory {
-    static func makeMovie() async throws -> URL {
+    static func makeMovie(
+        frameCount: Int = 30,
+        fillValue: (Int) -> UInt8 = { _ in 0x40 }
+    ) async throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("mov")
@@ -283,12 +286,11 @@ enum TestMovieFactory {
         guard writer.startWriting() else { throw writer.error ?? MediaTestError() }
         writer.startSession(atSourceTime: .zero)
 
-        let frameCount = 30
         for frame in 0..<frameCount {
             while !input.isReadyForMoreMediaData {
                 try await Task.sleep(for: .milliseconds(5))
             }
-            let buffer = try makePixelBuffer()
+            let buffer = try makePixelBuffer(fill: fillValue(frame))
             let time = CMTime(value: Int64(frame), timescale: 30)
             guard adaptor.append(buffer, withPresentationTime: time) else {
                 throw writer.error ?? MediaTestError()
@@ -300,7 +302,14 @@ enum TestMovieFactory {
         return url
     }
 
-    private static func makePixelBuffer() throws -> CVPixelBuffer {        var pixelBuffer: CVPixelBuffer?
+    static func makeTwoToneMovie() async throws -> URL {
+        try await makeMovie(frameCount: 30) { frame in
+            frame < 15 ? 0 : 255
+        }
+    }
+
+    private static func makePixelBuffer(fill: UInt8) throws -> CVPixelBuffer {
+        var pixelBuffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(
             kCFAllocatorDefault,
             320,
@@ -313,7 +322,7 @@ enum TestMovieFactory {
         CVPixelBufferLockBaseAddress(pixelBuffer, [])
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
         if let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) {
-            memset(baseAddress, 0x40, CVPixelBufferGetDataSize(pixelBuffer))
+            memset(baseAddress, Int32(fill), CVPixelBufferGetDataSize(pixelBuffer))
         }
         return pixelBuffer
     }
