@@ -5,6 +5,7 @@ struct AppComposition {
     let modelContainer: ModelContainer
     let editorViewModel: EditorViewModel
     let agentChatViewModel: AgentChatViewModel
+    let generationProviders: GenerationProviderRegistry
 
     init(inMemory: Bool = false) {
         let container = Self.makeModelContainer(inMemory: inMemory)
@@ -32,6 +33,7 @@ struct AppComposition {
         modelContainer = container
         editorViewModel = editor
         agentChatViewModel = AgentChatViewModel(editor: editor)
+        generationProviders = GenerationProviderRegistry()
     }
 
     private static func makeModelContainer(inMemory: Bool) -> ModelContainer {
