@@ -22,6 +22,7 @@ struct InspectorPanelView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .accessibilityIdentifier("inspector.modePicker")
             .padding(10)
             Divider().overlay(ColorPalette.border)
             switch mode {

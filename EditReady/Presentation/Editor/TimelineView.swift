@@ -3,7 +3,9 @@ import SwiftUI
 struct TimelineView: View {
     static let basePixelsPerSecond = 60.0
     private static let rulerHeight = 26.0
-    private static let laneHeight = 80.0
+    private static let videoLaneHeight = 80.0
+    private static let audioLaneHeight = 56.0
+    private static let gutterWidth = 56.0
 
     let viewModel: EditorViewModel
 
@@ -14,15 +16,26 @@ struct TimelineView: View {
         Self.basePixelsPerSecond * zoom
     }
 
+    private var secondsWidth: Double {
+        max(viewModel.timeline.duration, 8) * pixelsPerSecond
+    }
+
+    private var contentWidth: Double {
+        Self.gutterWidth + secondsWidth
+    }
+
+    private var contentHeight: Double {
+        Self.rulerHeight
+            + Self.videoLaneHeight
+            + Double(viewModel.timeline.audioTracks.count) * Self.audioLaneHeight
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             timelineHeader
-            ScrollView(.horizontal) {
+            ScrollView([.horizontal, .vertical]) {
                 content
-                    .frame(
-                        width: max(viewModel.timeline.duration, 8) * pixelsPerSecond,
-                        alignment: .leading
-                    )
+                    .frame(width: contentWidth, height: contentHeight, alignment: .topLeading)
             }
             .scrollIndicators(.hidden)
         }
@@ -40,20 +53,29 @@ struct TimelineView: View {
                 .font(Typography.caption())
                 .foregroundStyle(ColorPalette.textSecondary)
                 .monospacedDigit()
+                .accessibilityIdentifier("timeline.zoomLabel")
             Button("Zoom Out", systemImage: "minus.magnifyingglass") {
                 zoom = max(0.5, zoom - 0.25)
             }
             .keyboardShortcut("-", modifiers: [.command])
             .help("Zoom out (⌘-)")
+            .accessibilityIdentifier("timeline.zoomOut")
             Button("Zoom In", systemImage: "plus.magnifyingglass") {
                 zoom = min(3, zoom + 0.25)
             }
             .keyboardShortcut("=", modifiers: [.command])
             .help("Zoom in (⌘=)")
+            .accessibilityIdentifier("timeline.zoomIn")
+            Button("Add Audio Track", systemImage: "waveform.badge.plus") {
+                Task { await viewModel.addAudioTrack() }
+            }
+            .help("Add an audio track")
+            .accessibilityIdentifier("timeline.addAudioTrack")
             Button("Split", systemImage: "scissors") { Task { await viewModel.splitAtPlayhead() } }
                 .disabled(!viewModel.canSplitAtPlayhead)
                 .keyboardShortcut("b", modifiers: [.command])
                 .help("Split at playhead (⌘B)")
+                .accessibilityIdentifier("timeline.split")
             Button("Move Left", systemImage: "arrow.left") { Task { await viewModel.moveSelectedClip(offset: -1) } }
                 .disabled(!viewModel.canMoveSelectedClip(offset: -1))
                 .help("Move selected clip left")
@@ -61,9 +83,10 @@ struct TimelineView: View {
                 .disabled(!viewModel.canMoveSelectedClip(offset: 1))
                 .help("Move selected clip right")
             Button("Delete", systemImage: "trash") { Task { await viewModel.deleteSelectedClip() } }
-                .disabled(viewModel.selectedClipID == nil)
+                .disabled(viewModel.selectedClipID == nil && viewModel.selectedAudioClipID == nil)
                 .keyboardShortcut(.delete, modifiers: [.command])
                 .help("Delete selected clip (⌘⌫)")
+                .accessibilityIdentifier("timeline.delete")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(EditorButtonStyle())
@@ -75,20 +98,36 @@ struct TimelineView: View {
     private var content: some View {
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 0) {
-                TimelineRuler(
-                    duration: max(viewModel.timeline.duration, 8),
-                    pixelsPerSecond: pixelsPerSecond
-                )
-                .frame(height: Self.rulerHeight)
-                clipsLane
-                    .frame(height: Self.laneHeight, alignment: .top)
+                HStack(spacing: 0) {
+                    Color.clear
+                        .frame(width: Self.gutterWidth, height: Self.rulerHeight)
+                    TimelineRuler(
+                        duration: max(viewModel.timeline.duration, 8),
+                        pixelsPerSecond: pixelsPerSecond
+                    )
+                    .frame(height: Self.rulerHeight)
+                }
+                HStack(spacing: 0) {
+                    laneLabel(title: "V1", icon: "film")
+                        .frame(width: Self.gutterWidth, height: Self.videoLaneHeight)
+                    clipsLane
+                        .frame(height: Self.videoLaneHeight, alignment: .top)
+                }
+                ForEach(Array(viewModel.timeline.audioTracks.enumerated()), id: \.offset) { trackIndex, trackClips in
+                    HStack(spacing: 0) {
+                        audioTrackLabel(trackIndex: trackIndex, clipCount: trackClips.count)
+                            .frame(width: Self.gutterWidth, height: Self.audioLaneHeight)
+                        audioLane(trackIndex: trackIndex, clips: trackClips)
+                            .frame(height: Self.audioLaneHeight)
+                    }
+                }
             }
             playhead
         }
         .contentShape(Rectangle())
         .simultaneousGesture(
             SpatialTapGesture().onEnded { value in
-                viewModel.seek(to: value.location.x / pixelsPerSecond)
+                viewModel.seek(to: (value.location.x - Self.gutterWidth) / pixelsPerSecond)
             }
         )
     }
@@ -99,9 +138,10 @@ struct TimelineView: View {
                 TimelineClipView(
                     clip: clip,
                     name: name(for: clip),
+                    waveform: viewModel.waveform(for: clip),
                     pixelsPerSecond: pixelsPerSecond,
                     isSelected: viewModel.selectedClipID == clip.id,
-                    onSelect: { viewModel.selectedClipID = clip.id },
+                    onSelect: { viewModel.selectClip(id: clip.id) },
                     onTrim: { edge, delta in
                         viewModel.trimClip(id: clip.id, edge: edge, by: delta)
                     },
@@ -113,7 +153,7 @@ struct TimelineView: View {
         }
         .padding(.vertical, 8)
         .overlay(alignment: .leading) {
-            if viewModel.timeline.isEmpty {
+            if viewModel.timeline.clips.isEmpty {
                 Text("Add media from the Media panel to start your edit.")
                     .font(Typography.caption())
                     .foregroundStyle(ColorPalette.textSecondary)
@@ -121,6 +161,84 @@ struct TimelineView: View {
                     .padding(.top, 12)
             }
         }
+    }
+
+    private func audioLane(trackIndex: Int, clips: [TimelineAudioClip]) -> some View {
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(ColorPalette.panelBackground)
+            ForEach(clips) { clip in
+                TimelineAudioClipView(
+                    clip: clip,
+                    name: name(for: clip),
+                    waveform: viewModel.waveform(for: clip),
+                    pixelsPerSecond: pixelsPerSecond,
+                    isSelected: viewModel.selectedAudioClipID == clip.id,
+                    onSelect: { viewModel.selectAudioClip(id: clip.id) },
+                    onTrim: { edge, delta in
+                        viewModel.trimAudioClip(id: clip.id, edge: edge, by: delta)
+                    },
+                    onTrimEnded: { Task { await viewModel.commitTrim() } },
+                    onMove: { start in Task { await viewModel.moveAudioClip(id: clip.id, toTimelineStart: start) } },
+                    onDelete: { Task { await viewModel.deleteAudioClip(id: clip.id) } },
+                    onSplit: {
+                        viewModel.selectAudioClip(id: clip.id)
+                        Task { await viewModel.splitAudioAtPlayhead() }
+                    }
+                )
+                .offset(x: clip.timelineStart * pixelsPerSecond)
+            }
+        }
+        .overlay(alignment: .leading) {
+            if clips.isEmpty {
+                Text("Drop music or voiceover here from the Media panel.")
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                    .padding(.leading, 12)
+            }
+        }
+    }
+
+    private func laneLabel(title: String, icon: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 10))
+            Text(title)
+                .font(Typography.caption())
+        }
+        .foregroundStyle(ColorPalette.textSecondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(8)
+        .background(ColorPalette.surfaceBackground)
+        .accessibilityHidden(true)
+    }
+
+    private func audioTrackLabel(trackIndex: Int, clipCount: Int) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "waveform")
+                .font(.system(size: 10))
+            Text("A\(trackIndex + 1)")
+                .font(Typography.caption())
+            Spacer(minLength: 0)
+            Button("Remove audio track", systemImage: "xmark") {
+                Task { await viewModel.removeAudioTrack(at: trackIndex) }
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .disabled(viewModel.timeline.audioTracks.count <= 1 || clipCount > 0)
+            .help(
+                viewModel.timeline.audioTracks.count <= 1
+                    ? "At least one audio track is required"
+                    : (clipCount > 0 ? "Delete the clips on this track first" : "Remove this audio track")
+            )
+            .accessibilityIdentifier("timeline.removeAudioTrack.\(trackIndex)")
+        }
+        .foregroundStyle(ColorPalette.textSecondary)
+        .padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(ColorPalette.surfaceBackground)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Audio track \(trackIndex + 1)")
     }
 
     private var playhead: some View {
@@ -132,8 +250,8 @@ struct TimelineView: View {
                 .fill(ColorPalette.playhead)
                 .frame(width: 10, height: 10)
         }
-        .frame(width: 12, height: Self.rulerHeight + Self.laneHeight)
-        .offset(x: viewModel.playheadSeconds * pixelsPerSecond - 5)
+        .frame(width: 12, height: contentHeight)
+        .offset(x: Self.gutterWidth + viewModel.playheadSeconds * pixelsPerSecond - 5)
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
@@ -145,10 +263,28 @@ struct TimelineView: View {
                 }
                 .onEnded { _ in playheadDragStart = nil }
         )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Playhead")
+        .accessibilityValue(viewModel.playheadSeconds.clockLabel)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                viewModel.skip(by: 1)
+            case .decrement:
+                viewModel.skip(by: -1)
+            @unknown default:
+                break
+            }
+        }
+        .accessibilityIdentifier("timeline.playhead")
     }
 
     private func name(for clip: TimelineClip) -> String {
         viewModel.assets.first { $0.id == clip.assetID }?.name ?? "Clip"
+    }
+
+    private func name(for clip: TimelineAudioClip) -> String {
+        viewModel.assets.first { $0.id == clip.assetID }?.name ?? "Audio"
     }
 }
 
@@ -178,6 +314,7 @@ private struct TimelineRuler: View {
             context.stroke(baseline, with: .color(ColorPalette.border), lineWidth: 1)
         }
         .background(ColorPalette.panelBackground)
+        .accessibilityHidden(true)
     }
 
     private var tickStep: Double {
@@ -189,6 +326,7 @@ private struct TimelineRuler: View {
 private struct TimelineClipView: View {
     let clip: TimelineClip
     let name: String
+    let waveform: [Float]?
     let pixelsPerSecond: Double
     let isSelected: Bool
     let onSelect: () -> Void
@@ -203,6 +341,11 @@ private struct TimelineClipView: View {
         ZStack {
             RoundedRectangle(cornerRadius: 6)
                 .fill(isSelected ? ColorPalette.clipSelected : ColorPalette.clipFill)
+            if let waveform, !waveform.isEmpty {
+                WaveformView(peaks: waveform)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 6)
+            }
             VStack(spacing: 2) {
                 Text(name)
                     .font(Typography.body())
@@ -233,6 +376,10 @@ private struct TimelineClipView: View {
             Divider()
             Button("Delete", role: .destructive) { onDelete() }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) clip, \(clip.duration.clockLabel)")
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier("timeline.videoClip")
     }
 
     private func trimHandle(edge: TimelineClipEdge) -> some View {
@@ -255,5 +402,11 @@ private struct TimelineClipView: View {
                         onTrimEnded()
                     }
             )
+            .accessibilityLabel(edge == .leading ? "Trim clip start" : "Trim clip end")
+            .accessibilityAdjustableAction { direction in
+                let delta = direction == .increment ? 0.1 : -0.1
+                onTrim(edge, delta)
+                onTrimEnded()
+            }
     }
 }

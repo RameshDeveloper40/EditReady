@@ -76,6 +76,16 @@ struct AgentChatPanelView: View {
             .background(backgroundColor(for: message.role))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .frame(maxWidth: .infinity, alignment: message.role == .user ? .trailing : .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(accessibilityRole(for: message.role)): \(message.text)")
+    }
+
+    private func accessibilityRole(for role: AgentMessage.Role) -> String {
+        switch role {
+        case .user: return "You"
+        case .assistant: return "Agent"
+        case .error: return "Error"
+        }
     }
 
     private func proposal(_ plan: AgentPlan) -> some View {
@@ -121,6 +131,7 @@ struct AgentChatPanelView: View {
                 .textFieldStyle(.plain)
                 .font(Typography.body())
                 .foregroundStyle(ColorPalette.textPrimary)
+                .accessibilityLabel("Message to the agent")
                 .onSubmit {
                     Task { await viewModel.send() }
                 }
@@ -131,6 +142,7 @@ struct AgentChatPanelView: View {
             .buttonStyle(.plain)
             .foregroundStyle(ColorPalette.accent)
             .disabled(viewModel.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityLabel("Send message")
         }
         .padding(8)
         .background(ColorPalette.surfaceBackground)

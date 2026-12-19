@@ -1,8 +1,20 @@
 import Foundation
 
 nonisolated struct EditorProject: Equatable, Sendable {
+    let name: String
     let media: [MediaAsset]
     let timeline: Timeline
+}
+
+nonisolated enum ProjectNameError: LocalizedError, Equatable {
+    case empty
+
+    var errorDescription: String? {
+        switch self {
+        case .empty:
+            return "Project name cannot be empty."
+        }
+    }
 }
 
 nonisolated struct ImportMediaUseCase {
@@ -20,16 +32,42 @@ nonisolated struct ImportMediaUseCase {
 nonisolated struct LoadProjectUseCase {
     private let mediaLibrary: any MediaLibraryRepository
     private let timelineRepository: any TimelineRepository
+    private let settingsRepository: any ProjectSettingsRepository
 
-    init(mediaLibrary: any MediaLibraryRepository, timelineRepository: any TimelineRepository) {
+    init(
+        mediaLibrary: any MediaLibraryRepository,
+        timelineRepository: any TimelineRepository,
+        settingsRepository: any ProjectSettingsRepository
+    ) {
         self.mediaLibrary = mediaLibrary
         self.timelineRepository = timelineRepository
+        self.settingsRepository = settingsRepository
     }
 
     func execute() async throws -> EditorProject {
         let media = try await mediaLibrary.loadMedia()
         let timeline = try await timelineRepository.loadTimeline()
-        return EditorProject(media: media, timeline: timeline)
+        let name = try await settingsRepository.loadProjectName() ?? RenameProjectUseCase.defaultName
+        return EditorProject(name: name, media: media, timeline: timeline)
+    }
+}
+
+nonisolated struct RenameProjectUseCase {
+    static let defaultName = "Untitled Project"
+    static let maximumLength = 80
+
+    private let settingsRepository: any ProjectSettingsRepository
+
+    init(settingsRepository: any ProjectSettingsRepository) {
+        self.settingsRepository = settingsRepository
+    }
+
+    func execute(_ proposedName: String) async throws -> String {
+        let trimmed = proposedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw ProjectNameError.empty }
+        let normalizedName = String(trimmed.prefix(Self.maximumLength))
+        try await settingsRepository.saveProjectName(normalizedName)
+        return normalizedName
     }
 }
 

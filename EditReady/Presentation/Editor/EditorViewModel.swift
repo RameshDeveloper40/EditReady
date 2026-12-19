@@ -8,6 +8,7 @@ import OSLog
 final class EditorViewModel {
     private(set) var assets: [MediaAsset] = []
     private(set) var timeline: Timeline = .empty
+    private(set) var projectName = RenameProjectUseCase.defaultName
     private(set) var player = AVPlayer()
     private(set) var playheadSeconds: Double = 0
     private(set) var isPlaying = false
@@ -18,7 +19,9 @@ final class EditorViewModel {
     private(set) var isTranscribing = false
     private(set) var isShowingCaptions = false
     private(set) var thumbnails: [UUID: NSImage] = [:]
+    private(set) var waveforms: [UUID: [Float]] = [:]
     var selectedClipID: UUID?
+    var selectedAudioClipID: UUID?
     var selectedAssetID: UUID?
 
     private let importMediaUseCase: ImportMediaUseCase
@@ -26,12 +29,15 @@ final class EditorViewModel {
     private let saveTimelineUseCase: SaveTimelineUseCase
     private let removeMediaUseCase: RemoveMediaUseCase
     private let resolveMediaURLUseCase: ResolveMediaURLUseCase
+    private let renameProjectUseCase: RenameProjectUseCase
     private let playbackService: any TimelinePlaybackService
     private let exportService: any TimelineExportService
     private let transcriptionService: any TranscriptionService
     private let documentExportService: any DocumentExportService
     private let thumbnailService: any MediaThumbnailService
+    private let waveformService: any WaveformService
     private let logger = Logger(subsystem: "EditReady", category: "Editor")
+    private static let waveformBucketCount = 240
 
     private var timeObserver: Any?
     private var previewTask: Task<Void, Never>?
@@ -45,22 +51,26 @@ final class EditorViewModel {
         saveTimelineUseCase: SaveTimelineUseCase,
         removeMediaUseCase: RemoveMediaUseCase,
         resolveMediaURLUseCase: ResolveMediaURLUseCase,
+        renameProjectUseCase: RenameProjectUseCase,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
         transcriptionService: any TranscriptionService,
         documentExportService: any DocumentExportService,
-        thumbnailService: any MediaThumbnailService
+        thumbnailService: any MediaThumbnailService,
+        waveformService: any WaveformService
     ) {
         self.importMediaUseCase = importMediaUseCase
         self.loadProjectUseCase = loadProjectUseCase
         self.saveTimelineUseCase = saveTimelineUseCase
         self.removeMediaUseCase = removeMediaUseCase
         self.resolveMediaURLUseCase = resolveMediaURLUseCase
+        self.renameProjectUseCase = renameProjectUseCase
         self.playbackService = playbackService
         self.exportService = exportService
         self.transcriptionService = transcriptionService
         self.documentExportService = documentExportService
         self.thumbnailService = thumbnailService
+        self.waveformService = waveformService
     }
 
     var canUndo: Bool { history.canUndo }
@@ -84,21 +94,45 @@ final class EditorViewModel {
     }
 
     var canSplitAtPlayhead: Bool {
-        timeline.clips.indices.contains { timeline.timelineRange(ofClipAt: $0).contains(playheadSeconds) }
+        if let selectedAudioClipID, let audioClip = timeline.audioClip(id: selectedAudioClipID) {
+            return audioClip.timelineRange.contains(playheadSeconds)
+        }
+        return timeline.clips.indices.contains { timeline.timelineRange(ofClipAt: $0).contains(playheadSeconds) }
     }
 
     func isAssetInUse(_ asset: MediaAsset) -> Bool {
         timeline.clips.contains { $0.assetID == asset.id }
+            || timeline.audioTracks.contains { track in track.contains { $0.assetID == asset.id } }
+    }
+
+    func selectClip(id: UUID) {
+        selectedClipID = id
+        selectedAudioClipID = nil
+    }
+
+    func selectAudioClip(id: UUID) {
+        selectedAudioClipID = id
+        selectedClipID = nil
     }
 
     func load() async {
         do {
             let project = try await loadProjectUseCase.execute()
+            projectName = project.name
             assets = project.media
             timeline = project.timeline
             installTimeObserver()
             await refreshPreview()
             await loadThumbnails(for: project.media)
+            await loadWaveforms(for: project.media)
+        } catch {
+            present(error)
+        }
+    }
+
+    func renameProject(to proposedName: String) async {
+        do {
+            projectName = try await renameProjectUseCase.execute(proposedName)
         } catch {
             present(error)
         }
@@ -115,6 +149,15 @@ final class EditorViewModel {
         }
         assets.append(contentsOf: importedAssets)
         await loadThumbnails(for: importedAssets)
+        await loadWaveforms(for: importedAssets)
+    }
+
+    func waveform(for clip: TimelineClip) -> [Float]? {
+        waveforms[clip.assetID]
+    }
+
+    func waveform(for audioClip: TimelineAudioClip) -> [Float]? {
+        waveforms[audioClip.assetID]
     }
 
     func selectAsset(_ asset: MediaAsset) {
@@ -159,6 +202,10 @@ final class EditorViewModel {
     }
 
     func deleteSelectedClip() async {
+        if let selectedAudioClipID {
+            await deleteAudioClip(id: selectedAudioClipID)
+            return
+        }
         guard let selectedClipID else { return }
         await deleteClip(id: selectedClipID)
     }
@@ -173,6 +220,10 @@ final class EditorViewModel {
     }
 
     func splitAtPlayhead() async {
+        if selectedAudioClipID != nil {
+            await splitAudioAtPlayhead()
+            return
+        }
         guard canSplitAtPlayhead else { return }
         recordHistory()
         guard timeline.split(at: playheadSeconds) else { return }
@@ -219,6 +270,102 @@ final class EditorViewModel {
         guard let selectedClipID else { return }
         trimClip(id: selectedClipID, edge: edge, by: seconds)
         await commitTrim()
+    }
+
+    func addAudioTrack() async {
+        recordHistory()
+        timeline.addAudioTrack()
+        await persistAndRefresh()
+    }
+
+    func removeAudioTrack(at trackIndex: Int) async {
+        guard timeline.audioTracks.indices.contains(trackIndex),
+              timeline.audioTracks.count > 1 else { return }
+        guard timeline.audioTracks[trackIndex].isEmpty else {
+            errorMessage = "Delete the clips on this audio track first."
+            return
+        }
+        recordHistory()
+        timeline.removeAudioTrack(at: trackIndex)
+        await persistAndRefresh()
+    }
+
+    func firstAvailableAudioTrackIndex(at time: Double) -> Int? {
+        timeline.audioTracks.indices.first { trackIndex in
+            !timeline.audioTracks[trackIndex].contains { $0.timelineRange.contains(time) }
+        }
+    }
+
+    func addAudioAssetToTimeline(_ asset: MediaAsset) async {
+        guard let trackIndex = firstAvailableAudioTrackIndex(at: playheadSeconds) else {
+            errorMessage = "Every audio track is occupied at the playhead. Add an audio track first."
+            return
+        }
+        await addAudioAssetToTimeline(asset, trackIndex: trackIndex)
+    }
+
+    func addAudioAssetToTimeline(_ asset: MediaAsset, trackIndex: Int) async {
+        guard timeline.audioTracks.indices.contains(trackIndex) else {
+            errorMessage = "That audio track no longer exists."
+            return
+        }
+        let audioClip = TimelineAudioClip(
+            assetID: asset.id,
+            sourceRange: TimeRange(start: 0, duration: asset.duration),
+            timelineStart: playheadSeconds
+        )
+        guard !timeline.overlapsAudioClip(audioClip, trackIndex: trackIndex) else {
+            errorMessage = "That audio track is already occupied at the playhead."
+            return
+        }
+        recordHistory()
+        timeline.appendAudioClip(audioClip, trackIndex: trackIndex)
+        selectedAudioClipID = audioClip.id
+        selectedClipID = nil
+        await persistAndRefresh()
+    }
+
+    func deleteAudioClip(id: UUID) async {
+        recordHistory()
+        timeline.deleteAudioClip(id: id)
+        if selectedAudioClipID == id { selectedAudioClipID = nil }
+        await persistAndRefresh()
+    }
+
+    func canMoveAudioClip(id: UUID, toTimelineStart start: Double) -> Bool {
+        guard let clip = timeline.audioClip(id: id),
+              let trackIndex = timeline.audioTrackIndex(of: id) else { return false }
+        var candidate = clip
+        candidate.timelineStart = max(0, start)
+        return !timeline.overlapsAudioClip(candidate, trackIndex: trackIndex)
+    }
+
+    func moveAudioClip(id: UUID, toTimelineStart start: Double) async {
+        guard let clip = timeline.audioClip(id: id), abs(clip.timelineStart - start) > 0.001 else { return }
+        guard canMoveAudioClip(id: id, toTimelineStart: start) else {
+            errorMessage = "Audio clips cannot overlap on the same track."
+            return
+        }
+        recordHistory()
+        timeline.moveAudioClip(id: id, toTimelineStart: start)
+        await persistAndRefresh()
+    }
+
+    func trimAudioClip(id: UUID, edge: TimelineClipEdge, by delta: Double) {
+        guard let assetID = timeline.audioClip(id: id)?.assetID,
+              let asset = assets.first(where: { $0.id == assetID }) else { return }
+        if !isTrimming {
+            recordHistory()
+            isTrimming = true
+        }
+        timeline.trimAudioClip(id: id, edge: edge, by: delta, assetDuration: asset.duration)
+    }
+
+    func splitAudioAtPlayhead() async {
+        guard let selectedAudioClipID, canSplitAtPlayhead else { return }
+        recordHistory()
+        guard timeline.splitAudioClip(id: selectedAudioClipID, at: playheadSeconds) else { return }
+        await persistAndRefresh()
     }
 
     func undo() async {
@@ -438,6 +585,21 @@ final class EditorViewModel {
             } catch {
                 logger.error(
                     "Thumbnail failed for \(asset.name, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+            }
+        }
+    }
+
+    private func loadWaveforms(for assets: [MediaAsset]) async {
+        for asset in assets where asset.kind == .audio && waveforms[asset.id] == nil {
+            do {
+                waveforms[asset.id] = try await waveformService.peaks(
+                    for: asset.id,
+                    bucketCount: Self.waveformBucketCount
+                )
+            } catch {
+                logger.error(
+                    "Waveform failed for \(asset.name, privacy: .public): \(error.localizedDescription, privacy: .public)"
                 )
             }
         }

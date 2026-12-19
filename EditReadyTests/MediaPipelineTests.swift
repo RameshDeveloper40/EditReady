@@ -103,6 +103,26 @@ struct MediaPipelineTests {
         #expect(image != nil)
     }
 
+    @Test func waveformServiceMeasuresAudio() async throws {
+        let audioURL = try TestMovieFactory.makeToneAudio()
+        defer { try? FileManager.default.removeItem(at: audioURL) }
+
+        let service = AVWaveformService(mediaLibrary: PipelineMediaLibrary(mediaURL: audioURL))
+        let peaks = try await service.peaks(for: UUID(), bucketCount: 100)
+        #expect(peaks.count == 100)
+        #expect((peaks.max() ?? 0) > 0.2)
+        #expect(peaks.allSatisfy { $0 >= 0 && $0 <= 1 })
+    }
+
+    @Test func waveformServiceReturnsEmptyWithoutAudio() async throws {
+        let sourceURL = try await TestMovieFactory.makeMovie()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let service = AVWaveformService(mediaLibrary: PipelineMediaLibrary(mediaURL: sourceURL))
+        let peaks = try await service.peaks(for: UUID(), bucketCount: 50)
+        #expect(peaks.isEmpty)
+    }
+
     @Test func speechPipelineRunsWhenAssetsInstalled() async throws {
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else { return }
         let probe = SpeechTranscriber(
@@ -120,27 +140,55 @@ struct MediaPipelineTests {
         #expect(words.allSatisfy { $0.sourceRange.duration > 0 })
     }
 
+    @Test func projectSettingsRepositoryRoundTripsName() async throws {
+        let container = try ModelContainer(
+            for: ProjectSettingsModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let repository = SwiftDataProjectSettingsRepository(modelContext: container.mainContext)
+        let initialName = try await repository.loadProjectName()
+        #expect(initialName == nil)
+
+        try await repository.saveProjectName("My Film")
+        let savedName = try await repository.loadProjectName()
+        #expect(savedName == "My Film")
+
+        try await repository.saveProjectName("Renamed Film")
+        let renamed = try await repository.loadProjectName()
+        #expect(renamed == "Renamed Film")
+    }
+
     @Test func timelineRepositoryRoundTripsThroughSwiftData() async throws {
         let container = try ModelContainer(
             for: MediaAssetModel.self,
             TimelineClipModel.self,
+            TimelineAudioClipModel.self,
+            TimelineAudioTrackModel.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let repository = SwiftDataTimelineRepository(modelContext: container.mainContext)
+        let audioClip = TimelineAudioClip(
+            assetID: UUID(),
+            sourceRange: TimeRange(start: 0.5, duration: 2),
+            timelineStart: 4
+        )
         let timeline = Timeline(
             clips: [
                 TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 1, duration: 2)),
                 TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0.5, duration: 1.5))
-            ]
+            ],
+            audioTracks: [[audioClip], []]
         )
 
         try await repository.save(timeline)
         let loaded = try await repository.loadTimeline()
         #expect(loaded == timeline)
+        #expect(loaded.audioTracks.count == 2)
 
         try await repository.save(.empty)
         let emptied = try await repository.loadTimeline()
         #expect(emptied.isEmpty)
+        #expect(emptied.audioTracks == [[]])
     }
 
     @Test func mediaLibraryImportsAndResolvesMedia() async throws {
@@ -285,6 +333,28 @@ private enum TestMovieFactory {
         try file.write(from: buffer)
         return url
     }
+
+    static func makeToneAudio() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("caf")
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1) else {
+            throw MediaTestError()
+        }
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        let frameCount: AVAudioFrameCount = 44_100
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else {
+            throw MediaTestError()
+        }
+        buffer.frameLength = frameCount
+        if let channel = buffer.floatChannelData?[0] {
+            for frame in 0..<Int(frameCount) {
+                channel[frame] = 0.5 * sin(2 * Float.pi * 440 * Float(frame) / 44_100)
+            }
+        }
+        try file.write(from: buffer)
+        return url
+    }
 }
 
 @Suite("Audio-only composition")
@@ -300,5 +370,36 @@ struct AudioOnlyCompositionTests {
             mediaLibrary: PipelineMediaLibrary(mediaURL: audioURL)
         ).makeComposition(for: timeline)
         #expect(composition.duration.seconds > 0.4)
+    }
+
+    @Test func compositionPlacesAudioTrackClipsAtTheirTimelineStart() async throws {
+        let audioURL = try TestMovieFactory.makeToneAudio()
+        defer { try? FileManager.default.removeItem(at: audioURL) }
+        let timeline = Timeline(
+            clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 0.5))],
+            audioTracks: [
+                [
+                    TimelineAudioClip(
+                        assetID: UUID(),
+                        sourceRange: TimeRange(start: 0, duration: 0.5),
+                        timelineStart: 2
+                    )
+                ]
+            ]
+        )
+        let composition = try await AVCompositionBuilder(
+            mediaLibrary: PipelineMediaLibrary(mediaURL: audioURL)
+        ).makeComposition(for: timeline)
+        #expect(composition.duration.seconds >= 2.4)
+
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+        let writtenURL = try await AVTimelineExportService(
+            mediaLibrary: PipelineMediaLibrary(mediaURL: audioURL)
+        ).export(timeline: timeline, captions: [], to: outputURL)
+        let exportedDuration = try await AVURLAsset(url: writtenURL).load(.duration)
+        #expect(exportedDuration.seconds >= 2.4)
     }
 }

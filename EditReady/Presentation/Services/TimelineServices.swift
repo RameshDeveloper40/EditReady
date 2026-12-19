@@ -20,3 +20,8 @@ protocol TranscriptionService {
 protocol DocumentExportService {
     func write(_ text: String, to url: URL) async throws
 }
+
+@MainActor
+protocol WaveformService {
+    func peaks(for assetID: UUID, bucketCount: Int) async throws -> [Float]
+}

@@ -36,3 +36,52 @@ final class TimelineClipModel {
         self.orderIndex = orderIndex
     }
 }
+
+@Model
+final class ProjectSettingsModel {
+    var identifier: String
+    var projectName: String
+
+    init(identifier: String, projectName: String) {
+        self.identifier = identifier
+        self.projectName = projectName
+    }
+}
+
+@Model
+final class TimelineAudioTrackModel {
+    var trackIndex: Int
+
+    init(trackIndex: Int) {
+        self.trackIndex = trackIndex
+    }
+}
+
+@Model
+final class TimelineAudioClipModel {
+    var id: UUID
+    var assetID: UUID
+    var sourceStart: Double
+    var sourceDuration: Double
+    var timelineStart: Double
+    var trackIndex: Int
+    var orderIndex: Int
+
+    init(
+        id: UUID,
+        assetID: UUID,
+        sourceStart: Double,
+        sourceDuration: Double,
+        timelineStart: Double,
+        trackIndex: Int,
+        orderIndex: Int
+    ) {
+        self.id = id
+        self.assetID = assetID
+        self.sourceStart = sourceStart
+        self.sourceDuration = sourceDuration
+        self.timelineStart = timelineStart
+        self.trackIndex = trackIndex
+        self.orderIndex = orderIndex
+    }
+}

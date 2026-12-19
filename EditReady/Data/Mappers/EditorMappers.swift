@@ -29,3 +29,36 @@ enum TimelineClipMapper {
         )
     }
 }
+
+enum ProjectSettingsMapper {
+    static func toDomain(_ model: ProjectSettingsModel) -> String {
+        model.projectName
+    }
+}
+
+enum TimelineAudioClipMapper {
+    static func toDomain(_ model: TimelineAudioClipModel) -> TimelineAudioClip {
+        TimelineAudioClip(
+            id: model.id,
+            assetID: model.assetID,
+            sourceRange: TimeRange(start: model.sourceStart, duration: model.sourceDuration),
+            timelineStart: model.timelineStart
+        )
+    }
+
+    static func toModel(
+        _ clip: TimelineAudioClip,
+        trackIndex: Int,
+        orderIndex: Int
+    ) -> TimelineAudioClipModel {
+        TimelineAudioClipModel(
+            id: clip.id,
+            assetID: clip.assetID,
+            sourceStart: clip.sourceRange.start,
+            sourceDuration: clip.sourceRange.duration,
+            timelineStart: clip.timelineStart,
+            trackIndex: trackIndex,
+            orderIndex: orderIndex
+        )
+    }
+}

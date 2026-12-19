@@ -10,20 +10,24 @@ struct AppComposition {
         let container = Self.makeModelContainer(inMemory: inMemory)
         let mediaLibrary = SwiftDataMediaLibraryRepository(modelContext: container.mainContext)
         let timelineRepository = SwiftDataTimelineRepository(modelContext: container.mainContext)
+        let settingsRepository = SwiftDataProjectSettingsRepository(modelContext: container.mainContext)
         let editor = EditorViewModel(
             importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
             loadProjectUseCase: LoadProjectUseCase(
                 mediaLibrary: mediaLibrary,
-                timelineRepository: timelineRepository
+                timelineRepository: timelineRepository,
+                settingsRepository: settingsRepository
             ),
             saveTimelineUseCase: SaveTimelineUseCase(timelineRepository: timelineRepository),
             removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
+            renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
             playbackService: AVTimelinePlaybackService(mediaLibrary: mediaLibrary),
             exportService: AVTimelineExportService(mediaLibrary: mediaLibrary),
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),
             documentExportService: FileDocumentExportService(),
-            thumbnailService: AVMediaThumbnailService(mediaLibrary: mediaLibrary)
+            thumbnailService: AVMediaThumbnailService(mediaLibrary: mediaLibrary),
+            waveformService: AVWaveformService(mediaLibrary: mediaLibrary)
         )
         modelContainer = container
         editorViewModel = editor
@@ -31,7 +35,13 @@ struct AppComposition {
     }
 
     private static func makeModelContainer(inMemory: Bool) -> ModelContainer {
-        let schema = Schema([MediaAssetModel.self, TimelineClipModel.self])
+        let schema = Schema([
+            MediaAssetModel.self,
+            TimelineClipModel.self,
+            TimelineAudioClipModel.self,
+            TimelineAudioTrackModel.self,
+            ProjectSettingsModel.self
+        ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
         do {
             return try ModelContainer(for: schema, configurations: [configuration])

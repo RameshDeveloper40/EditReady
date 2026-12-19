@@ -25,6 +25,7 @@ struct EditorView: View {
                     isAssetInUse: viewModel.isAssetInUse,
                     onSelect: viewModel.selectAsset,
                     onAdd: { asset in Task { await viewModel.addAssetToTimeline(asset) } },
+                    onAddToAudio: { asset in Task { await viewModel.addAudioAssetToTimeline(asset) } },
                     onTranscribe: { asset in Task { await viewModel.transcribe(asset) } },
                     onReveal: { asset in
                         Task {
@@ -76,26 +77,30 @@ struct EditorView: View {
             Image(systemName: "film.stack")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(ColorPalette.accent)
-            Text("EditReady")
-                .font(Typography.title())
-                .foregroundStyle(ColorPalette.textPrimary)
+                .accessibilityHidden(true)
+            ProjectNameField(name: viewModel.projectName) { newName in
+                Task { await viewModel.renameProject(to: newName) }
+            }
             Spacer()
             HStack(spacing: 8) {
                 Button("Import Media", systemImage: "square.and.arrow.down") { isImporting = true }
                     .keyboardShortcut("i", modifiers: [.command])
                     .help("Import media (⌘I)")
+                    .accessibilityIdentifier("toolbar.import")
                 Button("Undo", systemImage: "arrow.uturn.backward") {
                     Task { await viewModel.undo() }
                 }
                 .disabled(!viewModel.canUndo)
                 .keyboardShortcut("z", modifiers: [.command])
                 .help("Undo (⌘Z)")
+                .accessibilityIdentifier("toolbar.undo")
                 Button("Redo", systemImage: "arrow.uturn.forward") {
                     Task { await viewModel.redo() }
                 }
                 .disabled(!viewModel.canRedo)
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .help("Redo (⇧⌘Z)")
+                .accessibilityIdentifier("toolbar.redo")
                 Button("Transcript", systemImage: "text.bubble") {
                     isTranscriptVisible.toggle()
                 }
@@ -134,6 +139,8 @@ struct EditorView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .keyboardShortcut("e", modifiers: [.command])
+        .accessibilityIdentifier("toolbar.export")
+        .accessibilityLabel("Export")
     }
 
     private var editorArea: some View {
@@ -142,7 +149,7 @@ struct EditorView: View {
             transportBar
             Divider().overlay(ColorPalette.border)
             TimelineView(viewModel: viewModel)
-                .frame(height: 190)
+                .frame(minHeight: 240, idealHeight: 300, maxHeight: 380)
         }
         .background(ColorPalette.panelBackground)
     }
@@ -151,11 +158,13 @@ struct EditorView: View {
         ZStack {
             Color.black
             PlayerView(player: viewModel.player)
+                .accessibilityLabel("Video preview")
             if viewModel.timeline.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "play.rectangle")
                         .font(.system(size: 34))
                         .foregroundStyle(ColorPalette.textSecondary)
+                        .accessibilityHidden(true)
                     Text("No preview yet")
                         .font(Typography.body())
                         .foregroundStyle(ColorPalette.textSecondary)
@@ -163,6 +172,7 @@ struct EditorView: View {
                         .font(Typography.caption())
                         .foregroundStyle(ColorPalette.textSecondary.opacity(0.8))
                 }
+                .accessibilityElement(children: .combine)
             }
             if let caption = viewModel.currentCaption {
                 VStack {
@@ -219,6 +229,9 @@ struct EditorView: View {
 
             Slider(value: playheadBinding, in: 0...max(viewModel.timeline.duration, 0.01))
                 .tint(ColorPalette.accent)
+                .accessibilityLabel("Playhead")
+                .accessibilityValue(viewModel.playheadSeconds.clockLabel)
+                .accessibilityIdentifier("transport.slider")
 
             Button(
                 "Captions",
@@ -230,6 +243,7 @@ struct EditorView: View {
             .buttonStyle(EditorButtonStyle())
             .help("Toggle captions")
             .accessibilityIdentifier("transport.captions")
+            .accessibilityValue(viewModel.isShowingCaptions ? "On" : "Off")
 
             if case .exporting = viewModel.exportState {
                 HStack(spacing: 8) {
@@ -245,6 +259,7 @@ struct EditorView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 }
                 .buttonStyle(EditorButtonStyle())
+                .accessibilityIdentifier("export.reveal")
             }
         }
         .padding(.horizontal, 14)
@@ -284,5 +299,42 @@ struct EditorView: View {
             defaultName: "Edit.edl"
         ) else { return }
         Task { await viewModel.exportEDL(to: url) }
+    }
+}
+
+private struct ProjectNameField: View {
+    let name: String
+    let onRename: (String) -> Void
+
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("Project name", text: $draft)
+            .textFieldStyle(.plain)
+            .font(Typography.title())
+            .foregroundStyle(ColorPalette.textPrimary)
+            .focused($isFocused)
+            .frame(minWidth: 80, idealWidth: 180, maxWidth: 320)
+            .onAppear { draft = name }
+            .onSubmit(commit)
+            .onChange(of: isFocused) { _, focused in
+                if !focused { commit() }
+            }
+            .onChange(of: name) { _, newName in
+                if !isFocused { draft = newName }
+            }
+            .accessibilityLabel("Project name")
+            .accessibilityIdentifier("project.nameField")
+            .help("Click to rename the project")
+    }
+
+    private func commit() {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != name else {
+            draft = name
+            return
+        }
+        onRename(trimmed)
     }
 }

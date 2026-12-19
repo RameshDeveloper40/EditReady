@@ -7,6 +7,7 @@ struct MediaPoolView: View {
     let isAssetInUse: (MediaAsset) -> Bool
     let onSelect: (MediaAsset) -> Void
     let onAdd: (MediaAsset) -> Void
+    let onAddToAudio: (MediaAsset) -> Void
     let onTranscribe: (MediaAsset) -> Void
     let onReveal: (MediaAsset) -> Void
     let onRemove: (MediaAsset) -> Void
@@ -37,6 +38,7 @@ struct MediaPoolView: View {
                                 isUsed: isAssetInUse(asset),
                                 onSelect: { onSelect(asset) },
                                 onAdd: { onAdd(asset) },
+                                onAddToAudio: { onAddToAudio(asset) },
                                 onTranscribe: { onTranscribe(asset) },
                                 onReveal: { onReveal(asset) },
                                 onRemove: { onRemove(asset) }
@@ -59,6 +61,7 @@ struct MediaPoolView: View {
             Spacer()
             Button("Import", systemImage: "plus") { onImport() }
                 .buttonStyle(EditorButtonStyle())
+                .accessibilityIdentifier("media.import")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -72,6 +75,7 @@ struct MediaPoolView: View {
                 .textFieldStyle(.plain)
                 .font(Typography.body())
                 .foregroundStyle(ColorPalette.textPrimary)
+                .accessibilityLabel("Search media")
             if !searchText.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { searchText = "" }
                     .labelStyle(.iconOnly)
@@ -101,6 +105,7 @@ struct MediaPoolView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -111,6 +116,7 @@ private struct MediaAssetRow: View {
     let isUsed: Bool
     let onSelect: () -> Void
     let onAdd: () -> Void
+    let onAddToAudio: () -> Void
     let onTranscribe: () -> Void
     let onReveal: () -> Void
     let onRemove: () -> Void
@@ -133,8 +139,10 @@ private struct MediaAssetRow: View {
             HStack(spacing: 4) {
                 Button("Transcribe", systemImage: "text.bubble") { onTranscribe() }
                     .help("Transcribe")
+                    .accessibilityIdentifier("media.transcribe")
                 Button("Add", systemImage: "plus") { onAdd() }
                     .help("Add to timeline")
+                    .accessibilityIdentifier("media.add")
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.plain)
@@ -152,8 +160,17 @@ private struct MediaAssetRow: View {
         .onHover { isHovered = $0 }
         .onTapGesture(count: 2, perform: onAdd)
         .onTapGesture(perform: onSelect)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            "\(asset.name), \(asset.kind == .video ? "video" : "audio"), \(asset.duration.clockLabel)"
+        )
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier("media.row")
         .contextMenu {
             Button("Add to Timeline") { onAdd() }
+            if asset.kind == .audio {
+                Button("Add to Audio Track at Playhead") { onAddToAudio() }
+            }
             Button("Transcribe") { onTranscribe() }
             Button("Reveal in Finder") { onReveal() }
             Divider()
