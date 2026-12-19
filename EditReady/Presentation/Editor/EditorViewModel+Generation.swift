@@ -18,6 +18,7 @@ extension EditorViewModel {
     func prepareGeneration() async {
         do {
             generation.configuration = try generationConfigurationStore.load()
+            generation.savedSpeechScript = try await loadSpeechScriptUseCase.execute()
             rebuildGenerationProviders()
         } catch {
             generation.errorMessage = error.localizedDescription
@@ -27,6 +28,11 @@ extension EditorViewModel {
     func selectGenerationCapability(_ capability: GenerationCapability) {
         generation.capability = capability
         generation.selectedProviderName = generationProviders.availableProviderNames(for: capability).first
+        if capability == .speech,
+           generation.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let savedScript = generation.savedSpeechScript {
+            generation.prompt = savedScript
+        }
     }
 
     func saveGenerationSettings() async {
@@ -113,9 +119,10 @@ extension EditorViewModel {
                 .musicProvider(named: providerName)
                 .generateMusic(MusicGenerationRequest(prompt: prompt))
         case .speech:
+            let voice = generation.voiceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
             return try await generationProviders
                 .speechProvider(named: providerName)
-                .generateSpeech(SpeechGenerationRequest(text: prompt))
+                .generateSpeech(SpeechGenerationRequest(text: prompt, voiceIdentifier: voice.isEmpty ? nil : voice))
         }
     }
 
@@ -142,6 +149,14 @@ extension EditorViewModel {
             await addAssetToTimeline(asset)
         case .music, .speech:
             await addAudioAssetToTimeline(asset)
+        }
+        if artifact.capability == .speech {
+            generation.savedSpeechScript = generation.prompt
+            do {
+                try await saveSpeechScriptUseCase.execute(generation.prompt)
+            } catch {
+                present(error)
+            }
         }
         let isPlaced = timeline.clips.contains { $0.assetID == asset.id }
             || timeline.allAudioClips.contains { $0.assetID == asset.id }

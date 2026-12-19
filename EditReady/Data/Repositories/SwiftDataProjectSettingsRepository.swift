@@ -38,4 +38,34 @@ final class SwiftDataProjectSettingsRepository: ProjectSettingsRepository {
         }
         try modelContext.save()
     }
+
+    @MainActor
+    func loadLastSpeechScript() async throws -> String? {
+        let script = try settingsModel()?.lastSpeechScript ?? ""
+        return script.isEmpty ? nil : script
+    }
+
+    @MainActor
+    func saveLastSpeechScript(_ script: String) async throws {
+        if let settings = try settingsModel() {
+            settings.lastSpeechScript = script
+        } else {
+            modelContext.insert(
+                ProjectSettingsModel(
+                    identifier: Self.settingsIdentifier,
+                    projectName: RenameProjectUseCase.defaultName,
+                    lastSpeechScript: script
+                )
+            )
+        }
+        try modelContext.save()
+    }
+
+    private func settingsModel() throws -> ProjectSettingsModel? {
+        let identifier = Self.settingsIdentifier
+        let descriptor = FetchDescriptor<ProjectSettingsModel>(
+            predicate: #Predicate { $0.identifier == identifier }
+        )
+        return try modelContext.fetch(descriptor).first
+    }
 }

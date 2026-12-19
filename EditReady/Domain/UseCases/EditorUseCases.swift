@@ -71,6 +71,32 @@ nonisolated struct RenameProjectUseCase {
     }
 }
 
+nonisolated struct LoadSpeechScriptUseCase {
+    private let settingsRepository: any ProjectSettingsRepository
+
+    init(settingsRepository: any ProjectSettingsRepository) {
+        self.settingsRepository = settingsRepository
+    }
+
+    func execute() async throws -> String? {
+        try await settingsRepository.loadLastSpeechScript()
+    }
+}
+
+nonisolated struct SaveSpeechScriptUseCase {
+    private let settingsRepository: any ProjectSettingsRepository
+
+    init(settingsRepository: any ProjectSettingsRepository) {
+        self.settingsRepository = settingsRepository
+    }
+
+    func execute(_ script: String) async throws {
+        let trimmed = script.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        try await settingsRepository.saveLastSpeechScript(trimmed)
+    }
+}
+
 nonisolated struct SaveTimelineUseCase {
     private let timelineRepository: any TimelineRepository
 

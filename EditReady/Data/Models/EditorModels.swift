@@ -41,10 +41,12 @@ final class TimelineClipModel {
 final class ProjectSettingsModel {
     var identifier: String
     var projectName: String
+    var lastSpeechScript: String = ""
 
-    init(identifier: String, projectName: String) {
+    init(identifier: String, projectName: String, lastSpeechScript: String = "") {
         self.identifier = identifier
         self.projectName = projectName
+        self.lastSpeechScript = lastSpeechScript
     }
 }
 

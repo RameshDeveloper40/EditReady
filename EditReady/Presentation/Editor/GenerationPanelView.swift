@@ -76,6 +76,12 @@ struct GenerationPanelView: View {
                 .accessibilityLabel("Generation prompt")
                 .accessibilityIdentifier("generation.prompt")
 
+            if generation.capability == .speech {
+                labeledField("VOICE", placeholder: "Voice name or ID", text: $generation.voiceIdentifier)
+                    .disabled(generation.phase.isRunning)
+                    .accessibilityIdentifier("generation.voice")
+            }
+
             if !viewModel.hasGenerationProvider {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "key")

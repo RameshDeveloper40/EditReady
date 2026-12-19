@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import EditReady
 
@@ -35,6 +36,23 @@ private struct StubSpeechProvider: SpeechGenerationProvider {
 
     func generateSpeech(_ request: SpeechGenerationRequest) async throws -> GenerationArtifact {
         GenerationArtifact(
+            capability: .speech,
+            fileURL: URL(fileURLWithPath: "/tmp/generated-speech.mp3")
+        )
+    }
+}
+
+private final class RecordingSpeechProvider: SpeechGenerationProvider, Sendable {
+    let providerName = "stub-speech"
+    private let recorded = Mutex<[SpeechGenerationRequest]>([])
+
+    var requests: [SpeechGenerationRequest] {
+        recorded.withLock { $0 }
+    }
+
+    func generateSpeech(_ request: SpeechGenerationRequest) async throws -> GenerationArtifact {
+        recorded.withLock { $0.append(request) }
+        return GenerationArtifact(
             capability: .speech,
             fileURL: URL(fileURLWithPath: "/tmp/generated-speech.mp3")
         )
@@ -264,6 +282,48 @@ struct GenerationEditorTests {
         #expect(viewModel.generation.phase == .failed("Generation exploded"))
         #expect(viewModel.assets.isEmpty)
         #expect(viewModel.timeline.isEmpty)
+        viewModel.tearDown()
+    }
+
+    @Test func speechGenerationPassesVoiceAndSavesScript() async {
+        let harness = TestHarness()
+        harness.mediaLibrary.importedKind = .audio
+        harness.generationConfigurationStore.configuration = GenerationConfiguration(
+            serviceName: "Agent",
+            baseURL: "https://agent.example.com/generate"
+        )
+        let speechProvider = RecordingSpeechProvider()
+        harness.generationProviderFactory.registry = GenerationProviderRegistry(
+            speechProviders: [speechProvider]
+        )
+        let viewModel = harness.makeViewModel()
+        await viewModel.prepareGeneration()
+        viewModel.generation.capability = .speech
+        viewModel.generation.voiceIdentifier = "warm"
+        viewModel.generation.prompt = "Hello world"
+
+        viewModel.startGeneration()
+        await waitForGenerationToFinish(viewModel)
+
+        #expect(speechProvider.requests.first?.text == "Hello world")
+        #expect(speechProvider.requests.first?.voiceIdentifier == "warm")
+        #expect(harness.settingsRepository.lastSpeechScript == "Hello world")
+        viewModel.tearDown()
+    }
+
+    @Test func savedScriptRestoresWhenSelectingSpeechWithoutClobberingTypedPrompt() async {
+        let harness = TestHarness()
+        harness.settingsRepository.lastSpeechScript = "Saved narration"
+        let viewModel = harness.makeViewModel()
+        await viewModel.prepareGeneration()
+
+        viewModel.selectGenerationCapability(.speech)
+        #expect(viewModel.generation.prompt == "Saved narration")
+
+        viewModel.generation.prompt = "Typed narration"
+        viewModel.selectGenerationCapability(.video)
+        viewModel.selectGenerationCapability(.speech)
+        #expect(viewModel.generation.prompt == "Typed narration")
         viewModel.tearDown()
     }
 

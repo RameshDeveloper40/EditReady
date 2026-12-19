@@ -17,6 +17,8 @@ nonisolated enum GenerationPhase: Equatable {
 @Observable
 final class GenerationPanelState {
     var prompt = ""
+    var savedSpeechScript: String?
+    var voiceIdentifier = ""
     var capability: GenerationCapability = .video
     var selectedProviderName: String?
     var configuration = GenerationConfiguration.empty

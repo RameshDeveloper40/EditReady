@@ -34,7 +34,9 @@ struct AppComposition {
                 httpClient: URLSessionGenerationHTTPClient(),
                 downloadDirectory: Self.generatedMediaDirectory()
             ),
-            stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory())
+            stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory()),
+            loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
+            saveSpeechScriptUseCase: SaveSpeechScriptUseCase(settingsRepository: settingsRepository)
         )
         modelContainer = container
         editorViewModel = editor

@@ -60,6 +60,7 @@ final class StubTimelineRepository: TimelineRepository {
 @MainActor
 final class StubProjectSettingsRepository: ProjectSettingsRepository {
     var projectName: String?
+    var lastSpeechScript: String?
     var saveError: Error?
 
     @MainActor
@@ -71,6 +72,17 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
     func saveProjectName(_ name: String) async throws {
         if let saveError { throw saveError }
         projectName = name
+    }
+
+    @MainActor
+    func loadLastSpeechScript() async throws -> String? {
+        lastSpeechScript
+    }
+
+    @MainActor
+    func saveLastSpeechScript(_ script: String) async throws {
+        if let saveError { throw saveError }
+        lastSpeechScript = script
     }
 }
 
@@ -261,7 +273,9 @@ struct TestHarness {
             waveformService: waveformService,
             generationConfigurationStore: generationConfigurationStore,
             generationProviderFactory: generationProviderFactory,
-            stillImageMaterializer: stillImageMaterializer
+            stillImageMaterializer: stillImageMaterializer,
+            loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
+            saveSpeechScriptUseCase: SaveSpeechScriptUseCase(settingsRepository: settingsRepository)
         )
     }
 }
