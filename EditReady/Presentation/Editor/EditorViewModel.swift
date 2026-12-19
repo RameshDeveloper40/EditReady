@@ -674,6 +674,10 @@ final class EditorViewModel {
         change(&versions)
     }
 
+    func setTranscriptWords(_ words: [TranscriptWord], for assetID: UUID) {
+        transcripts[assetID] = words
+    }
+
     func editShortcutSettings(_ change: (inout ShortcutSettings) -> Void) {
         change(&shortcutSettings)
     }

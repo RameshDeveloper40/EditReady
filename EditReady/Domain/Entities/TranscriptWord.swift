@@ -4,11 +4,13 @@ nonisolated struct TranscriptWord: Identifiable, Equatable, Sendable {
     let id: UUID
     let text: String
     let sourceRange: TimeRange
+    var speaker: String?
 
-    init(id: UUID = UUID(), text: String, sourceRange: TimeRange) {
+    init(id: UUID = UUID(), text: String, sourceRange: TimeRange, speaker: String? = nil) {
         self.id = id
         self.text = text
         self.sourceRange = sourceRange
+        self.speaker = speaker
     }
 }
 

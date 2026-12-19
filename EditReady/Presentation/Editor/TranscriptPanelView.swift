@@ -64,16 +64,80 @@ struct TranscriptPanelView: View {
                         Text(viewModel.transcriptAssetName)
                             .font(Typography.caption())
                             .foregroundStyle(ColorPalette.textSecondary)
-                        FlowLayout(spacing: 4) {
-                            ForEach(viewModel.transcriptWords) { word in
-                                wordChip(word)
-                            }
+                        ForEach(viewModel.speakerRuns) { run in
+                            speakerSection(run)
                         }
                     }
                     .padding(10)
                 }
             }
         }
+    }
+
+    private func words(in run: SpeakerRun) -> [TranscriptWord] {
+        let wordsByID = Dictionary(uniqueKeysWithValues: viewModel.transcriptWords.map { ($0.id, $0) })
+        return run.wordIDs.compactMap { wordsByID[$0] }
+    }
+
+    private func speakerSection(_ run: SpeakerRun) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            speakerHeader(run)
+            FlowLayout(spacing: 4) {
+                ForEach(words(in: run)) { word in
+                    if let pause = viewModel.pause(beforeWordID: word.id) {
+                        pauseChip(pause)
+                    }
+                    wordChip(word)
+                }
+            }
+        }
+    }
+
+    private func speakerHeader(_ run: SpeakerRun) -> some View {
+        Menu {
+            ForEach(["Speaker 1", "Speaker 2", "Speaker 3"], id: \.self) { speaker in
+                Button(speaker) {
+                    viewModel.assignSpeaker(speaker, toWordIDs: Set(run.wordIDs))
+                }
+            }
+            Divider()
+            Button("Clear Label") {
+                viewModel.assignSpeaker(nil, toWordIDs: Set(run.wordIDs))
+            }
+        } label: {
+            Label(run.speaker ?? "Unlabeled speaker", systemImage: "person.wave.2")
+                .font(Typography.sectionHeader())
+                .foregroundStyle(run.speaker == nil ? ColorPalette.textSecondary : ColorPalette.accent)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Reassign this speaker")
+        .accessibilityIdentifier("transcript.speaker")
+    }
+
+    private func pauseChip(_ pause: TranscriptPause) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "pause.fill")
+                .accessibilityHidden(true)
+            Text(String(format: "%.1fs", pause.range.duration))
+            Button {
+                Task { await viewModel.removePause(pause) }
+            } label: {
+                Image(systemName: "scissors")
+            }
+            .buttonStyle(.plain)
+            .help("Remove this pause from the timeline")
+            .accessibilityLabel("Remove pause")
+        }
+        .font(Typography.caption())
+        .foregroundStyle(ColorPalette.textSecondary)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(ColorPalette.surfaceBackground)
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(ColorPalette.border))
+        .accessibilityIdentifier("transcript.pause")
     }
 
     private func wordChip(_ word: TranscriptWord) -> some View {
