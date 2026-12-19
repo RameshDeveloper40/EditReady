@@ -5,6 +5,7 @@ nonisolated final class KeychainAgentModelConfigurationStore: AgentModelConfigur
     private let defaults: UserDefaults
     private let endpointDefaultsKey = "agent.model.endpoint"
     private let modelNameDefaultsKey = "agent.model.name"
+    private let temperatureDefaultsKey = "agent.model.temperature"
 
     init(
         keychainService: String = "com.editready.agent",
@@ -19,7 +20,8 @@ nonisolated final class KeychainAgentModelConfigurationStore: AgentModelConfigur
         AgentModelConfiguration(
             endpointURL: defaults.string(forKey: endpointDefaultsKey),
             modelName: defaults.string(forKey: modelNameDefaultsKey),
-            apiKey: try secretStore.read()
+            apiKey: try secretStore.read(),
+            temperature: defaults.object(forKey: temperatureDefaultsKey) as? Double ?? 0
         )
     }
 
@@ -27,6 +29,7 @@ nonisolated final class KeychainAgentModelConfigurationStore: AgentModelConfigur
         try secretStore.save(configuration.apiKey)
         saveToDefaults(configuration.endpointURL, forKey: endpointDefaultsKey)
         saveToDefaults(configuration.modelName, forKey: modelNameDefaultsKey)
+        defaults.set(configuration.normalizedTemperature, forKey: temperatureDefaultsKey)
     }
 
     private func saveToDefaults(_ value: String?, forKey key: String) {

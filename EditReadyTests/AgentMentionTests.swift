@@ -13,6 +13,7 @@ struct AgentMentionTests {
         factory.interpreter = interpreter
         return AgentChatViewModel(
             editor: actions,
+            memoryStore: StubAgentMemoryStore(),
             defaults: UserDefaults(suiteName: "AgentMentionTests.\(UUID().uuidString)")!,
             modelConfigurationStore: StubAgentModelConfigurationStore(),
             interpreterFactory: factory

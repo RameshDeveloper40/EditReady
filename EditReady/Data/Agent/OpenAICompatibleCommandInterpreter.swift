@@ -52,6 +52,7 @@ nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting 
         request.httpBody = try JSONEncoder().encode(
             ChatCompletionRequest(
                 model: modelName,
+                temperature: configuration.normalizedTemperature,
                 messages: [
                     ChatCompletionRequest.Message(role: "system", content: Self.systemPrompt),
                     ChatCompletionRequest.Message(role: "user", content: prompt)
@@ -92,9 +93,9 @@ private nonisolated struct ChatCompletionRequest: Encodable {
     }
 
     let model: String
+    let temperature: Double
     let messages: [Message]
     let responseFormat = ResponseFormat(type: "json_object")
-    let temperature = 0.0
 
     enum CodingKeys: String, CodingKey {
         case model

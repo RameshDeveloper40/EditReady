@@ -15,6 +15,40 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case transcribeSelectedAsset
 }
 
+nonisolated enum AgentActionCategory: String, CaseIterable, Identifiable, Codable, Sendable {
+    case editing
+    case captions
+    case transcription
+    case history
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .editing: return "Editing"
+        case .captions: return "Captions"
+        case .transcription: return "Transcription"
+        case .history: return "Undo and Redo"
+        }
+    }
+}
+
+extension AgentCommand {
+    nonisolated var category: AgentActionCategory {
+        switch self {
+        case .removeFillerWords, .splitAtPlayhead, .deleteSelectedClip, .moveSelectedClipLeft,
+             .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing:
+            return .editing
+        case .showCaptions, .hideCaptions:
+            return .captions
+        case .transcribeSelectedAsset:
+            return .transcription
+        case .undo, .redo:
+            return .history
+        }
+    }
+}
+
 nonisolated struct AgentPlan: Equatable, Sendable {
     let commands: [AgentCommand]
     let summary: String

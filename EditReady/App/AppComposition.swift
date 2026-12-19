@@ -50,6 +50,7 @@ struct AppComposition {
         editorViewModel = editor
         agentChatViewModel = AgentChatViewModel(
             editor: editor,
+            memoryStore: UserDefaultsAgentMemoryStore(),
             modelConfigurationStore: KeychainAgentModelConfigurationStore(),
             interpreterFactory: OpenAICompatibleInterpreterFactory(
                 httpClient: URLSessionHTTPDataClient()
