@@ -62,19 +62,22 @@ final class ProjectSettingsModel {
     var lastSpeechScript: String = ""
     var canvasWidth: Int = 1920
     var canvasHeight: Int = 1080
+    var captionStylesData: Data = Data()
 
     init(
         identifier: String,
         projectName: String,
         lastSpeechScript: String = "",
         canvasWidth: Int = 1920,
-        canvasHeight: Int = 1080
+        canvasHeight: Int = 1080,
+        captionStylesData: Data = Data()
     ) {
         self.identifier = identifier
         self.projectName = projectName
         self.lastSpeechScript = lastSpeechScript
         self.canvasWidth = canvasWidth
         self.canvasHeight = canvasHeight
+        self.captionStylesData = captionStylesData
     }
 }
 

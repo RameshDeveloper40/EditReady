@@ -187,7 +187,7 @@ struct MotionGraphicsExportTests {
 
         let writtenURL = try await AVTimelineExportService(
             mediaLibrary: ExportMediaLibrary(mediaURL: sourceURL)
-        ).export(timeline: timeline, captions: [], range: nil, target: .quality, canvas: .defaultCanvas, to: outputURL)
+        ).export(timeline: timeline, captions: [], captionStyles: CaptionStyleSettings(), range: nil, target: .quality, canvas: .defaultCanvas, to: outputURL)
         #expect(FileManager.default.fileExists(atPath: writtenURL.path))
 
         let asset = AVURLAsset(url: writtenURL)

@@ -27,6 +27,7 @@ struct AppComposition {
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
             saveCanvasUseCase: SaveCanvasUseCase(settingsRepository: settingsRepository),
+            saveCaptionStylesUseCase: SaveCaptionStylesUseCase(settingsRepository: settingsRepository),
             loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             timelineVersionRepository: timelineVersionRepository,

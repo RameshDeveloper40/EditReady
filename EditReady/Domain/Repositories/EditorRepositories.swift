@@ -19,6 +19,8 @@ nonisolated protocol ProjectSettingsRepository {
     func saveLastSpeechScript(_ script: String) async throws
     func loadCanvasSize() async throws -> CanvasSize?
     func saveCanvasSize(_ size: CanvasSize) async throws
+    func loadCaptionStyles() async throws -> CaptionStyleSettings?
+    func saveCaptionStyles(_ settings: CaptionStyleSettings) async throws
 }
 
 nonisolated protocol TimelineVersionRepository {

@@ -62,6 +62,7 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
     var projectName: String?
     var lastSpeechScript: String?
     var canvasSize: CanvasSize?
+    var captionStyles: CaptionStyleSettings?
     var saveError: Error?
 
     @MainActor
@@ -92,6 +93,17 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
     }
 
     @MainActor
+    func loadCaptionStyles() async throws -> CaptionStyleSettings? {
+        captionStyles
+    }
+
+    @MainActor
+    func saveCaptionStyles(_ settings: CaptionStyleSettings) async throws {
+        if let saveError { throw saveError }
+        captionStyles = settings
+    }
+
+    @MainActor
     func saveCanvasSize(_ size: CanvasSize) async throws {
         if let saveError { throw saveError }
         canvasSize = size
@@ -118,6 +130,7 @@ final class StubExportService: TimelineExportService {
     var exportedRanges: [TimeRange?] = []
     var exportedTargets: [ExportTarget] = []
     var exportedCanvases: [CanvasSize] = []
+    var exportedCaptionStyles: [CaptionStyleSettings] = []
     var error: Error?
     var holdUntilCancelled = false
 
@@ -125,11 +138,13 @@ final class StubExportService: TimelineExportService {
     func export(
         timeline: Timeline,
         captions: [CaptionCue],
+        captionStyles: CaptionStyleSettings,
         range: TimeRange?,
         target: ExportTarget,
         canvas: CanvasSize,
         to url: URL
     ) async throws -> URL {
+        exportedCaptionStyles.append(captionStyles)
         if holdUntilCancelled {
             while !Task.isCancelled {
                 await Task.yield()
@@ -306,6 +321,7 @@ struct TestHarness {
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
             saveCanvasUseCase: SaveCanvasUseCase(settingsRepository: settingsRepository),
+            saveCaptionStylesUseCase: SaveCaptionStylesUseCase(settingsRepository: settingsRepository),
             loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             timelineVersionRepository: timelineVersionRepository,

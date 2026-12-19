@@ -63,7 +63,7 @@ struct ExportTargetEditorFlowTests {
         ).export(
             timeline: timeline,
             captions: [],
-            range: nil,
+            captionStyles: CaptionStyleSettings(), range: nil,
             target: ExportTarget(megabytes: 5),
             canvas: .defaultCanvas,
             to: outputURL

@@ -242,6 +242,7 @@ struct CanvasMediaPipelineTests {
             .export(
                 timeline: timeline,
                 captions: [],
+                captionStyles: CaptionStyleSettings(),
                 range: nil,
                 target: .quality,
                 canvas: CanvasPreset.portrait9x16.canvasSize,

@@ -15,4 +15,5 @@ nonisolated struct TranscriptWord: Identifiable, Equatable, Sendable {
 nonisolated struct CaptionCue: Equatable, Sendable {
     let text: String
     let range: TimeRange
+    var sourceAssetID: UUID? = nil
 }

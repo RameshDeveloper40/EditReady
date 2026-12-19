@@ -5,6 +5,7 @@ nonisolated struct EditorProject: Equatable, Sendable {
     let media: [MediaAsset]
     let timeline: Timeline
     let canvas: CanvasSize
+    let captionStyles: CaptionStyleSettings
 }
 
 nonisolated enum ProjectNameError: LocalizedError, Equatable {
@@ -50,7 +51,14 @@ nonisolated struct LoadProjectUseCase {
         let timeline = try await timelineRepository.loadTimeline()
         let name = try await settingsRepository.loadProjectName() ?? RenameProjectUseCase.defaultName
         let canvas = try await settingsRepository.loadCanvasSize() ?? CanvasSize.defaultCanvas
-        return EditorProject(name: name, media: media, timeline: timeline, canvas: canvas)
+        let captionStyles = try await settingsRepository.loadCaptionStyles() ?? CaptionStyleSettings()
+        return EditorProject(
+            name: name,
+            media: media,
+            timeline: timeline,
+            canvas: canvas,
+            captionStyles: captionStyles
+        )
     }
 }
 
@@ -109,6 +117,19 @@ nonisolated struct SaveCanvasUseCase {
     func execute(_ size: CanvasSize) async throws -> CanvasSize {
         try await settingsRepository.saveCanvasSize(size)
         return size
+    }
+}
+
+nonisolated struct SaveCaptionStylesUseCase {
+    private let settingsRepository: any ProjectSettingsRepository
+
+    init(settingsRepository: any ProjectSettingsRepository) {
+        self.settingsRepository = settingsRepository
+    }
+
+    func execute(_ settings: CaptionStyleSettings) async throws -> CaptionStyleSettings {
+        try await settingsRepository.saveCaptionStyles(settings)
+        return settings
     }
 }
 

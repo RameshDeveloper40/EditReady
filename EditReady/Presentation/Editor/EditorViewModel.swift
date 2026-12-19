@@ -10,6 +10,7 @@ final class EditorViewModel {
     private(set) var timeline: Timeline = .empty
     private(set) var projectName = RenameProjectUseCase.defaultName
     private(set) var canvas: CanvasSize = .defaultCanvas
+    private(set) var captionStyleSettings = CaptionStyleSettings()
     private(set) var shortcutSettings: ShortcutSettings = .default
     private(set) var shortcutConflicts: [ShortcutConflict] = []
     private(set) var player = AVPlayer()
@@ -41,6 +42,7 @@ final class EditorViewModel {
     let resolveMediaURLUseCase: ResolveMediaURLUseCase
     private let renameProjectUseCase: RenameProjectUseCase
     private let saveCanvasUseCase: SaveCanvasUseCase
+    let saveCaptionStylesUseCase: SaveCaptionStylesUseCase
     let loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase
     let saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase
     let timelineVersionRepository: any TimelineVersionRepository
@@ -76,6 +78,7 @@ final class EditorViewModel {
         resolveMediaURLUseCase: ResolveMediaURLUseCase,
         renameProjectUseCase: RenameProjectUseCase,
         saveCanvasUseCase: SaveCanvasUseCase,
+        saveCaptionStylesUseCase: SaveCaptionStylesUseCase,
         loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase,
         saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase,
         timelineVersionRepository: any TimelineVersionRepository,
@@ -99,6 +102,7 @@ final class EditorViewModel {
         self.resolveMediaURLUseCase = resolveMediaURLUseCase
         self.renameProjectUseCase = renameProjectUseCase
         self.saveCanvasUseCase = saveCanvasUseCase
+        self.saveCaptionStylesUseCase = saveCaptionStylesUseCase
         self.loadShortcutSettingsUseCase = loadShortcutSettingsUseCase
         self.saveShortcutSettingsUseCase = saveShortcutSettingsUseCase
         self.timelineVersionRepository = timelineVersionRepository
@@ -131,9 +135,21 @@ final class EditorViewModel {
         GenerateCaptionsUseCase().execute(timeline: timeline, transcripts: transcripts)
     }
 
-    var currentCaption: String? {
+    var currentCaptionCue: CaptionCue? {
         guard isShowingCaptions else { return nil }
-        return captionCues.first { $0.range.contains(playheadSeconds) }?.text
+        return captionCues.first { $0.range.contains(playheadSeconds) }
+    }
+
+    var currentCaption: String? {
+        currentCaptionCue?.text
+    }
+
+    func captionStyle(for sourceID: UUID?) -> CaptionStyle {
+        captionStyleSettings.style(for: sourceID)
+    }
+
+    func editCaptionStyleSettings(_ change: (inout CaptionStyleSettings) -> Void) {
+        change(&captionStyleSettings)
     }
 
     var canSplitAtPlayhead: Bool {
@@ -171,6 +187,7 @@ final class EditorViewModel {
             let project = try await loadProjectUseCase.execute()
             projectName = project.name
             canvas = project.canvas
+            captionStyleSettings = project.captionStyles
             assets = project.media
             timeline = project.timeline
             installTimeObserver()
@@ -577,7 +594,7 @@ final class EditorViewModel {
         }
         exportState = .exporting
         do {
-            let finishedURL = try await exportService.export(timeline: timeline, captions: captions, range: effectiveExportRange, target: exportTarget, canvas: canvas, to: url)
+            let finishedURL = try await exportService.export(timeline: timeline, captions: captions, captionStyles: captionStyleSettings, range: effectiveExportRange, target: exportTarget, canvas: canvas, to: url)
             guard !Task.isCancelled else {
                 exportState = .idle
                 return

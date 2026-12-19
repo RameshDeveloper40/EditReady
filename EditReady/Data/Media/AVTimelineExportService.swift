@@ -11,6 +11,7 @@ struct AVTimelineExportService: TimelineExportService {
     func export(
         timeline: Timeline,
         captions: [CaptionCue],
+        captionStyles: CaptionStyleSettings,
         range: TimeRange?,
         target: ExportTarget,
         canvas: CanvasSize,
@@ -21,6 +22,7 @@ struct AVTimelineExportService: TimelineExportService {
             for: composition,
             timeline: timeline,
             captions: captions,
+            captionStyles: captionStyles,
             canvas: canvas
         )
         do {
@@ -77,12 +79,14 @@ struct AVTimelineExportService: TimelineExportService {
         for composition: AVComposition,
         timeline: Timeline,
         captions: [CaptionCue],
+        captionStyles: CaptionStyleSettings,
         canvas: CanvasSize
     ) async throws -> AVVideoComposition? {
         let needsOverlay = !captions.isEmpty || !timeline.titles.isEmpty
         let overlayTool = needsOverlay
             ? TimelineOverlayAnimation.makeTool(
                 captions: captions,
+                captionStyles: captionStyles,
                 titles: timeline.titles,
                 renderSize: CGSize(width: canvas.width, height: canvas.height),
                 totalDuration: composition.duration.seconds

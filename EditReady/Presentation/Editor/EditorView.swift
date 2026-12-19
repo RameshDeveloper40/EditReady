@@ -9,6 +9,7 @@ struct EditorView: View {
     @State private var isImporting = false
     @State private var isGenerationPresented = false
     @State private var isShortcutsPresented = false
+    @State private var isCaptionStylesPresented = false
     @State private var isVersionsPresented = false
     @State private var isTranscriptVisible = true
 
@@ -87,6 +88,9 @@ struct EditorView: View {
         .sheet(isPresented: $isShortcutsPresented) {
             ShortcutEditorView(viewModel: viewModel)
         }
+        .sheet(isPresented: $isCaptionStylesPresented) {
+            CaptionStyleGalleryView(viewModel: viewModel)
+        }
         .task { await viewModel.load() }
         .task { await agentBridge.run() }
         .onDisappear { viewModel.tearDown() }
@@ -136,6 +140,11 @@ struct EditorView: View {
                 }
                 .help("Keyboard shortcuts")
                 .accessibilityIdentifier("toolbar.shortcuts")
+                Button("Caption Styles", systemImage: "character.bubble") {
+                    isCaptionStylesPresented = true
+                }
+                .help("Caption styles")
+                .accessibilityIdentifier("toolbar.captionStyles")
                 Button("Transcript", systemImage: "text.bubble") {
                     isTranscriptVisible.toggle()
                 }
@@ -259,19 +268,8 @@ struct EditorView: View {
                 MotionGraphicsPreviewView(template: activeTitle)
                     .allowsHitTesting(false)
             }
-            if let caption = viewModel.currentCaption {
-                VStack {
-                    Spacer()
-                    Text(caption)
-                        .font(Typography.body())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.black.opacity(0.7))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .padding(.bottom, 16)
-                }
-                .allowsHitTesting(false)
+            if let cue = viewModel.currentCaptionCue {
+                CaptionPreviewView(cue: cue, style: viewModel.captionStyle(for: cue.sourceAssetID))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
