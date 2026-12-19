@@ -1,0 +1,225 @@
+import AVFoundation
+import CoreVideo
+import Foundation
+import SwiftData
+import Testing
+@testable import EditReady
+
+private struct MediaTestError: Error {}
+
+@MainActor
+private final class PipelineMediaLibrary: MediaLibraryRepository {
+    let mediaURL: URL
+
+    init(mediaURL: URL) {
+        self.mediaURL = mediaURL
+    }
+
+    @MainActor
+    func importMedia(from url: URL) async throws -> MediaAsset {
+        MediaAsset(name: "Test", duration: 1, kind: .video)
+    }
+
+    @MainActor
+    func loadMedia() async throws -> [MediaAsset] {
+        []
+    }
+
+    @MainActor
+    func url(for assetID: UUID) async throws -> URL {
+        mediaURL
+    }
+
+    @MainActor
+    func delete(assetID: UUID) async throws {}
+}
+
+@Suite("Media pipeline")
+@MainActor
+struct MediaPipelineTests {
+    @Test func compositionPlaybackAndExportProducePlayableMovie() async throws {
+        let sourceURL = try await TestMovieFactory.makeMovie()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let mediaLibrary = PipelineMediaLibrary(mediaURL: sourceURL)
+        let timeline = Timeline(
+            clips: [
+                TimelineClip(
+                    assetID: UUID(),
+                    sourceRange: TimeRange(start: 0, duration: 1)
+                )
+            ]
+        )
+
+        let composition = try await AVCompositionBuilder(mediaLibrary: mediaLibrary)
+            .makeComposition(for: timeline)
+        #expect(composition.duration.seconds > 0.5)
+
+        let playerItem = try await AVTimelinePlaybackService(mediaLibrary: mediaLibrary)
+            .makePlayerItem(for: timeline)
+        #expect(playerItem.asset.duration.seconds > 0.5)
+
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+
+        let writtenURL = try await AVTimelineExportService(mediaLibrary: mediaLibrary)
+            .export(timeline: timeline, to: outputURL)
+        #expect(FileManager.default.fileExists(atPath: writtenURL.path))
+
+        let exportedDuration = try await AVURLAsset(url: writtenURL).load(.duration)
+        #expect(abs(exportedDuration.seconds - 1) < 0.3)
+    }
+
+    @Test func timelineRepositoryRoundTripsThroughSwiftData() async throws {
+        let container = try ModelContainer(
+            for: MediaAssetModel.self,
+            TimelineClipModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let repository = SwiftDataTimelineRepository(modelContext: container.mainContext)
+        let timeline = Timeline(
+            clips: [
+                TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 1, duration: 2)),
+                TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0.5, duration: 1.5))
+            ]
+        )
+
+        try await repository.save(timeline)
+        let loaded = try await repository.loadTimeline()
+        #expect(loaded == timeline)
+
+        try await repository.save(.empty)
+        let emptied = try await repository.loadTimeline()
+        #expect(emptied.isEmpty)
+    }
+
+    @Test func mediaLibraryImportsAndResolvesMedia() async throws {
+        let sourceURL = try await TestMovieFactory.makeMovie()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let container = try ModelContainer(
+            for: MediaAssetModel.self,
+            TimelineClipModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let library = SwiftDataMediaLibraryRepository(modelContext: container.mainContext)
+
+        let asset = try await library.importMedia(from: sourceURL)
+        #expect(asset.duration > 0.5)
+        #expect(asset.kind == .video)
+
+        let resolvedURL = try await library.url(for: asset.id)
+        #expect(FileManager.default.fileExists(atPath: resolvedURL.path))
+
+        let loadedAssets = try await library.loadMedia()
+        #expect(loadedAssets == [asset])
+    }
+
+    @Test func mediaLibraryDeletesAsset() async throws {
+        let sourceURL = try await TestMovieFactory.makeMovie()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let container = try ModelContainer(
+            for: MediaAssetModel.self,
+            TimelineClipModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let library = SwiftDataMediaLibraryRepository(modelContext: container.mainContext)
+        let asset = try await library.importMedia(from: sourceURL)
+
+        try await library.delete(assetID: asset.id)
+        let remainingAssets = try await library.loadMedia()
+        #expect(remainingAssets.isEmpty)
+        await #expect(throws: MediaAccessError.self) {
+            _ = try await library.url(for: asset.id)
+        }
+    }
+
+    @Test func documentExportWritesTextFile() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("txt")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        try await FileDocumentExportService().write("hello", to: url)
+        let contents = try String(contentsOf: url, encoding: .utf8)
+        #expect(contents == "hello")
+    }
+
+    @Test func speechServiceRejectsMediaWithoutAudio() async throws {
+        let sourceURL = try await TestMovieFactory.makeMovie()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+        let service = SpeechTranscriptionService(
+            mediaLibrary: PipelineMediaLibrary(mediaURL: sourceURL)
+        )
+        await #expect(throws: TranscriptionError.self) {
+            _ = try await service.transcribe(assetID: UUID())
+        }
+    }
+}
+
+@MainActor
+private enum TestMovieFactory {
+    static func makeMovie() async throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mov")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: 320,
+                AVVideoHeightKey: 240
+            ]
+        )
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: 320,
+                kCVPixelBufferHeightKey as String: 240
+            ]
+        )
+        writer.add(input)
+        guard writer.startWriting() else { throw writer.error ?? MediaTestError() }
+        writer.startSession(atSourceTime: .zero)
+
+        let frameCount = 30
+        for frame in 0..<frameCount {
+            while !input.isReadyForMoreMediaData {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let buffer = try makePixelBuffer()
+            let time = CMTime(value: Int64(frame), timescale: 30)
+            guard adaptor.append(buffer, withPresentationTime: time) else {
+                throw writer.error ?? MediaTestError()
+            }
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? MediaTestError() }
+        return url
+    }
+
+    private static func makePixelBuffer() throws -> CVPixelBuffer {
+        var pixelBuffer: CVPixelBuffer?
+        let status = CVPixelBufferCreate(
+            kCFAllocatorDefault,
+            320,
+            240,
+            kCVPixelFormatType_32BGRA,
+            nil,
+            &pixelBuffer
+        )
+        guard status == kCVReturnSuccess, let pixelBuffer else { throw MediaTestError() }
+        CVPixelBufferLockBaseAddress(pixelBuffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
+        if let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) {
+            memset(baseAddress, 0x40, CVPixelBufferGetDataSize(pixelBuffer))
+        }
+        return pixelBuffer
+    }
+}

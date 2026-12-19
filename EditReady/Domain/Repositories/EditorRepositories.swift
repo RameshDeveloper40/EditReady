@@ -1,0 +1,13 @@
+import Foundation
+
+nonisolated protocol MediaLibraryRepository {
+    func importMedia(from url: URL) async throws -> MediaAsset
+    func loadMedia() async throws -> [MediaAsset]
+    func url(for assetID: UUID) async throws -> URL
+    func delete(assetID: UUID) async throws
+}
+
+nonisolated protocol TimelineRepository {
+    func loadTimeline() async throws -> Timeline
+    func save(_ timeline: Timeline) async throws
+}

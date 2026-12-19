@@ -1,0 +1,15 @@
+import SwiftData
+import SwiftUI
+
+@main
+struct EditReadyApp: App {
+    private let composition = AppComposition()
+
+    var body: some Scene {
+        WindowGroup {
+            EditorView(viewModel: composition.editorViewModel)
+        }
+        .modelContainer(composition.modelContainer)
+        .defaultSize(width: 1200, height: 760)
+    }
+}

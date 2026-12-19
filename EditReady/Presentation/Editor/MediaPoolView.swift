@@ -1,0 +1,167 @@
+import SwiftUI
+
+struct MediaPoolView: View {
+    let assets: [MediaAsset]
+    let selectedAssetID: UUID?
+    let isAssetInUse: (MediaAsset) -> Bool
+    let onSelect: (MediaAsset) -> Void
+    let onAdd: (MediaAsset) -> Void
+    let onTranscribe: (MediaAsset) -> Void
+    let onRemove: (MediaAsset) -> Void
+    let onImport: () -> Void
+
+    @State private var searchText = ""
+
+    private var filteredAssets: [MediaAsset] {
+        guard !searchText.isEmpty else { return assets }
+        return assets.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider().overlay(ColorPalette.border)
+            searchField
+            if filteredAssets.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach(filteredAssets) { asset in
+                            MediaAssetRow(
+                                asset: asset,
+                                isSelected: selectedAssetID == asset.id,
+                                isUsed: isAssetInUse(asset),
+                                onSelect: { onSelect(asset) },
+                                onAdd: { onAdd(asset) },
+                                onTranscribe: { onTranscribe(asset) },
+                                onRemove: { onRemove(asset) }
+                            )
+                        }
+                    }
+                    .padding(10)
+                }
+            }
+        }
+        .background(ColorPalette.sidebarBackground)
+    }
+
+    private var header: some View {
+        HStack {
+            Text("MEDIA")
+                .font(Typography.sectionHeader())
+                .tracking(0.8)
+                .foregroundStyle(ColorPalette.textSecondary)
+            Spacer()
+            Button("Import", systemImage: "plus") { onImport() }
+                .buttonStyle(EditorButtonStyle())
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(ColorPalette.textSecondary)
+            TextField("Search media", text: $searchText)
+                .textFieldStyle(.plain)
+                .font(Typography.body())
+                .foregroundStyle(ColorPalette.textPrimary)
+            if !searchText.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { searchText = "" }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(ColorPalette.textSecondary)
+            }
+        }
+        .padding(8)
+        .background(ColorPalette.surfaceBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ColorPalette.border))
+        .padding(10)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Spacer()
+            Image(systemName: assets.isEmpty ? "film.stack" : "magnifyingglass")
+                .font(.system(size: 26))
+                .foregroundStyle(ColorPalette.textSecondary)
+            Text(assets.isEmpty ? "No media yet" : "No matches")
+                .font(Typography.body())
+                .foregroundStyle(ColorPalette.textSecondary)
+            Text(assets.isEmpty ? "Import video or audio to get started." : "Try a different search.")
+                .font(Typography.caption())
+                .foregroundStyle(ColorPalette.textSecondary.opacity(0.8))
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct MediaAssetRow: View {
+    let asset: MediaAsset
+    let isSelected: Bool
+    let isUsed: Bool
+    let onSelect: () -> Void
+    let onAdd: () -> Void
+    let onTranscribe: () -> Void
+    let onRemove: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: asset.kind == .video ? "film" : "waveform")
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 28, height: 28)
+                .background(ColorPalette.surfaceRaised)
+                .foregroundStyle(ColorPalette.accent)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(asset.name)
+                    .font(Typography.body())
+                    .lineLimit(1)
+                    .foregroundStyle(ColorPalette.textPrimary)
+                Text(asset.duration.clockLabel)
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+            }
+            Spacer()
+            HStack(spacing: 4) {
+                Button("Transcribe", systemImage: "text.bubble") { onTranscribe() }
+                    .help("Transcribe")
+                Button("Add", systemImage: "plus") { onAdd() }
+                    .help("Add to timeline")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .foregroundStyle(ColorPalette.accent)
+            .opacity(isHovered || isSelected ? 1 : 0.5)
+        }
+        .padding(8)
+        .background(backgroundColor)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(isSelected ? ColorPalette.accent : ColorPalette.border)
+        )
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .onTapGesture(count: 2, perform: onAdd)
+        .onTapGesture(perform: onSelect)
+        .contextMenu {
+            Button("Add to Timeline") { onAdd() }
+            Button("Transcribe") { onTranscribe() }
+            Divider()
+            Button("Remove from Library", role: .destructive) { onRemove() }
+                .disabled(isUsed)
+        }
+    }
+
+    private var backgroundColor: Color {
+        if isSelected { return ColorPalette.surfaceRaised }
+        return isHovered ? ColorPalette.surfaceRaised : ColorPalette.surfaceBackground
+    }
+}

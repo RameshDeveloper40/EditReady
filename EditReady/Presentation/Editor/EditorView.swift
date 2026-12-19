@@ -1,0 +1,263 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct EditorView: View {
+    @State private var viewModel: EditorViewModel
+    @State private var isImporting = false
+    @State private var isTranscriptVisible = true
+
+    init(viewModel: EditorViewModel) {
+        _viewModel = State(initialValue: viewModel)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            Divider().overlay(ColorPalette.border)
+            HSplitView {
+                MediaPoolView(
+                    assets: viewModel.assets,
+                    selectedAssetID: viewModel.selectedAssetID,
+                    isAssetInUse: viewModel.isAssetInUse,
+                    onSelect: viewModel.selectAsset,
+                    onAdd: { asset in Task { await viewModel.addAssetToTimeline(asset) } },
+                    onTranscribe: { asset in Task { await viewModel.transcribe(asset) } },
+                    onRemove: { asset in Task { await viewModel.removeAsset(asset) } },
+                    onImport: { isImporting = true }
+                )
+                .frame(minWidth: 220, idealWidth: 260, maxWidth: 360)
+                editorArea
+                    .frame(minWidth: 560)
+                if isTranscriptVisible {
+                    TranscriptPanelView(viewModel: viewModel)
+                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 380)
+                }
+            }
+        }
+        .background(ColorPalette.editorBackground)
+        .preferredColorScheme(.dark)
+        .fileImporter(
+            isPresented: $isImporting,
+            allowedContentTypes: [.movie, .audio],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                Task { await viewModel.importMedia(from: urls) }
+            case .failure(let error):
+                viewModel.present(error)
+            }
+        }
+        .task { await viewModel.load() }
+        .onDisappear { viewModel.tearDown() }
+        .alert("Something Went Wrong", isPresented: errorAlertBinding) {
+            Button("OK", role: .cancel) { viewModel.clearError() }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "film.stack")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(ColorPalette.accent)
+            Text("EditReady")
+                .font(Typography.title())
+                .foregroundStyle(ColorPalette.textPrimary)
+            Spacer()
+            HStack(spacing: 8) {
+                Button("Import Media", systemImage: "square.and.arrow.down") { isImporting = true }
+                    .keyboardShortcut("i", modifiers: [.command])
+                    .help("Import media (⌘I)")
+                Button("Undo", systemImage: "arrow.uturn.backward") {
+                    Task { await viewModel.undo() }
+                }
+                .disabled(!viewModel.canUndo)
+                .keyboardShortcut("z", modifiers: [.command])
+                .help("Undo (⌘Z)")
+                Button("Redo", systemImage: "arrow.uturn.forward") {
+                    Task { await viewModel.redo() }
+                }
+                .disabled(!viewModel.canRedo)
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .help("Redo (⇧⌘Z)")
+                Button("Transcript", systemImage: "text.bubble") {
+                    isTranscriptVisible.toggle()
+                }
+                .help("Show or hide transcript")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(EditorButtonStyle())
+            exportMenu
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(ColorPalette.sidebarBackground)
+    }
+
+    private var exportMenu: some View {
+        Menu {
+            Button("Export Video…") { exportVideo() }
+                .disabled(viewModel.timeline.isEmpty)
+            Button("Export Captions (SRT)…") { exportCaptions() }
+                .disabled(viewModel.captionCues.isEmpty)
+            Button("Export EDL…") { exportEDL() }
+                .disabled(viewModel.timeline.isEmpty)
+        } label: {
+            Label("Export", systemImage: "square.and.arrow.up")
+                .font(Typography.caption())
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(ColorPalette.accent)
+                .foregroundStyle(ColorPalette.onAccent)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .keyboardShortcut("e", modifiers: [.command])
+    }
+
+    private var editorArea: some View {
+        VStack(spacing: 0) {
+            preview
+            transportBar
+            Divider().overlay(ColorPalette.border)
+            TimelineView(viewModel: viewModel)
+                .frame(height: 190)
+        }
+        .background(ColorPalette.panelBackground)
+    }
+
+    private var preview: some View {
+        ZStack {
+            Color.black
+            PlayerView(player: viewModel.player)
+            if viewModel.timeline.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "play.rectangle")
+                        .font(.system(size: 34))
+                        .foregroundStyle(ColorPalette.textSecondary)
+                    Text("No preview yet")
+                        .font(Typography.body())
+                        .foregroundStyle(ColorPalette.textSecondary)
+                    Text("Import media, then add a clip to the timeline.")
+                        .font(Typography.caption())
+                        .foregroundStyle(ColorPalette.textSecondary.opacity(0.8))
+                }
+            }
+            if let caption = viewModel.currentCaption {
+                VStack {
+                    Spacer()
+                    Text(caption)
+                        .font(Typography.body())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.7))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(.bottom, 16)
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var transportBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Button("Back 5 seconds", systemImage: "gobackward.5") { viewModel.skip(by: -5) }
+                    .help("Back 5 seconds")
+                Button {
+                    viewModel.togglePlayback()
+                } label: {
+                    Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .frame(width: 30, height: 30)
+                        .background(ColorPalette.accent)
+                        .foregroundStyle(ColorPalette.onAccent)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.space, modifiers: [])
+                .help("Play or pause (Space)")
+                Button("Forward 5 seconds", systemImage: "goforward.5") { viewModel.skip(by: 5) }
+                    .help("Forward 5 seconds")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(EditorButtonStyle())
+
+            Text(viewModel.playheadSeconds.clockLabel)
+                .font(Typography.mono())
+                .foregroundStyle(ColorPalette.textPrimary)
+            Text("/")
+                .foregroundStyle(ColorPalette.textSecondary)
+            Text(viewModel.timeline.duration.clockLabel)
+                .font(Typography.mono())
+                .foregroundStyle(ColorPalette.textSecondary)
+
+            Slider(value: playheadBinding, in: 0...max(viewModel.timeline.duration, 0.01))
+                .tint(ColorPalette.accent)
+
+            Button(
+                "Captions",
+                systemImage: viewModel.isShowingCaptions ? "captions.bubble.fill" : "captions.bubble"
+            ) {
+                viewModel.toggleCaptions()
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(EditorButtonStyle())
+            .help("Toggle captions")
+
+            if case .exporting = viewModel.exportState {
+                ProgressView().controlSize(.small)
+            }
+            if case .finished(let url) = viewModel.exportState {
+                Button("Reveal \(url.lastPathComponent)", systemImage: "folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+                .buttonStyle(EditorButtonStyle())
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(ColorPalette.surfaceBackground)
+    }
+
+    private var playheadBinding: Binding<Double> {
+        Binding(get: { viewModel.playheadSeconds }, set: { viewModel.seek(to: $0) })
+    }
+
+    private var errorAlertBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { isPresented in
+                if !isPresented { viewModel.clearError() }
+            }
+        )
+    }
+
+    private func exportVideo() {
+        guard let url = NSSavePanel.present(contentType: .mpeg4Movie, defaultName: "Edit.mp4") else { return }
+        Task { await viewModel.exportVideo(to: url) }
+    }
+
+    private func exportCaptions() {
+        guard let url = NSSavePanel.present(
+            contentType: UTType(filenameExtension: "srt") ?? .plainText,
+            defaultName: "Captions.srt"
+        ) else { return }
+        Task { await viewModel.exportCaptions(to: url) }
+    }
+
+    private func exportEDL() {
+        guard let url = NSSavePanel.present(
+            contentType: UTType(filenameExtension: "edl") ?? .plainText,
+            defaultName: "Edit.edl"
+        ) else { return }
+        Task { await viewModel.exportEDL(to: url) }
+    }
+}

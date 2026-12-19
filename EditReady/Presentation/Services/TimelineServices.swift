@@ -1,0 +1,22 @@
+import AVFoundation
+import Foundation
+
+@MainActor
+protocol TimelinePlaybackService {
+    func makePlayerItem(for timeline: Timeline) async throws -> AVPlayerItem
+}
+
+@MainActor
+protocol TimelineExportService {
+    func export(timeline: Timeline, to url: URL) async throws -> URL
+}
+
+@MainActor
+protocol TranscriptionService {
+    func transcribe(assetID: UUID) async throws -> [TranscriptWord]
+}
+
+@MainActor
+protocol DocumentExportService {
+    func write(_ text: String, to url: URL) async throws
+}

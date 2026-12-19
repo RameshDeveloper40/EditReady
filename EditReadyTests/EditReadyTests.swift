@@ -1,19 +1,664 @@
-//
-//  EditReadyTests.swift
-//  EditReadyTests
-//
-//  Created by Gadagoju Ramesh on 19/12/26.
-//
-
+import AVFoundation
+import Foundation
 import Testing
 @testable import EditReady
 
-struct EditReadyTests {
+@MainActor
+private final class StubMediaLibrary: MediaLibraryRepository {
+    var assets: [MediaAsset] = []
+    var importError: Error?
 
-    @Test func example() async throws {
-        // Write your test here and use APIs like `#expect(...)` to check expected conditions.
-        // Swift Testing Documentation
-        // https://developer.apple.com/documentation/testing
+    @MainActor
+    func importMedia(from url: URL) async throws -> MediaAsset {
+        if let importError { throw importError }
+        let asset = MediaAsset(name: url.deletingPathExtension().lastPathComponent, duration: 5, kind: .video)
+        assets.append(asset)
+        return asset
     }
 
+    @MainActor
+    func loadMedia() async throws -> [MediaAsset] {
+        assets
+    }
+
+    @MainActor
+    func url(for assetID: UUID) async throws -> URL {
+        URL(fileURLWithPath: "/tmp/clip.mov")
+    }
+
+    @MainActor
+    func delete(assetID: UUID) async throws {
+        assets.removeAll { $0.id == assetID }
+    }
+}
+
+@MainActor
+private final class StubTimelineRepository: TimelineRepository {
+    var timeline: Timeline = .empty
+    var saveCount = 0
+    var saveError: Error?
+
+    @MainActor
+    func loadTimeline() async throws -> Timeline {
+        timeline
+    }
+
+    @MainActor
+    func save(_ timeline: Timeline) async throws {
+        if let saveError { throw saveError }
+        self.timeline = timeline
+        saveCount += 1
+    }
+}
+
+@MainActor
+private final class StubPlaybackService: TimelinePlaybackService {
+    var error: Error?
+
+    @MainActor
+    func makePlayerItem(for timeline: Timeline) async throws -> AVPlayerItem {
+        if let error { throw error }
+        return AVPlayerItem(asset: AVMutableComposition())
+    }
+}
+
+@MainActor
+private final class StubExportService: TimelineExportService {
+    var exportedURLs: [URL] = []
+    var error: Error?
+
+    @MainActor
+    func export(timeline: Timeline, to url: URL) async throws -> URL {
+        if let error { throw error }
+        exportedURLs.append(url)
+        return url
+    }
+}
+
+@MainActor
+private final class StubTranscriptionService: TranscriptionService {
+    var words: [TranscriptWord] = []
+    var error: Error?
+
+    @MainActor
+    func transcribe(assetID: UUID) async throws -> [TranscriptWord] {
+        if let error { throw error }
+        return words
+    }
+}
+
+@MainActor
+private final class StubDocumentExportService: DocumentExportService {
+    var writtenTexts: [String] = []
+    var writtenURLs: [URL] = []
+    var error: Error?
+
+    @MainActor
+    func write(_ text: String, to url: URL) async throws {
+        if let error { throw error }
+        writtenTexts.append(text)
+        writtenURLs.append(url)
+    }
+}
+
+private struct TestFailure: LocalizedError {
+    var errorDescription: String? { "Test failure" }
+}
+
+@MainActor
+private struct TestHarness {
+    let mediaLibrary = StubMediaLibrary()
+    let timelineRepository = StubTimelineRepository()
+    let playbackService = StubPlaybackService()
+    let exportService = StubExportService()
+    let transcriptionService = StubTranscriptionService()
+    let documentExportService = StubDocumentExportService()
+
+    func makeViewModel() -> EditorViewModel {
+        EditorViewModel(
+            importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
+            loadProjectUseCase: LoadProjectUseCase(
+                mediaLibrary: mediaLibrary,
+                timelineRepository: timelineRepository
+            ),
+            saveTimelineUseCase: SaveTimelineUseCase(timelineRepository: timelineRepository),
+            removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
+            playbackService: playbackService,
+            exportService: exportService,
+            transcriptionService: transcriptionService,
+            documentExportService: documentExportService
+        )
+    }
+}
+
+@Suite("EditorViewModel")
+@MainActor
+struct EditorViewModelTests {
+    @Test func loadPopulatesMediaAndTimeline() async {
+        let harness = TestHarness()
+        harness.mediaLibrary.assets = [MediaAsset(name: "A", duration: 2, kind: .video)]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 1))]
+        )
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        #expect(viewModel.assets.count == 1)
+        #expect(viewModel.timeline.clips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func addAssetAppendsClipAndPersists() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 4, kind: .video))
+        #expect(viewModel.timeline.clips.count == 1)
+        #expect(viewModel.timeline.duration == 4)
+        #expect(harness.timelineRepository.timeline.clips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func splitAtPlayheadSplitsClip() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 4, kind: .video))
+        viewModel.seek(to: 2)
+        #expect(viewModel.canSplitAtPlayhead)
+        await viewModel.splitAtPlayhead()
+        #expect(viewModel.timeline.clips.count == 2)
+        viewModel.tearDown()
+    }
+
+    @Test func deleteSelectedClipRemovesIt() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+        viewModel.selectedClipID = viewModel.timeline.clips[0].id
+        await viewModel.deleteSelectedClip()
+        #expect(viewModel.timeline.isEmpty)
+        #expect(viewModel.selectedClipID == nil)
+        viewModel.tearDown()
+    }
+
+    @Test func moveSelectedClipReordersTimeline() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        let first = MediaAsset(name: "A", duration: 1, kind: .video)
+        let second = MediaAsset(name: "B", duration: 2, kind: .video)
+        await viewModel.addAssetToTimeline(first)
+        await viewModel.addAssetToTimeline(second)
+        viewModel.selectedClipID = viewModel.timeline.clips[1].id
+        #expect(viewModel.canMoveSelectedClip(offset: -1))
+        await viewModel.moveSelectedClip(offset: -1)
+        #expect(viewModel.timeline.clips[0].assetID == second.id)
+        viewModel.tearDown()
+    }
+
+    @Test func trimUpdatesInMemoryThenCommits() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 4, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        let clipID = viewModel.timeline.clips[0].id
+        viewModel.trimClip(id: clipID, edge: .trailing, by: -1)
+        #expect(viewModel.timeline.duration == 3)
+        await viewModel.commitTrim()
+        #expect(harness.timelineRepository.timeline.duration == 3)
+        viewModel.tearDown()
+    }
+
+    @Test func seekClampsToTimelineBounds() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+        viewModel.seek(to: 99)
+        #expect(viewModel.playheadSeconds == 2)
+        viewModel.seek(to: -5)
+        #expect(viewModel.playheadSeconds == 0)
+        viewModel.tearDown()
+    }
+
+    @Test func importMediaAddsAssets() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.importMedia(from: [URL(fileURLWithPath: "/tmp/a.mov")])
+        #expect(viewModel.assets.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func importFailureShowsError() async {
+        let harness = TestHarness()
+        harness.mediaLibrary.importError = TestFailure()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.importMedia(from: [URL(fileURLWithPath: "/tmp/a.mov")])
+        #expect(viewModel.errorMessage == "Test failure")
+        viewModel.clearError()
+        #expect(viewModel.errorMessage == nil)
+        viewModel.tearDown()
+    }
+
+    @Test func exportSuccessUpdatesState() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+        let url = URL(fileURLWithPath: "/tmp/out.mp4")
+        await viewModel.exportVideo(to: url)
+        #expect(viewModel.exportState == .finished(url))
+        #expect(harness.exportService.exportedURLs == [url])
+        viewModel.tearDown()
+    }
+
+    @Test func exportFailureShowsError() async {
+        let harness = TestHarness()
+        harness.exportService.error = TestFailure()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+        await viewModel.exportVideo(to: URL(fileURLWithPath: "/tmp/out.mp4"))
+        #expect(viewModel.exportState == .failed("Test failure"))
+        #expect(viewModel.errorMessage == "Test failure")
+        viewModel.tearDown()
+    }
+
+    @Test func exportEmptyTimelineShowsError() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.exportVideo(to: URL(fileURLWithPath: "/tmp/out.mp4"))
+        #expect(viewModel.exportState == .idle)
+        #expect(viewModel.errorMessage != nil)
+        viewModel.tearDown()
+    }
+
+    @Test func saveFailureShowsError() async {
+        let harness = TestHarness()
+        harness.timelineRepository.saveError = TestFailure()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+        #expect(viewModel.errorMessage == "Test failure")
+        viewModel.tearDown()
+    }
+
+    @Test func previewFailureShowsError() async {
+        let harness = TestHarness()
+        harness.playbackService.error = TestFailure()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        #expect(viewModel.errorMessage == "Test failure")
+        viewModel.tearDown()
+    }
+
+    @Test func moveSelectionReportsBounds() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        #expect(!viewModel.canMoveSelectedClip(offset: 1))
+        #expect(!viewModel.canMoveClip(id: UUID(), offset: 0))
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 1, kind: .video))
+        viewModel.selectedClipID = viewModel.timeline.clips[0].id
+        #expect(!viewModel.canMoveSelectedClip(offset: 1))
+        #expect(!viewModel.canMoveSelectedClip(offset: -1))
+        viewModel.tearDown()
+    }
+
+    @Test func trimIgnoresUnknownAsset() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+        let clipID = viewModel.timeline.clips[0].id
+        viewModel.trimClip(id: clipID, edge: .trailing, by: -1)
+        #expect(viewModel.timeline.duration == 2)
+        viewModel.tearDown()
+    }
+
+    @Test func deletingAnotherClipKeepsSelection() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 1, kind: .video))
+        await viewModel.addAssetToTimeline(MediaAsset(name: "B", duration: 1, kind: .video))
+        let firstClipID = viewModel.timeline.clips[0].id
+        let secondClipID = viewModel.timeline.clips[1].id
+        viewModel.selectedClipID = firstClipID
+        await viewModel.deleteClip(id: secondClipID)
+        #expect(viewModel.selectedClipID == firstClipID)
+        #expect(viewModel.timeline.clips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func undoAndRedoRestoreTimeline() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+        #expect(viewModel.canUndo)
+        await viewModel.undo()
+        #expect(viewModel.timeline.isEmpty)
+        #expect(viewModel.canRedo)
+        await viewModel.redo()
+        #expect(viewModel.timeline.clips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func deletingWordCutsTimeline() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "hello", sourceRange: TimeRange(start: 2, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.transcribe(asset)
+        let wordID = viewModel.transcriptWords[0].id
+        await viewModel.deleteWord(assetID: asset.id, wordID: wordID)
+        #expect(viewModel.timeline.duration == 9)
+        #expect(viewModel.timeline.clips.count == 2)
+        #expect(viewModel.transcriptWords.isEmpty)
+        viewModel.tearDown()
+    }
+
+    @Test func cleaningFillersCutsEveryFiller() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "um", sourceRange: TimeRange(start: 1, duration: 1)),
+            TranscriptWord(text: "hello", sourceRange: TimeRange(start: 3, duration: 1)),
+            TranscriptWord(text: "uh", sourceRange: TimeRange(start: 5, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.transcribe(asset)
+        await viewModel.removeFillerWords(assetID: asset.id)
+        #expect(viewModel.timeline.duration == 8)
+        #expect(viewModel.transcriptWords.map(\.text) == ["hello"])
+        viewModel.tearDown()
+    }
+
+    @Test func transcriptionFailureShowsError() async {
+        let harness = TestHarness()
+        harness.transcriptionService.error = TestFailure()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.transcribe(MediaAsset(name: "A", duration: 2, kind: .video))
+        #expect(viewModel.errorMessage == "Test failure")
+        viewModel.tearDown()
+    }
+
+    @Test func captionsFollowPlayhead() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "hello", sourceRange: TimeRange(start: 1, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.transcribe(asset)
+        viewModel.toggleCaptions()
+        viewModel.seek(to: 1.5)
+        #expect(viewModel.currentCaption == "hello")
+        viewModel.seek(to: 5)
+        #expect(viewModel.currentCaption == nil)
+        viewModel.toggleCaptions()
+        #expect(viewModel.currentCaption == nil)
+        viewModel.tearDown()
+    }
+
+    @Test func exportCaptionsWritesSRT() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "hello", sourceRange: TimeRange(start: 1, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.transcribe(asset)
+        let url = URL(fileURLWithPath: "/tmp/captions.srt")
+        await viewModel.exportCaptions(to: url)
+        #expect(harness.documentExportService.writtenURLs == [url])
+        #expect(harness.documentExportService.writtenTexts.first?.contains("-->") == true)
+        viewModel.tearDown()
+    }
+
+    @Test func exportCaptionsWithoutTranscriptShowsError() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.exportCaptions(to: URL(fileURLWithPath: "/tmp/captions.srt"))
+        #expect(viewModel.errorMessage != nil)
+        #expect(harness.documentExportService.writtenTexts.isEmpty)
+        viewModel.tearDown()
+    }
+
+    @Test func exportEDLWritesEvents() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "Take A", duration: 2, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        let url = URL(fileURLWithPath: "/tmp/edit.edl")
+        await viewModel.exportEDL(to: url)
+        let written = harness.documentExportService.writtenTexts.first ?? ""
+        #expect(written.contains("TITLE: EditReady Export"))
+        #expect(written.contains("FROM CLIP NAME: Take A"))
+        #expect(written.contains("00:00:02:00"))
+        viewModel.tearDown()
+    }
+
+    @Test func removeAssetBlocksWhileUsedOnTimeline() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 2, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.removeAsset(asset)
+        #expect(viewModel.errorMessage != nil)
+        #expect(viewModel.assets.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func removeAssetDeletesUnusedMedia() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 2, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.removeAsset(asset)
+        #expect(viewModel.assets.isEmpty)
+        #expect(harness.mediaLibrary.assets.isEmpty)
+        viewModel.tearDown()
+    }
+
+    @Test func selectingAssetUpdatesSelectionAndTranscriptTarget() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 2, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "hi", sourceRange: TimeRange(start: 0, duration: 0.5))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.transcribe(asset)
+        viewModel.selectAsset(asset)
+        #expect(viewModel.selectedAssetID == asset.id)
+        #expect(viewModel.transcriptAssetID == asset.id)
+        viewModel.tearDown()
+    }
+
+    @Test func transcribeSelectedAssetRequiresSelection() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.transcribeSelectedAsset()
+        #expect(viewModel.errorMessage == "Select a media item first.")
+        viewModel.tearDown()
+    }
+
+    @Test func transcribeSelectedAssetTranscribesSelection() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 2, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "hi", sourceRange: TimeRange(start: 0, duration: 0.5))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        viewModel.selectAsset(asset)
+        await viewModel.transcribeSelectedAsset()
+        #expect(viewModel.transcriptWords.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func seekingToWordMovesPlayhead() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "hi", sourceRange: TimeRange(start: 4, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.transcribe(asset)
+        viewModel.seekToWord(viewModel.transcriptWords[0].id)
+        #expect(viewModel.playheadSeconds == 4)
+        viewModel.tearDown()
+    }
+
+    @Test func seekingToWordWithoutClipKeepsPlayhead() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "hi", sourceRange: TimeRange(start: 4, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.transcribe(asset)
+        viewModel.seekToWord(viewModel.transcriptWords[0].id)
+        #expect(viewModel.playheadSeconds == 0)
+        viewModel.tearDown()
+    }
+
+    @Test func transcriptWrappersTargetCurrentTranscript() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "um", sourceRange: TimeRange(start: 1, duration: 1)),
+            TranscriptWord(text: "hello", sourceRange: TimeRange(start: 3, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.transcribe(asset)
+        await viewModel.deleteWord(viewModel.transcriptWords[0].id)
+        #expect(viewModel.timeline.duration == 9)
+        await viewModel.removeFillerWordsFromTranscript()
+        #expect(viewModel.errorMessage == "No filler words found in this transcript.")
+        viewModel.tearDown()
+    }
+
+    @Test func playbackControlsMovePlayhead() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 10, kind: .video))
+        viewModel.togglePlayback()
+        #expect(viewModel.isPlaying)
+        viewModel.togglePlayback()
+        #expect(!viewModel.isPlaying)
+        viewModel.skip(by: 5)
+        #expect(viewModel.playheadSeconds == 5)
+        viewModel.skip(by: -2)
+        #expect(viewModel.playheadSeconds == 3)
+        viewModel.tearDown()
+    }
+
+    @Test func undoHistoryIsCapped() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        for _ in 0..<55 {
+            await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 0.1, kind: .video))
+        }
+        for _ in 0..<55 {
+            await viewModel.undo()
+        }
+        #expect(!viewModel.canUndo)
+        #expect(viewModel.timeline.clips.count == 5)
+        viewModel.tearDown()
+    }
+
+    @Test func exportEDLOnEmptyTimelineShowsError() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.exportEDL(to: URL(fileURLWithPath: "/tmp/edit.edl"))
+        #expect(viewModel.errorMessage != nil)
+        viewModel.tearDown()
+    }
+
+    @Test func exportCaptionsWriteFailureShowsError() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "hello", sourceRange: TimeRange(start: 1, duration: 1))
+        ]
+        harness.documentExportService.error = TestFailure()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.transcribe(asset)
+        await viewModel.exportCaptions(to: URL(fileURLWithPath: "/tmp/captions.srt"))
+        #expect(viewModel.errorMessage == "Test failure")
+        viewModel.tearDown()
+    }
+}
+
+@Suite("Editor mappers")
+@MainActor
+struct EditorMapperTests {
+    @Test func mediaAssetModelMapsToDomain() {
+        let model = MediaAssetModel(
+            id: UUID(),
+            name: "Clip",
+            duration: 3,
+            kind: MediaKind.audio.rawValue,
+            frameRate: 24,
+            bookmark: Data()
+        )
+        let asset = MediaAssetMapper.toDomain(model)
+        #expect(asset.id == model.id)
+        #expect(asset.name == "Clip")
+        #expect(asset.kind == .audio)
+        #expect(asset.frameRate == 24)
+    }
+
+    @Test func timelineClipRoundTrips() {
+        let clip = TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 1, duration: 2))
+        let model = TimelineClipMapper.toModel(clip, orderIndex: 3)
+        #expect(model.orderIndex == 3)
+        #expect(TimelineClipMapper.toDomain(model) == clip)
+    }
 }
