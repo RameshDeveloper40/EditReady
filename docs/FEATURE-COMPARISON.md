@@ -9,11 +9,11 @@ Legend: Supported = works in the product today. Partial = some of the capability
 ChatCut is a cloud-first AI video editor with a web app, desktop apps (macOS, Windows, Linux) and agent plugins.
 
 1. You sign in, create a project and upload or generate media. Media lives in ChatCut's cloud, with local media supported in Desktop.
-2. You ask the AI agent to edit in plain language, or edit manually on a multi-track timeline. The agent reads project context, plans changes and applies them as normal, undoable timeline edits.
-3. A transcript with word-level timings backs text-based editing. Deleting words cuts the matching video and audio.
+2. You ask the AI agent to edit in plain language, or edit manually on a multi-track timeline (V1, V2... video tracks above A1, A2... audio tracks). The agent reads project context, plans changes and applies them as normal, undoable timeline edits.
+3. A transcript with word-level timings backs text-based editing. Deleting words cuts the matching video and audio. A project can hold several timelines in tabs, stacked as a Pancake workspace.
 4. AI generation (video, image, motion graphics, voice, music, sound, avatars, lip sync, translation) runs on ChatCut-hosted models, paid with credits per generation.
-5. Reusable Skills package common jobs (speech cleanup, shorts, ads, packaging) into one-click workflows.
-6. Output goes to video, audio, subtitles, transparent graphics or editable NLE projects, or publishes directly to platforms.
+5. Reusable Skills (100+) package common jobs (speech cleanup, shorts, ads, packaging) into one-click workflows.
+6. Output goes to video (MP4 H.264, WebM VP8, ProRes 4444), audio, subtitles (SRT/TXT), transparent graphics or editable NLE projects (.prproj, .drp, .fcpxml, .xml, CapCut/Jianying drafts), or publishes directly to platforms.
 7. ChatCut Desktop runs a local MCP server (`chatcut_desktop`) so external coding agents (Claude Code, Codex, Cursor, Antigravity, Hermes, Grok, Manus, Muse) can drive the editor.
 
 ## How EditReady works
@@ -30,6 +30,23 @@ EditReady is a native, local-first macOS editor built with SwiftUI, SwiftData, A
 8. Export renders the timeline with AVAssetExportSession. EDL export hands the cut to another NLE. Everything works offline; no account, credits or uploads.
 
 Architecture is Clean Architecture plus MVVM: a pure Swift Domain (Timeline, captions, EDL, agent command parsing), Data adapters (SwiftData, AVFoundation, Speech, bookmarks, document export), an `@Observable` Presentation layer, and an App composition root. See `docs/PRD.md` and `AGENTS.md`.
+
+### Capability inventory (researched)
+
+| | ChatCut | EditReady |
+| --- | --- | --- |
+| Timeline | Multi-track V1/V2 + A1/A2, multiple timelines, pancake stack | One video/audio track, sequential clips |
+| Captions | 49 built-in styles, animated, 100+ languages, translation track | Plain overlay cue, SRT export, optional burn-in |
+| Transcript | Word-level editing, speakers, pauses, captions | Word-level editing, filler cleanup, caption source |
+| Agent | Hosted AI agent plus local MCP server for external agents | Deterministic local command parser, no model required |
+| Skills | 100+ marketplace skills | None yet |
+| Media library | Music, 516 sound effects, effects, transitions, templates, LUTs | User-imported media only |
+| Generation | 21 video/image models, voice, music, SFX, avatars, lip sync, translation | None yet |
+| Effects | 104+ curated effects, 46 promo/packaging styles | Caption burn-in only |
+| Export | MP4, WebM, ProRes 4444, SRT/TXT, NLE projects, CapCut drafts, publishing | MP4/MOV, SRT, EDL |
+| Platforms | Web, macOS, Windows, Linux, agent plugins | macOS |
+| Account | Required for cloud; free tier; credits for AI | None; fully local |
+
 
 ## Feature comparison
 
