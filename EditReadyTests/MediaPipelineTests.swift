@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreVideo
 import Foundation
+import Speech
 import SwiftData
 import Testing
 @testable import EditReady
@@ -65,11 +66,58 @@ struct MediaPipelineTests {
         defer { try? FileManager.default.removeItem(at: outputURL) }
 
         let writtenURL = try await AVTimelineExportService(mediaLibrary: mediaLibrary)
-            .export(timeline: timeline, to: outputURL)
+            .export(timeline: timeline, captions: [], to: outputURL)
         #expect(FileManager.default.fileExists(atPath: writtenURL.path))
 
         let exportedDuration = try await AVURLAsset(url: writtenURL).load(.duration)
         #expect(abs(exportedDuration.seconds - 1) < 0.3)
+    }
+
+    @Test func captionExportProducesMovie() async throws {
+        let sourceURL = try await TestMovieFactory.makeMovie()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let mediaLibrary = PipelineMediaLibrary(mediaURL: sourceURL)
+        let timeline = Timeline(
+            clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 1))]
+        )
+        let captions = [CaptionCue(text: "hello", range: TimeRange(start: 0, duration: 0.5))]
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        defer { try? FileManager.default.removeItem(at: outputURL) }
+
+        let writtenURL = try await AVTimelineExportService(mediaLibrary: mediaLibrary)
+            .export(timeline: timeline, captions: captions, to: outputURL)
+        #expect(FileManager.default.fileExists(atPath: writtenURL.path))
+        let exportedDuration = try await AVURLAsset(url: writtenURL).load(.duration)
+        #expect(abs(exportedDuration.seconds - 1) < 0.3)
+    }
+
+    @Test func thumbnailServiceProducesImageForVideo() async throws {
+        let sourceURL = try await TestMovieFactory.makeMovie()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let service = AVMediaThumbnailService(mediaLibrary: PipelineMediaLibrary(mediaURL: sourceURL))
+        let image = try await service.thumbnail(for: UUID())
+        #expect(image != nil)
+    }
+
+    @Test func speechPipelineRunsWhenAssetsInstalled() async throws {
+        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) else { return }
+        let probe = SpeechTranscriber(
+            locale: locale,
+            transcriptionOptions: [],
+            reportingOptions: [],
+            attributeOptions: [.audioTimeRange]
+        )
+        guard await AssetInventory.status(forModules: [probe]) == .installed else { return }
+
+        let audioURL = try TestMovieFactory.makeSilentAudio()
+        defer { try? FileManager.default.removeItem(at: audioURL) }
+        let service = SpeechTranscriptionService(mediaLibrary: PipelineMediaLibrary(mediaURL: audioURL))
+        let words = try await service.transcribe(assetID: UUID())
+        #expect(words.allSatisfy { $0.sourceRange.duration > 0 })
     }
 
     @Test func timelineRepositoryRoundTripsThroughSwiftData() async throws {
@@ -204,8 +252,7 @@ private enum TestMovieFactory {
         return url
     }
 
-    private static func makePixelBuffer() throws -> CVPixelBuffer {
-        var pixelBuffer: CVPixelBuffer?
+    private static func makePixelBuffer() throws -> CVPixelBuffer {        var pixelBuffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(
             kCFAllocatorDefault,
             320,
@@ -221,5 +268,37 @@ private enum TestMovieFactory {
             memset(baseAddress, 0x40, CVPixelBufferGetDataSize(pixelBuffer))
         }
         return pixelBuffer
+    }
+
+    static func makeSilentAudio() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("caf")
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1) else {
+            throw MediaTestError()
+        }
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100) else {
+            throw MediaTestError()
+        }
+        buffer.frameLength = 44_100
+        try file.write(from: buffer)
+        return url
+    }
+}
+
+@Suite("Audio-only composition")
+@MainActor
+struct AudioOnlyCompositionTests {
+    @Test func compositionHandlesAudioOnlyMedia() async throws {
+        let audioURL = try TestMovieFactory.makeSilentAudio()
+        defer { try? FileManager.default.removeItem(at: audioURL) }
+        let timeline = Timeline(
+            clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 0.5))]
+        )
+        let composition = try await AVCompositionBuilder(
+            mediaLibrary: PipelineMediaLibrary(mediaURL: audioURL)
+        ).makeComposition(for: timeline)
+        #expect(composition.duration.seconds > 0.4)
     }
 }

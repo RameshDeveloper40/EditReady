@@ -1,0 +1,36 @@
+import SwiftUI
+
+enum InspectorMode: String, CaseIterable, Identifiable {
+    case chat = "Chat"
+    case transcript = "Transcript"
+
+    var id: String { rawValue }
+}
+
+struct InspectorPanelView: View {
+    let editorViewModel: EditorViewModel
+    let chatViewModel: AgentChatViewModel
+
+    @State private var mode: InspectorMode = .chat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Inspector Mode", selection: $mode) {
+                ForEach(InspectorMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(10)
+            Divider().overlay(ColorPalette.border)
+            switch mode {
+            case .chat:
+                AgentChatPanelView(viewModel: chatViewModel)
+            case .transcript:
+                TranscriptPanelView(viewModel: editorViewModel)
+            }
+        }
+        .background(ColorPalette.sidebarBackground)
+    }
+}

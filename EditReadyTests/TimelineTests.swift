@@ -117,3 +117,47 @@ struct TimelineTests {
         #expect(!range.contains(3))
     }
 }
+
+@Suite("Timeline history")
+struct TimelineHistoryTests {
+    private func makeTimeline() -> Timeline {
+        Timeline(clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 1))])
+    }
+
+    @Test func undoRestoresPreviousAndRedoReturns() {
+        var history = TimelineHistory()
+        let oneClipTimeline = makeTimeline()
+        history.record(.empty)
+        #expect(history.undo(current: oneClipTimeline) == .empty)
+        #expect(history.redo(current: .empty) == oneClipTimeline)
+    }
+
+    @Test func undoWithoutHistoryReturnsNil() {
+        var history = TimelineHistory()
+        #expect(history.undo(current: .empty) == nil)
+        #expect(history.redo(current: .empty) == nil)
+    }
+
+    @Test func recordingClearsRedoStack() {
+        var history = TimelineHistory()
+        let oneClipTimeline = makeTimeline()
+        history.record(.empty)
+        _ = history.undo(current: oneClipTimeline)
+        history.record(oneClipTimeline)
+        #expect(!history.canRedo)
+    }
+
+    @Test func historyIsCappedAtFiftyEntries() {
+        var history = TimelineHistory()
+        for _ in 0..<60 {
+            history.record(.empty)
+        }
+        var current = Timeline.empty
+        var undoCount = 0
+        while let previous = history.undo(current: current) {
+            current = previous
+            undoCount += 1
+        }
+        #expect(undoCount == 50)
+    }
+}

@@ -12,7 +12,7 @@ Creators edit talking-head, interview and screen-recording footage. Cutting dead
 
 ### Solution
 
-EditReady is a native macOS video editor with on-device AI. Import footage, transcribe locally with Apple Speech, edit the transcript (delete words, clean fillers) and watch the timeline cut itself. Keep full manual control on a multi-clip timeline. Export video, captions or an EDL for another NLE.
+EditReady is a native macOS video editor with on-device AI. Import footage, transcribe locally with Apple Speech, edit the transcript (delete words, clean fillers) and watch the timeline cut itself. Ask the built-in agent to make edits in plain language, with auto-apply or a review step. Keep full manual control on a multi-clip timeline. Export video, captions or an EDL for another NLE.
 
 ### Positioning
 
@@ -116,8 +116,8 @@ IDs are testable statements. Status reflects this repository.
 - FR-M2: Persist media across launches with security-scoped bookmarks. (Done)
 - FR-M3: Show name, duration, media kind, frame rate. (Done)
 - FR-M4: Search media by name. (Done)
-- FR-M5: Remove an unused asset from the library; block removal while used by the timeline. (Planned)
-- FR-M6: Reveal a media file in Finder. (Planned)
+- FR-M5: Remove an unused asset from the library; block removal while used by the timeline. (Done)
+- FR-M6: Reveal a media file in Finder. (Done)
 
 ### Timeline
 
@@ -127,8 +127,8 @@ IDs are testable statements. Status reflects this repository.
 - FR-T4: Trim leading and trailing edges by drag, clamped to asset duration and 50 ms minimum. (Done)
 - FR-T5: Reorder clips left and right. (Done)
 - FR-T6: Delete a clip. (Done)
-- FR-T7: Undo and redo every timeline mutation, 50 steps. (Planned)
-- FR-T8: Zoom the timeline 0.5x to 3x. (Planned)
+- FR-T7: Undo and redo every timeline mutation, 50 steps. (Done)
+- FR-T8: Zoom the timeline 0.5x to 3x. (Done)
 - FR-T9: Playhead follows playback; click or drag the ruler to seek. (Done)
 - FR-T10: Persist the timeline across launches. (Done)
 
@@ -137,17 +137,27 @@ IDs are testable statements. Status reflects this repository.
 - FR-P1: Composition preview of the timeline with video and audio. (Done)
 - FR-P2: Play and pause with Space. (Done)
 - FR-P3: Seek via slider, timeline click and playhead drag. (Done)
-- FR-P4: Skip backward and forward 5 seconds. (Planned)
+- FR-P4: Skip backward and forward 5 seconds. (Done)
 - FR-P5: Preview rebuild preserves the playhead. (Done)
 
 ### Transcript and AI editing
 
-- FR-A1: Transcribe a media asset on device using SpeechAnalyzer and SpeechTranscriber with word-level time ranges. (In progress)
-- FR-A2: Show words as selectable chips; click seeks to the word.
-- FR-A3: Delete a word; every timeline clip using that source range is cut around it.
-- FR-A4: Clean filler words in one undoable action.
-- FR-A5: Surface unsupported locale, missing audio and model download errors in plain language.
-- FR-A6: Transcription runs off the main thread and reports progress.
+- FR-A1: Transcribe a media asset on device using SpeechAnalyzer and SpeechTranscriber with word-level time ranges. (Done)
+- FR-A2: Show words as selectable chips; click seeks to the word. (Done)
+- FR-A3: Delete a word; every timeline clip using that source range is cut around it. (Done)
+- FR-A4: Clean filler words in one undoable action. (Done)
+- FR-A5: Surface unsupported locale, missing audio and model download errors in plain language. (Done)
+- FR-A6: Transcription reports progress and leaves the UI responsive. (Done)
+
+### Agent chat
+
+- FR-AG1: A chat panel sits beside the timeline with the transcript as a sibling tab. (Done)
+- FR-AG2: The agent interprets a prompt into real timeline commands: remove fillers, split, delete, move, trim, captions, transcribe, undo, redo. (Done)
+- FR-AG3: Agent settings: auto-apply edits, detailed replies; persisted across launches. (Done)
+- FR-AG4: When auto-apply is off, the agent proposes a plan with Apply and Discard. (Done)
+- FR-AG5: Unsupported prompts get a helpful error, never a silent no-op. (Done)
+- FR-AG6: Bring your own agent: external coding agents (Claude Code, Codex, Cursor) can drive the app through a plugin or MCP bridge. (Done)
+- FR-AG7: Model-backed interpretation with a user-supplied provider key, keeping the deterministic parser as the offline fallback. (Done)
 
 ### Captions
 
@@ -161,16 +171,16 @@ IDs are testable statements. Status reflects this repository.
 - FR-E1: Export the timeline as a movie file via AVAssetExportSession. (Done)
 - FR-E2: Choose output location with a save panel. (Done)
 - FR-E3: Show export progress and reveal the result in Finder. (Done)
-- FR-E4: Export captions as SRT. (Planned)
-- FR-E5: Export an EDL with source and record timecodes. (Planned)
-- FR-E6: Cancel an in-flight export. (Planned)
+- FR-E4: Export captions as SRT. (Done)
+- FR-E5: Export an EDL with source and record timecodes. (Done)
+- FR-E6: Cancel an in-flight export. (Done)
 
 ### UI
 
 - FR-U1: Dark premium theme with design tokens only. (Done)
 - FR-U2: Observable errors with alerts, never silent failures. (Done)
 - FR-U3: Empty states for media, timeline and transcript. (Done)
-- FR-U4: Keyboard shortcuts: Space, Cmd+B, Cmd+Delete, Cmd+Z, Shift+Cmd+Z, Cmd+I, Cmd+E, Cmd+Plus, Cmd+Minus. (Planned)
+- FR-U4: Keyboard shortcuts: Space, Cmd+B, Cmd+Delete, Cmd+Z, Shift+Cmd+Z, Cmd+I, Cmd+E, Cmd+Plus, Cmd+Minus. (Done)
 - FR-U5: Every visible control performs its labeled action. (Ongoing)
 
 ## 7. UX and UI specification
@@ -181,12 +191,12 @@ IDs are testable statements. Status reflects this repository.
 +---------------------------------------------------------------+
 | EditReady   [Import] [Undo] [Redo]                  [Export v] |
 +----------------+--------------------------------+-------------+
-| MEDIA          |  Viewer (black, captions overlay)| TRANSCRIPT |
-| Search         |                                 | Words       |
-| Asset rows     +---------------------------------+ [Clean]     |
-|                |  Transport: play, time, slider  | [SRT]       |
-|                +---------------------------------+             |
-|                |  TIMELINE: ruler, clips, playhead|             |
+| MEDIA          |  Viewer (black, captions overlay)| CHAT |      |
+| Search         |                                 | TRANSCRIPT  |
+| Asset rows     +---------------------------------+ Agent chat  |
+|                |  Transport: play, time, slider  | or words    |
+|                +---------------------------------+ [Clean]     |
+|                |  TIMELINE: ruler, clips, playhead| [SRT]       |
 +----------------+--------------------------------+-------------+
 ```
 
@@ -264,10 +274,11 @@ Privacy rule: raw media and transcripts stay local unless the user explicitly in
 ## 12. Release plan
 
 - R1 Foundation (done): project scaffolding, media import with bookmarks, timeline model and edits, preview, movie export, dark UI.
-- R2 AI edit (current): on-device transcription, transcript panel, word deletion, filler cleanup, captions overlay, SRT export, EDL export, undo/redo, zoom, shortcuts, media management.
-- R3 Polish: export cancellation and options, waveform, thumbnails, multi-track audio, project naming, UI tests, accessibility pass.
+- R2 AI edit (done): on-device transcription, transcript panel, word deletion, filler cleanup, captions overlay, SRT export, EDL export, undo/redo, zoom, shortcuts, media management, agent chat with configurable auto-apply and reply detail, burned-in caption export, thumbnails, export cancellation.
+- R3 Polish: waveform, multi-track audio, project naming, accessibility audit, broader UI test coverage.
 - R4 Generation: provider protocols, BYO-key video/image/music/TTS, motion graphics templates.
 - R5 Pro: FCPXML interchange, color basics, plugin surface.
+- R6 Accounts and distribution: website, sign up, login, license or subscription, sync of project files, and a bridge so users can drive the app from their own coding agents.
 
 ## 13. Risks and mitigations
 

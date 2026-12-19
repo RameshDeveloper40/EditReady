@@ -3,10 +3,12 @@ import SwiftUI
 struct MediaPoolView: View {
     let assets: [MediaAsset]
     let selectedAssetID: UUID?
+    let thumbnails: [UUID: NSImage]
     let isAssetInUse: (MediaAsset) -> Bool
     let onSelect: (MediaAsset) -> Void
     let onAdd: (MediaAsset) -> Void
     let onTranscribe: (MediaAsset) -> Void
+    let onReveal: (MediaAsset) -> Void
     let onRemove: (MediaAsset) -> Void
     let onImport: () -> Void
 
@@ -30,11 +32,13 @@ struct MediaPoolView: View {
                         ForEach(filteredAssets) { asset in
                             MediaAssetRow(
                                 asset: asset,
+                                thumbnail: thumbnails[asset.id],
                                 isSelected: selectedAssetID == asset.id,
                                 isUsed: isAssetInUse(asset),
                                 onSelect: { onSelect(asset) },
                                 onAdd: { onAdd(asset) },
                                 onTranscribe: { onTranscribe(asset) },
+                                onReveal: { onReveal(asset) },
                                 onRemove: { onRemove(asset) }
                             )
                         }
@@ -102,23 +106,20 @@ struct MediaPoolView: View {
 
 private struct MediaAssetRow: View {
     let asset: MediaAsset
+    let thumbnail: NSImage?
     let isSelected: Bool
     let isUsed: Bool
     let onSelect: () -> Void
     let onAdd: () -> Void
     let onTranscribe: () -> Void
+    let onReveal: () -> Void
     let onRemove: () -> Void
 
     @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: asset.kind == .video ? "film" : "waveform")
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: 28, height: 28)
-                .background(ColorPalette.surfaceRaised)
-                .foregroundStyle(ColorPalette.accent)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+            mediaBadge
             VStack(alignment: .leading, spacing: 2) {
                 Text(asset.name)
                     .font(Typography.body())
@@ -154,10 +155,28 @@ private struct MediaAssetRow: View {
         .contextMenu {
             Button("Add to Timeline") { onAdd() }
             Button("Transcribe") { onTranscribe() }
+            Button("Reveal in Finder") { onReveal() }
             Divider()
             Button("Remove from Library", role: .destructive) { onRemove() }
                 .disabled(isUsed)
         }
+    }
+
+    private var mediaBadge: some View {
+        Group {
+            if let thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                Image(systemName: asset.kind == .video ? "film" : "waveform")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(ColorPalette.accent)
+            }
+        }
+        .frame(width: 44, height: 28)
+        .background(ColorPalette.surfaceRaised)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 
     private var backgroundColor: Color {
