@@ -262,6 +262,7 @@ private struct TestFailure: LocalizedError {
 struct TestHarness {
     let mediaLibrary = StubMediaLibrary()
     let timelineRepository = StubTimelineRepository()
+    let timelineVersionRepository = StubTimelineVersionRepository()
     let settingsRepository = StubProjectSettingsRepository()
     let playbackService = StubPlaybackService()
     let exportService = StubExportService()
@@ -286,6 +287,7 @@ struct TestHarness {
             removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
+            timelineVersionRepository: timelineVersionRepository,
             playbackService: playbackService,
             exportService: exportService,
             transcriptionService: transcriptionService,

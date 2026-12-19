@@ -20,6 +20,7 @@ final class EditorViewModel {
     private(set) var isShowingCaptions = false
     private(set) var thumbnails: [UUID: NSImage] = [:]
     private(set) var waveforms: [UUID: [Float]] = [:]
+    private(set) var versions: [TimelineVersion] = []
     var selectedClipID: UUID?
     var selectedAudioClipID: UUID?
     var selectedTitleID: UUID?
@@ -36,6 +37,7 @@ final class EditorViewModel {
     private let removeMediaUseCase: RemoveMediaUseCase
     let resolveMediaURLUseCase: ResolveMediaURLUseCase
     private let renameProjectUseCase: RenameProjectUseCase
+    let timelineVersionRepository: any TimelineVersionRepository
     private let playbackService: any TimelinePlaybackService
     private let exportService: any TimelineExportService
     private let transcriptionService: any TranscriptionService
@@ -55,6 +57,7 @@ final class EditorViewModel {
     private var previewTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
     private var history = TimelineHistory()
+    private var lastAutomaticSnapshot: Timeline?
     private var isTrimming = false
     var isAdjustingColor = false
     var colorPreviewTask: Task<Void, Never>?
@@ -66,6 +69,7 @@ final class EditorViewModel {
         removeMediaUseCase: RemoveMediaUseCase,
         resolveMediaURLUseCase: ResolveMediaURLUseCase,
         renameProjectUseCase: RenameProjectUseCase,
+        timelineVersionRepository: any TimelineVersionRepository,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
         transcriptionService: any TranscriptionService,
@@ -85,6 +89,7 @@ final class EditorViewModel {
         self.removeMediaUseCase = removeMediaUseCase
         self.resolveMediaURLUseCase = resolveMediaURLUseCase
         self.renameProjectUseCase = renameProjectUseCase
+        self.timelineVersionRepository = timelineVersionRepository
         self.playbackService = playbackService
         self.exportService = exportService
         self.transcriptionService = transcriptionService
@@ -156,6 +161,7 @@ final class EditorViewModel {
             assets = project.media
             timeline = project.timeline
             installTimeObserver()
+            await loadVersions()
             await refreshPreview()
             await loadThumbnails(for: project.media)
             await loadWaveforms(for: project.media)
@@ -624,6 +630,18 @@ final class EditorViewModel {
         change(&timeline)
     }
 
+    func editVersions(_ change: (inout [TimelineVersion]) -> Void) {
+        change(&versions)
+    }
+
+    func rememberAutomaticSnapshot(_ timeline: Timeline?) {
+        lastAutomaticSnapshot = timeline
+    }
+
+    func isTimelineAtAutomaticSnapshot() -> Bool {
+        timeline == lastAutomaticSnapshot
+    }
+
     private func loadThumbnails(for assets: [MediaAsset]) async {
         for asset in assets where thumbnails[asset.id] == nil {
             do {
@@ -656,6 +674,7 @@ final class EditorViewModel {
     func persistAndRefresh() async {
         do {
             try await saveTimelineUseCase.execute(timeline)
+            await recordAutomaticVersionIfNeeded()
         } catch {
             present(error)
         }

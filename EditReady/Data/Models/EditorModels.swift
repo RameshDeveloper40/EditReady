@@ -155,3 +155,20 @@ final class TimelineAudioClipModel {
         self.orderIndex = orderIndex
     }
 }
+
+@Model
+final class TimelineVersionModel {
+    var id: UUID
+    var name: String?
+    var kind: String
+    var timelineData: Data
+    var createdAt: Date
+
+    init(id: UUID, name: String?, kind: String, timelineData: Data, createdAt: Date) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.timelineData = timelineData
+        self.createdAt = createdAt
+    }
+}

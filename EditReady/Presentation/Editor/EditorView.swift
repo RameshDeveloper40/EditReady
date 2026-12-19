@@ -8,6 +8,7 @@ struct EditorView: View {
     private let agentBridge: AgentBridge
     @State private var isImporting = false
     @State private var isGenerationPresented = false
+    @State private var isVersionsPresented = false
     @State private var isTranscriptVisible = true
 
     init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel, agentBridge: AgentBridge) {
@@ -79,6 +80,9 @@ struct EditorView: View {
         .sheet(isPresented: $isGenerationPresented) {
             GenerationPanelView(viewModel: viewModel)
         }
+        .sheet(isPresented: $isVersionsPresented) {
+            VersionsPanelView(viewModel: viewModel)
+        }
         .task { await viewModel.load() }
         .task { await agentBridge.run() }
         .onDisappear { viewModel.tearDown() }
@@ -118,6 +122,11 @@ struct EditorView: View {
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .help("Redo (⇧⌘Z)")
                 .accessibilityIdentifier("toolbar.redo")
+                Button("Versions", systemImage: "clock.arrow.circlepath") {
+                    isVersionsPresented = true
+                }
+                .help("Named versions and checkpoints")
+                .accessibilityIdentifier("toolbar.versions")
                 Button("Transcript", systemImage: "text.bubble") {
                     isTranscriptVisible.toggle()
                 }

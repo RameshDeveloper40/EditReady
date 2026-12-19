@@ -12,6 +12,7 @@ struct AppComposition {
         let container = Self.makeModelContainer(inMemory: inMemory)
         let mediaLibrary = SwiftDataMediaLibraryRepository(modelContext: container.mainContext)
         let timelineRepository = SwiftDataTimelineRepository(modelContext: container.mainContext)
+        let timelineVersionRepository = SwiftDataTimelineVersionRepository(modelContext: container.mainContext)
         let settingsRepository = SwiftDataProjectSettingsRepository(modelContext: container.mainContext)
         let editor = EditorViewModel(
             importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
@@ -24,6 +25,7 @@ struct AppComposition {
             removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
+            timelineVersionRepository: timelineVersionRepository,
             playbackService: AVTimelinePlaybackService(mediaLibrary: mediaLibrary),
             exportService: AVTimelineExportService(mediaLibrary: mediaLibrary),
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),
@@ -75,6 +77,7 @@ struct AppComposition {
             TimelineAudioClipModel.self,
             TimelineAudioTrackModel.self,
             TimelineTitleModel.self,
+            TimelineVersionModel.self,
             ProjectSettingsModel.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)

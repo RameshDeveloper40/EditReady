@@ -18,3 +18,9 @@ nonisolated protocol ProjectSettingsRepository {
     func loadLastSpeechScript() async throws -> String?
     func saveLastSpeechScript(_ script: String) async throws
 }
+
+nonisolated protocol TimelineVersionRepository {
+    func loadVersions() async throws -> [TimelineVersion]
+    func save(_ version: TimelineVersion) async throws
+    func delete(versionID: UUID) async throws
+}
