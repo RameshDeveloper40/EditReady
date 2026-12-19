@@ -6,6 +6,7 @@ struct AppComposition {
     let modelContainer: ModelContainer
     let editorViewModel: EditorViewModel
     let agentChatViewModel: AgentChatViewModel
+    let agentBridge: AgentBridge
 
     init(inMemory: Bool = false) {
         let container = Self.makeModelContainer(inMemory: inMemory)
@@ -47,6 +48,16 @@ struct AppComposition {
                 httpClient: URLSessionHTTPDataClient()
             )
         )
+        agentBridge = AgentBridge(
+            locations: .standard(applicationSupport: Self.applicationSupportDirectory()),
+            actions: editor
+        )
+    }
+
+    private static func applicationSupportDirectory() -> URL {
+        FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first ?? FileManager.default.temporaryDirectory
     }
 
     private static func generatedMediaDirectory() -> URL {

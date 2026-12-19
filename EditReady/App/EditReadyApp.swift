@@ -12,7 +12,8 @@ struct EditReadyApp: App {
         WindowGroup {
             EditorView(
                 viewModel: composition.editorViewModel,
-                agentViewModel: composition.agentChatViewModel
+                agentViewModel: composition.agentChatViewModel,
+                agentBridge: composition.agentBridge
             )
         }
         .modelContainer(composition.modelContainer)

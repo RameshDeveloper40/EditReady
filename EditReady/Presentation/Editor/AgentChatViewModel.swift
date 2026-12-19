@@ -143,41 +143,12 @@ final class AgentChatViewModel {
 
     private func apply(_ plan: AgentPlan) async {
         for command in plan.commands {
-            await execute(command)
+            await AgentCommandRunner.run(command, on: editor)
         }
         let reply = settings.detailedReplies
             ? "\(plan.summary) Every change is a normal edit, so you can undo or adjust it on the timeline."
             : plan.summary
         messages.append(AgentMessage(role: .assistant, text: reply))
-    }
-
-    private func execute(_ command: AgentCommand) async {
-        switch command {
-        case .removeFillerWords:
-            await editor.removeFillerWordsFromTranscript()
-        case .splitAtPlayhead:
-            await editor.splitAtPlayhead()
-        case .deleteSelectedClip:
-            await editor.deleteSelectedClip()
-        case .moveSelectedClipLeft:
-            await editor.moveSelectedClip(offset: -1)
-        case .moveSelectedClipRight:
-            await editor.moveSelectedClip(offset: 1)
-        case .trimSelectedLeading(let seconds):
-            await editor.trimSelectedClip(edge: .leading, by: seconds)
-        case .trimSelectedTrailing(let seconds):
-            await editor.trimSelectedClip(edge: .trailing, by: -seconds)
-        case .undo:
-            await editor.undo()
-        case .redo:
-            await editor.redo()
-        case .showCaptions:
-            editor.setCaptionsVisible(true)
-        case .hideCaptions:
-            editor.setCaptionsVisible(false)
-        case .transcribeSelectedAsset:
-            await editor.transcribeSelectedAsset()
-        }
     }
 
     private func saveSettings() {

@@ -5,13 +5,15 @@ import UniformTypeIdentifiers
 struct EditorView: View {
     @State private var viewModel: EditorViewModel
     @State private var agentViewModel: AgentChatViewModel
+    private let agentBridge: AgentBridge
     @State private var isImporting = false
     @State private var isGenerationPresented = false
     @State private var isTranscriptVisible = true
 
-    init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel) {
+    init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel, agentBridge: AgentBridge) {
         _viewModel = State(initialValue: viewModel)
         _agentViewModel = State(initialValue: agentViewModel)
+        self.agentBridge = agentBridge
     }
 
     var body: some View {
@@ -78,6 +80,7 @@ struct EditorView: View {
             GenerationPanelView(viewModel: viewModel)
         }
         .task { await viewModel.load() }
+        .task { await agentBridge.run() }
         .onDisappear { viewModel.tearDown() }
         .alert("Something Went Wrong", isPresented: errorAlertBinding) {
             Button("OK", role: .cancel) { viewModel.clearError() }
