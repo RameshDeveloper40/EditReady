@@ -23,6 +23,9 @@ final class EditorViewModel {
     var selectedClipID: UUID?
     var selectedAudioClipID: UUID?
     var selectedAssetID: UUID?
+    let generation = GenerationPanelState()
+    var generationProviders = GenerationProviderRegistry()
+    var generationTask: Task<Void, Never>?
 
     private let importMediaUseCase: ImportMediaUseCase
     private let loadProjectUseCase: LoadProjectUseCase
@@ -36,6 +39,8 @@ final class EditorViewModel {
     private let documentExportService: any DocumentExportService
     private let thumbnailService: any MediaThumbnailService
     private let waveformService: any WaveformService
+    let generationConfigurationStore: any GenerationConfigurationStore
+    let generationProviderFactory: any GenerationProviderFactory
     private let logger = Logger(subsystem: "EditReady", category: "Editor")
     private static let waveformBucketCount = 240
 
@@ -57,7 +62,9 @@ final class EditorViewModel {
         transcriptionService: any TranscriptionService,
         documentExportService: any DocumentExportService,
         thumbnailService: any MediaThumbnailService,
-        waveformService: any WaveformService
+        waveformService: any WaveformService,
+        generationConfigurationStore: any GenerationConfigurationStore,
+        generationProviderFactory: any GenerationProviderFactory
     ) {
         self.importMediaUseCase = importMediaUseCase
         self.loadProjectUseCase = loadProjectUseCase
@@ -71,6 +78,8 @@ final class EditorViewModel {
         self.documentExportService = documentExportService
         self.thumbnailService = thumbnailService
         self.waveformService = waveformService
+        self.generationConfigurationStore = generationConfigurationStore
+        self.generationProviderFactory = generationProviderFactory
     }
 
     var canUndo: Bool { history.canUndo }
@@ -138,7 +147,8 @@ final class EditorViewModel {
         }
     }
 
-    func importMedia(from urls: [URL]) async {
+    @discardableResult
+    func importMedia(from urls: [URL]) async -> [MediaAsset] {
         var importedAssets: [MediaAsset] = []
         for url in urls {
             do {
@@ -150,6 +160,7 @@ final class EditorViewModel {
         assets.append(contentsOf: importedAssets)
         await loadThumbnails(for: importedAssets)
         await loadWaveforms(for: importedAssets)
+        return importedAssets
     }
 
     func waveform(for clip: TimelineClip) -> [Float]? {

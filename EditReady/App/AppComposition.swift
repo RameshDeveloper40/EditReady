@@ -1,3 +1,4 @@
+import Foundation
 import OSLog
 import SwiftData
 
@@ -5,7 +6,6 @@ struct AppComposition {
     let modelContainer: ModelContainer
     let editorViewModel: EditorViewModel
     let agentChatViewModel: AgentChatViewModel
-    let generationProviders: GenerationProviderRegistry
 
     init(inMemory: Bool = false) {
         let container = Self.makeModelContainer(inMemory: inMemory)
@@ -28,12 +28,23 @@ struct AppComposition {
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),
             documentExportService: FileDocumentExportService(),
             thumbnailService: AVMediaThumbnailService(mediaLibrary: mediaLibrary),
-            waveformService: AVWaveformService(mediaLibrary: mediaLibrary)
+            waveformService: AVWaveformService(mediaLibrary: mediaLibrary),
+            generationConfigurationStore: KeychainGenerationConfigurationStore(),
+            generationProviderFactory: AgentGenerationProviderFactory(
+                httpClient: URLSessionGenerationHTTPClient(),
+                downloadDirectory: Self.generatedMediaDirectory()
+            )
         )
         modelContainer = container
         editorViewModel = editor
         agentChatViewModel = AgentChatViewModel(editor: editor)
-        generationProviders = GenerationProviderRegistry()
+    }
+
+    private static func generatedMediaDirectory() -> URL {
+        let baseDirectory = FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first ?? FileManager.default.temporaryDirectory
+        return baseDirectory.appendingPathComponent("EditReady/Generated Media", isDirectory: true)
     }
 
     private static func makeModelContainer(inMemory: Bool) -> ModelContainer {

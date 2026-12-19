@@ -6,6 +6,7 @@ struct EditorView: View {
     @State private var viewModel: EditorViewModel
     @State private var agentViewModel: AgentChatViewModel
     @State private var isImporting = false
+    @State private var isGenerationPresented = false
     @State private var isTranscriptVisible = true
 
     init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel) {
@@ -35,7 +36,8 @@ struct EditorView: View {
                         }
                     },
                     onRemove: { asset in Task { await viewModel.removeAsset(asset) } },
-                    onImport: { isImporting = true }
+                    onImport: { isImporting = true },
+                    onGenerate: { isGenerationPresented = true }
                 )
                 .frame(minWidth: 220, idealWidth: 260, maxWidth: 360)
                 editorArea
@@ -62,6 +64,9 @@ struct EditorView: View {
             case .failure(let error):
                 viewModel.present(error)
             }
+        }
+        .sheet(isPresented: $isGenerationPresented) {
+            GenerationPanelView(viewModel: viewModel)
         }
         .task { await viewModel.load() }
         .onDisappear { viewModel.tearDown() }

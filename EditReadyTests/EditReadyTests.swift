@@ -5,7 +5,7 @@ import Testing
 @testable import EditReady
 
 @MainActor
-private final class StubMediaLibrary: MediaLibraryRepository {
+final class StubMediaLibrary: MediaLibraryRepository {
     var assets: [MediaAsset] = []
     var importError: Error?
     var importedKind: MediaKind = .video
@@ -39,7 +39,7 @@ private final class StubMediaLibrary: MediaLibraryRepository {
 }
 
 @MainActor
-private final class StubTimelineRepository: TimelineRepository {
+final class StubTimelineRepository: TimelineRepository {
     var timeline: Timeline = .empty
     var saveCount = 0
     var saveError: Error?
@@ -58,7 +58,7 @@ private final class StubTimelineRepository: TimelineRepository {
 }
 
 @MainActor
-private final class StubProjectSettingsRepository: ProjectSettingsRepository {
+final class StubProjectSettingsRepository: ProjectSettingsRepository {
     var projectName: String?
     var saveError: Error?
 
@@ -75,7 +75,7 @@ private final class StubProjectSettingsRepository: ProjectSettingsRepository {
 }
 
 @MainActor
-private final class StubPlaybackService: TimelinePlaybackService {
+final class StubPlaybackService: TimelinePlaybackService {
     var error: Error?
 
     @MainActor
@@ -86,7 +86,7 @@ private final class StubPlaybackService: TimelinePlaybackService {
 }
 
 @MainActor
-private final class StubExportService: TimelineExportService {
+final class StubExportService: TimelineExportService {
     var exportedURLs: [URL] = []
     var exportedCaptionCounts: [Int] = []
     var error: Error?
@@ -108,7 +108,7 @@ private final class StubExportService: TimelineExportService {
 }
 
 @MainActor
-private final class StubThumbnailService: MediaThumbnailService {
+final class StubThumbnailService: MediaThumbnailService {
     var image: NSImage?
     var error: Error?
 
@@ -120,7 +120,7 @@ private final class StubThumbnailService: MediaThumbnailService {
 }
 
 @MainActor
-private final class StubWaveformService: WaveformService {
+final class StubWaveformService: WaveformService {
     var peaks: [Float] = []
     var requestedAssetIDs: [UUID] = []
     var error: Error?
@@ -134,7 +134,7 @@ private final class StubWaveformService: WaveformService {
 }
 
 @MainActor
-private final class StubTranscriptionService: TranscriptionService {
+final class StubTranscriptionService: TranscriptionService {
     var words: [TranscriptWord] = []
     var error: Error?
 
@@ -146,7 +146,7 @@ private final class StubTranscriptionService: TranscriptionService {
 }
 
 @MainActor
-private final class StubDocumentExportService: DocumentExportService {
+final class StubDocumentExportService: DocumentExportService {
     var writtenTexts: [String] = []
     var writtenURLs: [URL] = []
     var error: Error?
@@ -159,12 +159,61 @@ private final class StubDocumentExportService: DocumentExportService {
     }
 }
 
+final class StubGenerationConfigurationStore: GenerationConfigurationStore {
+    var configuration = GenerationConfiguration.empty
+    var savedAPIKeys: [String?] = []
+    var savedEndpoints: [String] = []
+    var savedServiceNames: [String] = []
+    var savedModelIDs: [(modelID: String, capability: GenerationCapability)] = []
+    var loadError: Error?
+    var saveError: Error?
+
+    func load() throws -> GenerationConfiguration {
+        if let loadError { throw loadError }
+        return configuration
+    }
+
+    func saveAPIKey(_ apiKey: String?) throws {
+        if let saveError { throw saveError }
+        savedAPIKeys.append(apiKey)
+        configuration.apiKey = apiKey
+    }
+
+    func saveEndpoint(_ endpointURL: String) throws {
+        if let saveError { throw saveError }
+        savedEndpoints.append(endpointURL)
+        configuration.baseURL = endpointURL
+    }
+
+    func saveServiceName(_ serviceName: String) throws {
+        if let saveError { throw saveError }
+        savedServiceNames.append(serviceName)
+        configuration.serviceName = serviceName
+    }
+
+    func saveModelID(_ modelID: String, for capability: GenerationCapability) throws {
+        if let saveError { throw saveError }
+        savedModelIDs.append((modelID, capability))
+        configuration.modelIDs[capability] = modelID
+    }
+}
+
+final class StubGenerationProviderFactory: GenerationProviderFactory {
+    var registry = GenerationProviderRegistry()
+    var receivedConfigurations: [GenerationConfiguration] = []
+
+    func makeRegistry(configuration: GenerationConfiguration) -> GenerationProviderRegistry {
+        receivedConfigurations.append(configuration)
+        return registry
+    }
+}
+
 private struct TestFailure: LocalizedError {
     var errorDescription: String? { "Test failure" }
 }
 
 @MainActor
-private struct TestHarness {
+struct TestHarness {
     let mediaLibrary = StubMediaLibrary()
     let timelineRepository = StubTimelineRepository()
     let settingsRepository = StubProjectSettingsRepository()
@@ -174,6 +223,8 @@ private struct TestHarness {
     let documentExportService = StubDocumentExportService()
     let thumbnailService = StubThumbnailService()
     let waveformService = StubWaveformService()
+    let generationConfigurationStore = StubGenerationConfigurationStore()
+    let generationProviderFactory = StubGenerationProviderFactory()
 
     func makeViewModel() -> EditorViewModel {
         EditorViewModel(
@@ -192,7 +243,9 @@ private struct TestHarness {
             transcriptionService: transcriptionService,
             documentExportService: documentExportService,
             thumbnailService: thumbnailService,
-            waveformService: waveformService
+            waveformService: waveformService,
+            generationConfigurationStore: generationConfigurationStore,
+            generationProviderFactory: generationProviderFactory
         )
     }
 }

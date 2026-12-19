@@ -1,0 +1,256 @@
+import SwiftUI
+
+struct GenerationPanelView: View {
+    let viewModel: EditorViewModel
+    @Bindable private var generation: GenerationPanelState
+    @Environment(\.dismiss) private var dismiss
+
+    init(viewModel: EditorViewModel) {
+        self.viewModel = viewModel
+        _generation = Bindable(wrappedValue: viewModel.generation)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            if generation.isShowingSettings {
+                settings
+            } else {
+                generator
+            }
+        }
+        .padding(18)
+        .frame(width: 460)
+        .background(ColorPalette.panelBackground)
+        .task { await viewModel.prepareGeneration() }
+    }
+
+    private var header: some View {
+        HStack {
+            Label("Generate Media", systemImage: "sparkles")
+                .font(Typography.title())
+                .foregroundStyle(ColorPalette.textPrimary)
+            Spacer()
+            Button(
+                generation.isShowingSettings ? "Back" : "Settings",
+                systemImage: generation.isShowingSettings ? "chevron.left" : "gearshape"
+            ) {
+                generation.isShowingSettings.toggle()
+                generation.errorMessage = nil
+            }
+            .buttonStyle(EditorButtonStyle())
+            .accessibilityIdentifier("generation.settings")
+        }
+    }
+
+    private var generator: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Type", selection: capabilityBinding) {
+                ForEach(GenerationCapability.allCases, id: \.self) { capability in
+                    Text(capability.rawValue.capitalized).tag(capability)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(generation.phase.isRunning)
+            .accessibilityIdentifier("generation.capability")
+
+            if viewModel.generationProviderNames.count > 1 {
+                Picker("Provider", selection: providerBinding) {
+                    ForEach(viewModel.generationProviderNames, id: \.self) { name in
+                        Text(name).tag(Optional(name))
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+
+            TextEditor(text: $generation.prompt)
+                .font(Typography.body())
+                .foregroundStyle(ColorPalette.textPrimary)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .frame(minHeight: 90)
+                .background(ColorPalette.surfaceBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ColorPalette.border))
+                .disabled(generation.phase.isRunning)
+                .accessibilityLabel("Generation prompt")
+                .accessibilityIdentifier("generation.prompt")
+
+            if !viewModel.hasGenerationProvider {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "key")
+                        .foregroundStyle(ColorPalette.textSecondary)
+                    Text("Connect your generation agent to enable \(generation.capability.rawValue) generation.")
+                        .font(Typography.caption())
+                        .foregroundStyle(ColorPalette.textSecondary)
+                    Button("Open Settings") {
+                        generation.isShowingSettings = true
+                    }
+                    .buttonStyle(EditorButtonStyle())
+                }
+            }
+
+            HStack(spacing: 10) {
+                if generation.phase.isRunning {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Generating \(generation.capability.rawValue)…")
+                        .font(Typography.body())
+                        .foregroundStyle(ColorPalette.textSecondary)
+                    Spacer()
+                    Button("Cancel", systemImage: "xmark") { viewModel.cancelGeneration() }
+                        .buttonStyle(EditorButtonStyle())
+                        .accessibilityIdentifier("generation.cancel")
+                } else {
+                    Button("Generate") { viewModel.startGeneration() }
+                        .buttonStyle(EditorButtonStyle(prominent: true))
+                        .disabled(!viewModel.canStartGeneration)
+                        .accessibilityIdentifier("generation.start")
+                    Spacer()
+                }
+            }
+
+            phaseMessage
+
+            if let errorMessage = generation.errorMessage {
+                Text(errorMessage)
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.playhead)
+                    .accessibilityIdentifier("generation.error")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var phaseMessage: some View {
+        switch generation.phase {
+        case .finished(let name):
+            Label("Added \(name) to the media pool and timeline.", systemImage: "checkmark.circle")
+                .font(Typography.caption())
+                .foregroundStyle(ColorPalette.accent)
+        case .cancelled:
+            Label("Generation cancelled.", systemImage: "xmark.circle")
+                .font(Typography.caption())
+                .foregroundStyle(ColorPalette.textSecondary)
+        case .failed(let message):
+            Label(message, systemImage: "exclamationmark.triangle")
+                .font(Typography.caption())
+                .foregroundStyle(ColorPalette.playhead)
+        case .idle, .running:
+            EmptyView()
+        }
+    }
+
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Point EditReady at your own generation agent. The API key is stored in the macOS Keychain and never leaves this Mac.")
+                .font(Typography.caption())
+                .foregroundStyle(ColorPalette.textSecondary)
+
+            labeledField("AGENT NAME", placeholder: "My Generation Agent", text: serviceNameBinding)
+                .accessibilityIdentifier("generation.serviceName")
+            labeledField("ENDPOINT URL", placeholder: "https://your-agent.example.com/generate", text: endpointBinding)
+                .accessibilityIdentifier("generation.endpoint")
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("API KEY")
+                    .font(Typography.sectionHeader())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                SecureField("API key (sent as a Bearer token)", text: apiKeyBinding)
+                    .textFieldStyle(.plain)
+                    .font(Typography.body())
+                    .padding(8)
+                    .background(ColorPalette.surfaceBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ColorPalette.border))
+                    .accessibilityIdentifier("generation.apiKey")
+            }
+
+            ForEach(GenerationCapability.allCases, id: \.self) { capability in
+                labeledField(
+                    "\(capability.rawValue.uppercased()) MODEL (OPTIONAL)",
+                    placeholder: "Model name passed to your agent",
+                    text: modelBinding(for: capability)
+                )
+                .accessibilityIdentifier("generation.model.\(capability.rawValue)")
+            }
+
+            if let errorMessage = generation.errorMessage {
+                Text(errorMessage)
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.playhead)
+            }
+
+            HStack {
+                Spacer()
+                Button("Cancel") {
+                    generation.isShowingSettings = false
+                    generation.errorMessage = nil
+                }
+                .buttonStyle(EditorButtonStyle())
+                Button("Save") {
+                    Task { await viewModel.saveGenerationSettings() }
+                }
+                .buttonStyle(EditorButtonStyle(prominent: true))
+                .accessibilityIdentifier("generation.saveSettings")
+            }
+        }
+    }
+
+    private var capabilityBinding: Binding<GenerationCapability> {
+        Binding(
+            get: { generation.capability },
+            set: { viewModel.selectGenerationCapability($0) }
+        )
+    }
+
+    private var providerBinding: Binding<String?> {
+        Binding(
+            get: { generation.selectedProviderName },
+            set: { generation.selectedProviderName = $0 }
+        )
+    }
+
+    private var apiKeyBinding: Binding<String> {
+        Binding(
+            get: { generation.configuration.apiKey ?? "" },
+            set: { generation.configuration.apiKey = $0 }
+        )
+    }
+
+    private var serviceNameBinding: Binding<String> {
+        Binding(
+            get: { generation.configuration.serviceName ?? "" },
+            set: { generation.configuration.serviceName = $0 }
+        )
+    }
+
+    private var endpointBinding: Binding<String> {
+        Binding(
+            get: { generation.configuration.baseURL ?? "" },
+            set: { generation.configuration.baseURL = $0 }
+        )
+    }
+
+    private func labeledField(_ title: String, placeholder: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(Typography.sectionHeader())
+                .foregroundStyle(ColorPalette.textSecondary)
+            TextField(placeholder, text: text)
+                .textFieldStyle(.plain)
+                .font(Typography.body())
+                .padding(8)
+                .background(ColorPalette.surfaceBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ColorPalette.border))
+        }
+    }
+
+    private func modelBinding(for capability: GenerationCapability) -> Binding<String> {
+        Binding(
+            get: { generation.configuration.modelIDs[capability] ?? "" },
+            set: { generation.configuration.modelIDs[capability] = $0 }
+        )
+    }
+}

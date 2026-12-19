@@ -12,6 +12,7 @@ struct MediaPoolView: View {
     let onReveal: (MediaAsset) -> Void
     let onRemove: (MediaAsset) -> Void
     let onImport: () -> Void
+    let onGenerate: () -> Void
 
     @State private var searchText = ""
 
@@ -59,6 +60,10 @@ struct MediaPoolView: View {
                 .tracking(0.8)
                 .foregroundStyle(ColorPalette.textSecondary)
             Spacer()
+            Button("Generate", systemImage: "sparkles") { onGenerate() }
+                .buttonStyle(EditorButtonStyle())
+                .help("Generate media with AI")
+                .accessibilityIdentifier("media.generate")
             Button("Import", systemImage: "plus") { onImport() }
                 .buttonStyle(EditorButtonStyle())
                 .accessibilityIdentifier("media.import")
