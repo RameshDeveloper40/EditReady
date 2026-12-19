@@ -120,7 +120,19 @@ extension EditorViewModel {
     }
 
     private func importGeneratedArtifact(_ artifact: GenerationArtifact) async {
-        let importedAssets = await importMedia(from: [artifact.fileURL])
+        let importURL: URL
+        if artifact.capability == .image {
+            do {
+                importURL = try await stillImageMaterializer.materialize(imageURL: artifact.fileURL, duration: 5)
+            } catch {
+                generation.phase = .failed(error.localizedDescription)
+                present(error)
+                return
+            }
+        } else {
+            importURL = artifact.fileURL
+        }
+        let importedAssets = await importMedia(from: [importURL])
         guard let asset = importedAssets.first else {
             generation.phase = .failed("The generated media could not be imported.")
             return

@@ -33,7 +33,8 @@ struct AppComposition {
             generationProviderFactory: AgentGenerationProviderFactory(
                 httpClient: URLSessionGenerationHTTPClient(),
                 downloadDirectory: Self.generatedMediaDirectory()
-            )
+            ),
+            stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory())
         )
         modelContainer = container
         editorViewModel = editor

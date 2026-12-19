@@ -41,6 +41,17 @@ private struct StubSpeechProvider: SpeechGenerationProvider {
     }
 }
 
+private struct StubImageProvider: ImageGenerationProvider {
+    let providerName = "stub-image"
+
+    func generateImage(_ request: ImageGenerationRequest) async throws -> GenerationArtifact {
+        GenerationArtifact(
+            capability: .image,
+            fileURL: URL(fileURLWithPath: "/tmp/generated-image.png")
+        )
+    }
+}
+
 private struct StubGenerationFailure: LocalizedError {
     var errorDescription: String? { "Generation exploded" }
 }
@@ -167,6 +178,55 @@ struct GenerationEditorTests {
 
         #expect(viewModel.generation.phase == .finished("generated-speech"))
         #expect(viewModel.timeline.allAudioClips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func imageGenerationMaterializesStillAndPlacesClip() async {
+        let harness = TestHarness()
+        harness.generationConfigurationStore.configuration = GenerationConfiguration(
+            serviceName: "Agent",
+            baseURL: "https://agent.example.com/generate"
+        )
+        harness.generationProviderFactory.registry = GenerationProviderRegistry(
+            imageProviders: [StubImageProvider()]
+        )
+        harness.stillImageMaterializer.materializedURL = URL(fileURLWithPath: "/tmp/materialized-still.mov")
+        let viewModel = harness.makeViewModel()
+        await viewModel.prepareGeneration()
+        viewModel.generation.capability = .image
+        viewModel.generation.prompt = "A poster"
+
+        viewModel.startGeneration()
+        await waitForGenerationToFinish(viewModel)
+
+        #expect(harness.stillImageMaterializer.materializedImageURLs == [URL(fileURLWithPath: "/tmp/generated-image.png")])
+        #expect(harness.stillImageMaterializer.materializedDurations == [5])
+        #expect(viewModel.generation.phase == .finished("materialized-still"))
+        #expect(viewModel.timeline.clips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func imageMaterializationFailureMarksPhaseFailed() async {
+        let harness = TestHarness()
+        harness.generationConfigurationStore.configuration = GenerationConfiguration(
+            serviceName: "Agent",
+            baseURL: "https://agent.example.com/generate"
+        )
+        harness.generationProviderFactory.registry = GenerationProviderRegistry(
+            imageProviders: [StubImageProvider()]
+        )
+        harness.stillImageMaterializer.error = StubGenerationFailure()
+        let viewModel = harness.makeViewModel()
+        await viewModel.prepareGeneration()
+        viewModel.generation.capability = .image
+        viewModel.generation.prompt = "A poster"
+
+        viewModel.startGeneration()
+        await waitForGenerationToFinish(viewModel)
+
+        #expect(viewModel.generation.phase == .failed("Generation exploded"))
+        #expect(viewModel.assets.isEmpty)
+        #expect(viewModel.timeline.isEmpty)
         viewModel.tearDown()
     }
 

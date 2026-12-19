@@ -208,6 +208,20 @@ final class StubGenerationProviderFactory: GenerationProviderFactory {
     }
 }
 
+final class StubStillImageMaterializer: StillImageMaterializer {
+    var materializedURL = URL(fileURLWithPath: "/tmp/materialized-still.mov")
+    var materializedImageURLs: [URL] = []
+    var materializedDurations: [Double] = []
+    var error: Error?
+
+    func materialize(imageURL: URL, duration: Double) async throws -> URL {
+        if let error { throw error }
+        materializedImageURLs.append(imageURL)
+        materializedDurations.append(duration)
+        return materializedURL
+    }
+}
+
 private struct TestFailure: LocalizedError {
     var errorDescription: String? { "Test failure" }
 }
@@ -225,6 +239,7 @@ struct TestHarness {
     let waveformService = StubWaveformService()
     let generationConfigurationStore = StubGenerationConfigurationStore()
     let generationProviderFactory = StubGenerationProviderFactory()
+    let stillImageMaterializer = StubStillImageMaterializer()
 
     func makeViewModel() -> EditorViewModel {
         EditorViewModel(
@@ -245,7 +260,8 @@ struct TestHarness {
             thumbnailService: thumbnailService,
             waveformService: waveformService,
             generationConfigurationStore: generationConfigurationStore,
-            generationProviderFactory: generationProviderFactory
+            generationProviderFactory: generationProviderFactory,
+            stillImageMaterializer: stillImageMaterializer
         )
     }
 }

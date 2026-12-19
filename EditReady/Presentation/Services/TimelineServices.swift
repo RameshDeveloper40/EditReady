@@ -25,3 +25,7 @@ protocol DocumentExportService {
 protocol WaveformService {
     func peaks(for assetID: UUID, bucketCount: Int) async throws -> [Float]
 }
+
+nonisolated protocol StillImageMaterializer {
+    func materialize(imageURL: URL, duration: Double) async throws -> URL
+}

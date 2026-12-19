@@ -41,6 +41,7 @@ final class EditorViewModel {
     private let waveformService: any WaveformService
     let generationConfigurationStore: any GenerationConfigurationStore
     let generationProviderFactory: any GenerationProviderFactory
+    let stillImageMaterializer: any StillImageMaterializer
     private let logger = Logger(subsystem: "EditReady", category: "Editor")
     private static let waveformBucketCount = 240
 
@@ -64,7 +65,8 @@ final class EditorViewModel {
         thumbnailService: any MediaThumbnailService,
         waveformService: any WaveformService,
         generationConfigurationStore: any GenerationConfigurationStore,
-        generationProviderFactory: any GenerationProviderFactory
+        generationProviderFactory: any GenerationProviderFactory,
+        stillImageMaterializer: any StillImageMaterializer
     ) {
         self.importMediaUseCase = importMediaUseCase
         self.loadProjectUseCase = loadProjectUseCase
@@ -80,6 +82,7 @@ final class EditorViewModel {
         self.waveformService = waveformService
         self.generationConfigurationStore = generationConfigurationStore
         self.generationProviderFactory = generationProviderFactory
+        self.stillImageMaterializer = stillImageMaterializer
     }
 
     var canUndo: Bool { history.canUndo }
