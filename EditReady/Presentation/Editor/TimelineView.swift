@@ -76,11 +76,13 @@ struct TimelineView: View {
             Button("Mark In", systemImage: "inset.filled.rectangle.and.person.filled") {
                 viewModel.markInAtPlayhead()
             }
+            .disabled(viewModel.timeline.duration <= 0)
             .help("Mark the export range start at the playhead")
             .accessibilityIdentifier("timeline.markIn")
             Button("Mark Out", systemImage: "rectangle.inset.filled") {
                 viewModel.markOutAtPlayhead()
             }
+            .disabled(viewModel.timeline.duration <= 0)
             .help("Mark the export range end at the playhead")
             .accessibilityIdentifier("timeline.markOut")
             Button("Clear Range", systemImage: "xmark.rectangle") {
@@ -203,7 +205,9 @@ struct TimelineView: View {
                     },
                     onTrimEnded: { Task { await viewModel.commitTrim() } },
                     onDelete: { Task { await viewModel.deleteClip(id: clip.id) } },
-                    onMove: { offset in Task { await viewModel.moveClip(id: clip.id, offset: offset) } }
+                    onMove: { offset in Task { await viewModel.moveClip(id: clip.id, offset: offset) } },
+                    canMoveLeft: viewModel.canMoveClip(id: clip.id, offset: -1),
+                    canMoveRight: viewModel.canMoveClip(id: clip.id, offset: 1)
                 )
             }
         }
@@ -293,7 +297,11 @@ struct TimelineView: View {
                     onSplit: {
                         viewModel.selectAudioClip(id: clip.id)
                         Task { await viewModel.splitAudioAtPlayhead() }
-                    }
+                    },
+                    canSplitAtPlayhead: viewModel.timeline.canSplitAudioClip(
+                        id: clip.id,
+                        at: viewModel.playheadSeconds
+                    )
                 )
                 .offset(x: clip.timelineStart * pixelsPerSecond)
             }
@@ -443,6 +451,8 @@ private struct TimelineClipView: View {
     let onTrimEnded: () -> Void
     let onDelete: () -> Void
     let onMove: (Int) -> Void
+    let canMoveLeft: Bool
+    let canMoveRight: Bool
 
     @State private var lastTranslation: Double = 0
 
@@ -481,7 +491,9 @@ private struct TimelineClipView: View {
         .onTapGesture(perform: onSelect)
         .contextMenu {
             Button("Move Left") { onMove(-1) }
+                .disabled(!canMoveLeft)
             Button("Move Right") { onMove(1) }
+                .disabled(!canMoveRight)
             Divider()
             Button("Delete", role: .destructive) { onDelete() }
         }

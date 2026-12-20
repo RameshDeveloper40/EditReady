@@ -3,15 +3,22 @@ import Observation
 
 @MainActor
 protocol AgentEditorActions {
-    func removeFillerWordsFromTranscript() async
-    func splitAtPlayhead() async
-    func deleteSelectedClip() async
-    func moveSelectedClip(offset: Int) async
-    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async
-    func undo() async
-    func redo() async
-    func setCaptionsVisible(_ visible: Bool)
-    func transcribeSelectedAsset() async
+    func removeFillerWordsFromTranscript() async -> AgentActionOutcome
+    func splitAtPlayhead() async -> AgentActionOutcome
+    func deleteSelectedClip() async -> AgentActionOutcome
+    func moveSelectedClip(offset: Int) async -> AgentActionOutcome
+    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async -> AgentActionOutcome
+    func undo() async -> AgentActionOutcome
+    func redo() async -> AgentActionOutcome
+    func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome
+    func transcribeSelectedAsset() async -> AgentActionOutcome
+}
+
+private struct AgentCommandReport {
+    var performedCommands: [AgentCommand] = []
+    var skippedReasons: [String] = []
+
+    var didPerformAnything: Bool { !performedCommands.isEmpty }
 }
 
 struct AgentSettings: Equatable {
@@ -198,8 +205,8 @@ final class AgentChatViewModel {
     func applyPendingPlan() async {
         guard let plan = pendingPlan else { return }
         pendingPlan = nil
-        await execute(plan.commands)
-        appendReply(for: plan)
+        let report = await execute(plan.commands)
+        appendReply(for: plan, report: report)
     }
 
     func discardPendingPlan() {
@@ -276,9 +283,7 @@ final class AgentChatViewModel {
         }
         let allowedCommands = plan.commands.filter { settings.autoAllowCategories.contains($0.category) }
         let heldCommands = plan.commands.filter { !settings.autoAllowCategories.contains($0.category) }
-        if !allowedCommands.isEmpty {
-            await execute(allowedCommands)
-        }
+        let allowedReport = await execute(allowedCommands)
         guard !isStopRequested else {
             messages.append(
                 AgentMessage(
@@ -289,28 +294,47 @@ final class AgentChatViewModel {
             return
         }
         guard !heldCommands.isEmpty else {
-            appendReply(for: plan)
+            appendReply(for: plan, report: allowedReport)
             return
         }
         let heldPlan = AgentPlan(commands: heldCommands, summary: AgentCommandSummary.make(for: heldCommands))
         pendingPlan = heldPlan
-        let allowedSummary = allowedCommands.isEmpty ? "" : AgentCommandSummary.make(for: allowedCommands) + " "
+        let allowedSummary = allowedReport.performedCommands.isEmpty
+            ? ""
+            : AgentCommandSummary.make(for: allowedReport.performedCommands) + " "
         messages.append(
             AgentMessage(role: .assistant, text: "\(allowedSummary)Waiting for approval: \(heldPlan.summary) Apply?")
         )
     }
 
-    private func execute(_ commands: [AgentCommand]) async {
+    private func execute(_ commands: [AgentCommand]) async -> AgentCommandReport {
+        var report = AgentCommandReport()
         for command in commands {
-            guard !isStopRequested else { return }
-            await AgentCommandRunner.run(command, on: editor)
+            guard !isStopRequested else { break }
+            let outcome = await AgentCommandRunner.run(command, on: editor)
+            switch outcome {
+            case .performed:
+                report.performedCommands.append(command)
+            case .skipped(let reason):
+                report.skippedReasons.append(reason)
+            }
         }
+        return report
     }
 
-    private func appendReply(for plan: AgentPlan) {
-        let reply = settings.detailedReplies
-            ? "\(plan.summary) Every change is a normal edit, so you can undo or adjust it on the timeline."
-            : plan.summary
+    private func appendReply(for plan: AgentPlan, report: AgentCommandReport) {
+        let summary: String
+        if !report.didPerformAnything {
+            let reasons = report.skippedReasons.joined(separator: " ")
+            summary = reasons.isEmpty ? "Nothing changed." : "Nothing changed. \(reasons)"
+        } else if report.skippedReasons.isEmpty {
+            summary = plan.summary
+        } else {
+            summary = "\(AgentCommandSummary.make(for: report.performedCommands)) Not done: \(report.skippedReasons.joined(separator: " "))"
+        }
+        let reply = settings.detailedReplies && report.didPerformAnything
+            ? "\(summary) Every change is a normal edit, so you can undo or adjust it on the timeline."
+            : summary
         messages.append(AgentMessage(role: .assistant, text: reply))
     }
 

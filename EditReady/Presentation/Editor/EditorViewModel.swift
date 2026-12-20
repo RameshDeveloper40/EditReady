@@ -158,10 +158,10 @@ final class EditorViewModel {
     }
 
     var canSplitAtPlayhead: Bool {
-        if let selectedAudioClipID, let audioClip = timeline.audioClip(id: selectedAudioClipID) {
-            return audioClip.timelineRange.contains(playheadSeconds)
+        if let selectedAudioClipID {
+            return timeline.canSplitAudioClip(id: selectedAudioClipID, at: playheadSeconds)
         }
-        return timeline.clips.indices.contains { timeline.timelineRange(ofClipAt: $0).contains(playheadSeconds) }
+        return timeline.canSplit(at: playheadSeconds)
     }
 
     func isAssetInUse(_ asset: MediaAsset) -> Bool {
@@ -289,17 +289,21 @@ final class EditorViewModel {
         await persistAndRefresh()
     }
 
-    func deleteSelectedClip() async {
+    @discardableResult
+    func deleteSelectedClip() async -> AgentActionOutcome {
         if let selectedTitleID {
             await deleteTitle(id: selectedTitleID)
-            return
+            return .performed
         }
         if let selectedAudioClipID {
             await deleteAudioClip(id: selectedAudioClipID)
-            return
+            return .performed
         }
-        guard let selectedClipID else { return }
+        guard let selectedClipID else {
+            return .skipped("Select a clip, audio clip or title first.")
+        }
         await deleteClip(id: selectedClipID)
+        return .performed
     }
 
     func deleteClip(id: UUID) async {
@@ -311,20 +315,36 @@ final class EditorViewModel {
         await persistAndRefresh()
     }
 
-    func splitAtPlayhead() async {
-        if selectedAudioClipID != nil {
-            await splitAudioAtPlayhead()
-            return
+    @discardableResult
+    func splitAtPlayhead() async -> AgentActionOutcome {
+        guard canSplitAtPlayhead else {
+            return .skipped("Nothing to split at the playhead.")
         }
-        guard canSplitAtPlayhead else { return }
+        if selectedAudioClipID != nil {
+            return await splitAudioAtPlayhead()
+        }
         recordHistory()
-        guard timeline.split(at: playheadSeconds) else { return }
+        guard timeline.split(at: playheadSeconds) else {
+            return .skipped("Nothing to split at the playhead.")
+        }
         await persistAndRefresh()
+        return .performed
     }
 
-    func moveSelectedClip(offset: Int) async {
-        guard let selectedClipID else { return }
+    @discardableResult
+    func moveSelectedClip(offset: Int) async -> AgentActionOutcome {
+        guard let selectedClipID else {
+            return .skipped("Select a clip first.")
+        }
+        guard canMoveClip(id: selectedClipID, offset: offset) else {
+            return .skipped(
+                offset < 0
+                    ? "The selected clip is already first."
+                    : "The selected clip is already last."
+            )
+        }
         await moveClip(id: selectedClipID, offset: offset)
+        return .performed
     }
 
     func moveClip(id: UUID, offset: Int) async {
@@ -358,10 +378,17 @@ final class EditorViewModel {
         await persistAndRefresh()
     }
 
-    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async {
-        guard let selectedClipID else { return }
+    @discardableResult
+    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async -> AgentActionOutcome {
+        guard let selectedClipID else {
+            return .skipped("Select a video clip first.")
+        }
+        let beforeTrim = timeline
         trimClip(id: selectedClipID, edge: edge, by: seconds)
         await commitTrim()
+        return timeline == beforeTrim
+            ? .skipped("The selected clip cannot be trimmed further in that direction.")
+            : .performed
     }
 
     func addAudioTrack() async {
@@ -453,23 +480,37 @@ final class EditorViewModel {
         timeline.trimAudioClip(id: id, edge: edge, by: delta, assetDuration: asset.duration)
     }
 
-    func splitAudioAtPlayhead() async {
-        guard let selectedAudioClipID, canSplitAtPlayhead else { return }
+    @discardableResult
+    func splitAudioAtPlayhead() async -> AgentActionOutcome {
+        guard let selectedAudioClipID, canSplitAtPlayhead else {
+            return .skipped("Nothing to split at the playhead.")
+        }
         recordHistory()
-        guard timeline.splitAudioClip(id: selectedAudioClipID, at: playheadSeconds) else { return }
+        guard timeline.splitAudioClip(id: selectedAudioClipID, at: playheadSeconds) else {
+            return .skipped("Nothing to split at the playhead.")
+        }
         await persistAndRefresh()
+        return .performed
     }
 
-    func undo() async {
-        guard let previous = history.undo(current: timeline) else { return }
+    @discardableResult
+    func undo() async -> AgentActionOutcome {
+        guard let previous = history.undo(current: timeline) else {
+            return .skipped("Nothing to undo.")
+        }
         timeline = previous
         await persistAndRefresh()
+        return .performed
     }
 
-    func redo() async {
-        guard let next = history.redo(current: timeline) else { return }
+    @discardableResult
+    func redo() async -> AgentActionOutcome {
+        guard let next = history.redo(current: timeline) else {
+            return .skipped("Nothing to redo.")
+        }
         timeline = next
         await persistAndRefresh()
+        return .performed
     }
 
     func togglePlayback() {
@@ -499,26 +540,35 @@ final class EditorViewModel {
         setCaptionsVisible(!isShowingCaptions)
     }
 
-    func setCaptionsVisible(_ visible: Bool) {
+    @discardableResult
+    func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome {
         isShowingCaptions = visible
+        return .performed
     }
 
-    func transcribeSelectedAsset() async {
+    @discardableResult
+    func transcribeSelectedAsset() async -> AgentActionOutcome {
         guard let selectedAssetID, let asset = assets.first(where: { $0.id == selectedAssetID }) else {
             errorMessage = "Select a media item first."
-            return
+            return .skipped("Select a media item first.")
         }
-        await transcribe(asset)
+        guard !isTranscribing else {
+            return .skipped("Transcription is already running.")
+        }
+        return await transcribe(asset)
     }
 
-    func transcribe(_ asset: MediaAsset) async {
+    @discardableResult
+    func transcribe(_ asset: MediaAsset) async -> AgentActionOutcome {
         isTranscribing = true
         transcriptAssetID = asset.id
         defer { isTranscribing = false }
         do {
             transcripts[asset.id] = try await transcriptionService.transcribe(assetID: asset.id)
+            return .performed
         } catch {
             present(error)
+            return .skipped(error.localizedDescription)
         }
     }
 
@@ -535,12 +585,15 @@ final class EditorViewModel {
         await deleteWord(assetID: transcriptAssetID, wordID: wordID)
     }
 
-    func removeFillerWords(assetID: UUID) async {
-        guard let words = transcripts[assetID] else { return }
+    @discardableResult
+    func removeFillerWords(assetID: UUID) async -> AgentActionOutcome {
+        guard let words = transcripts[assetID] else {
+            return .skipped("Transcribe media first.")
+        }
         let fillerWords = DetectFillerWordsUseCase().execute(words: words)
         guard !fillerWords.isEmpty else {
             errorMessage = "No filler words found in this transcript."
-            return
+            return .skipped("No filler words found in this transcript.")
         }
         recordHistory()
         for word in fillerWords {
@@ -549,11 +602,15 @@ final class EditorViewModel {
         let fillerIDs = Set(fillerWords.map(\.id))
         transcripts[assetID]?.removeAll { fillerIDs.contains($0.id) }
         await persistAndRefresh()
+        return .performed
     }
 
-    func removeFillerWordsFromTranscript() async {
-        guard let transcriptAssetID else { return }
-        await removeFillerWords(assetID: transcriptAssetID)
+    @discardableResult
+    func removeFillerWordsFromTranscript() async -> AgentActionOutcome {
+        guard let transcriptAssetID else {
+            return .skipped("Transcribe media first.")
+        }
+        return await removeFillerWords(assetID: transcriptAssetID)
     }
 
     func seekToWord(assetID: UUID, wordID: UUID) {
@@ -582,6 +639,7 @@ final class EditorViewModel {
     func cancelExport() {
         exportTask?.cancel()
         exportTask = nil
+        cancelActiveExport()
         exportState = .idle
     }
 

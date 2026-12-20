@@ -139,16 +139,27 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         clips.insert(clip, at: index + offset)
     }
 
+    func canSplit(at time: Double) -> Bool {
+        guard let index = clips.indices.first(where: { timelineRange(ofClipAt: $0).contains(time) }) else {
+            return false
+        }
+        return canSplit(clipAt: index, at: time)
+    }
+
+    private func canSplit(clipAt index: Int, at time: Double) -> Bool {
+        let localTime = time - timelineRange(ofClipAt: index).start
+        return localTime > Self.minimumClipDuration
+            && clips[index].duration - localTime > Self.minimumClipDuration
+    }
+
     @discardableResult
     mutating func split(at time: Double) -> Bool {
-        guard let index = clips.indices.first(where: { timelineRange(ofClipAt: $0).contains(time) }) else {
+        guard let index = clips.indices.first(where: { timelineRange(ofClipAt: $0).contains(time) }),
+              canSplit(clipAt: index, at: time) else {
             return false
         }
         let clip = clips[index]
         let localTime = time - timelineRange(ofClipAt: index).start
-        guard localTime > Self.minimumClipDuration, clip.duration - localTime > Self.minimumClipDuration else {
-            return false
-        }
         clips[index] = TimelineClip(
             id: clip.id,
             assetID: clip.assetID,
@@ -347,14 +358,28 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         audioTracks[trackIndex][clipIndex] = candidate
     }
 
+    func canSplitAudioClip(id: UUID, at timelineTime: Double) -> Bool {
+        guard let trackIndex = audioTrackIndex(of: id),
+              let clipIndex = audioTracks[trackIndex].firstIndex(where: { $0.id == id }) else { return false }
+        return canSplitAudioClip(trackIndex: trackIndex, clipIndex: clipIndex, at: timelineTime)
+    }
+
+    private func canSplitAudioClip(trackIndex: Int, clipIndex: Int, at timelineTime: Double) -> Bool {
+        let clip = audioTracks[trackIndex][clipIndex]
+        let localTime = timelineTime - clip.timelineStart
+        return localTime > Self.minimumClipDuration
+            && clip.sourceRange.duration - localTime > Self.minimumClipDuration
+    }
+
     @discardableResult
     mutating func splitAudioClip(id: UUID, at timelineTime: Double) -> Bool {
         guard let trackIndex = audioTrackIndex(of: id),
-              let clipIndex = audioTracks[trackIndex].firstIndex(where: { $0.id == id }) else { return false }
+              let clipIndex = audioTracks[trackIndex].firstIndex(where: { $0.id == id }),
+              canSplitAudioClip(trackIndex: trackIndex, clipIndex: clipIndex, at: timelineTime) else {
+            return false
+        }
         let clip = audioTracks[trackIndex][clipIndex]
         let localTime = timelineTime - clip.timelineStart
-        guard localTime > Self.minimumClipDuration,
-              clip.sourceRange.duration - localTime > Self.minimumClipDuration else { return false }
         audioTracks[trackIndex][clipIndex] = TimelineAudioClip(
             id: clip.id,
             assetID: clip.assetID,

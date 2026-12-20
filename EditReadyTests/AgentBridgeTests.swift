@@ -6,26 +6,31 @@ import Testing
 private final class BridgeEditorActions: AgentEditorActions {
     var executedCommands: [String] = []
 
-    func removeFillerWordsFromTranscript() async { executedCommands.append("fillers") }
-    func splitAtPlayhead() async { executedCommands.append("split") }
-    func deleteSelectedClip() async { executedCommands.append("delete") }
-
-    func moveSelectedClip(offset: Int) async {
-        executedCommands.append(offset < 0 ? "moveLeft" : "moveRight")
+    private func record(_ name: String) -> AgentActionOutcome {
+        executedCommands.append(name)
+        return .performed
     }
 
-    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async {
-        executedCommands.append("trim-\(edge)-\(seconds)")
+    func removeFillerWordsFromTranscript() async -> AgentActionOutcome { record("fillers") }
+    func splitAtPlayhead() async -> AgentActionOutcome { record("split") }
+    func deleteSelectedClip() async -> AgentActionOutcome { record("delete") }
+
+    func moveSelectedClip(offset: Int) async -> AgentActionOutcome {
+        record(offset < 0 ? "moveLeft" : "moveRight")
     }
 
-    func undo() async { executedCommands.append("undo") }
-    func redo() async { executedCommands.append("redo") }
-
-    func setCaptionsVisible(_ visible: Bool) {
-        executedCommands.append(visible ? "captionsOn" : "captionsOff")
+    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async -> AgentActionOutcome {
+        record("trim-\(edge)-\(seconds)")
     }
 
-    func transcribeSelectedAsset() async { executedCommands.append("transcribe") }
+    func undo() async -> AgentActionOutcome { record("undo") }
+    func redo() async -> AgentActionOutcome { record("redo") }
+
+    func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome {
+        record(visible ? "captionsOn" : "captionsOff")
+    }
+
+    func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
 }
 
 @Suite("Agent bridge")

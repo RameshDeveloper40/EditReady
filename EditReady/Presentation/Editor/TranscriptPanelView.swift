@@ -127,6 +127,7 @@ struct TranscriptPanelView: View {
                 Image(systemName: "scissors")
             }
             .buttonStyle(.plain)
+            .disabled(!viewModel.canRemovePause(pause))
             .help("Remove this pause from the timeline")
             .accessibilityLabel("Remove pause")
         }
@@ -153,6 +154,7 @@ struct TranscriptPanelView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
+        .disabled(!viewModel.canSeek(toWordID: word.id))
         .accessibilityLabel(word.text)
         .accessibilityHint("Seeks the playhead to this word")
         .contextMenu {

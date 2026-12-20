@@ -1,0 +1,124 @@
+import Foundation
+import Testing
+@testable import EditReady
+
+@MainActor
+private final class ReportAgentEditorActions: AgentEditorActions {
+    var executedCommands: [String] = []
+    var skippedReasons: [String: String] = [:]
+
+    private func record(_ name: String) -> AgentActionOutcome {
+        executedCommands.append(name)
+        if let reason = skippedReasons[name] { return .skipped(reason) }
+        return .performed
+    }
+
+    func removeFillerWordsFromTranscript() async -> AgentActionOutcome { record("fillers") }
+    func splitAtPlayhead() async -> AgentActionOutcome { record("split") }
+    func deleteSelectedClip() async -> AgentActionOutcome { record("delete") }
+    func moveSelectedClip(offset: Int) async -> AgentActionOutcome { record(offset < 0 ? "moveLeft" : "moveRight") }
+    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async -> AgentActionOutcome { record("trim") }
+    func undo() async -> AgentActionOutcome { record("undo") }
+    func redo() async -> AgentActionOutcome { record("redo") }
+    func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome { record(visible ? "captionsOn" : "captionsOff") }
+    func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
+}
+
+@Suite("Agent action report")
+@MainActor
+struct AgentActionReportTests {
+    private func makeDefaults() -> UserDefaults {
+        UserDefaults(suiteName: "AgentActionReportTests.\(UUID().uuidString)")!
+    }
+
+    private func makeViewModel(
+        actions: ReportAgentEditorActions,
+        plan: AgentPlan
+    ) -> AgentChatViewModel {
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(outcome: .plan(plan))
+        return AgentChatViewModel(
+            editor: actions,
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+    }
+
+    @Test func allSkippedPlanReportsNothingChanged() async {
+        let actions = ReportAgentEditorActions()
+        actions.skippedReasons = ["undo": "Nothing to undo.", "redo": "Nothing to redo."]
+        let plan = AgentPlan(commands: [.undo, .redo], summary: "Undid. Redid.")
+        let viewModel = makeViewModel(actions: actions, plan: plan)
+
+        await viewModel.send("undo and redo")
+
+        #expect(viewModel.messages.last?.text == "Nothing changed. Nothing to undo. Nothing to redo.")
+    }
+
+    @Test func mixedPlanReportsPerformedAndNotDone() async {
+        let actions = ReportAgentEditorActions()
+        actions.skippedReasons = ["split": "Nothing to split at the playhead."]
+        let plan = AgentPlan(commands: [.splitAtPlayhead, .showCaptions], summary: "Split. Captions.")
+        let viewModel = makeViewModel(actions: actions, plan: plan)
+
+        await viewModel.send("split and captions on")
+
+        #expect(viewModel.messages.last?.text == "Turned captions on. Not done: Nothing to split at the playhead.")
+    }
+
+    @Test func realEditorSkipsSplitOnEmptyTimeline() async {
+        let viewModel = TestHarness().makeViewModel()
+        await viewModel.load()
+
+        let outcome = await viewModel.splitAtPlayhead()
+
+        #expect(outcome == .skipped("Nothing to split at the playhead."))
+        #expect(!viewModel.canUndo)
+        viewModel.tearDown()
+    }
+
+    @Test func realEditorSkipsUndoWithoutHistory() async {
+        let viewModel = TestHarness().makeViewModel()
+        await viewModel.load()
+
+        let outcome = await viewModel.undo()
+
+        #expect(outcome == .skipped("Nothing to undo."))
+        viewModel.tearDown()
+    }
+
+    @Test func realEditorSkipsMoveAtTimelineEdge() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 1, kind: .video))
+        viewModel.selectedClipID = viewModel.timeline.clips[0].id
+
+        let moveRight = await viewModel.moveSelectedClip(offset: 1)
+        let moveLeft = await viewModel.moveSelectedClip(offset: -1)
+
+        #expect(moveRight == .skipped("The selected clip is already last."))
+        #expect(moveLeft == .skipped("The selected clip is already first."))
+        viewModel.tearDown()
+    }
+
+    @Test func realEditorReportsTrimOutcome() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 1, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+        viewModel.selectedClipID = viewModel.timeline.clips[0].id
+
+        let noChange = await viewModel.trimSelectedClip(edge: .trailing, by: 5)
+        let trimmed = await viewModel.trimSelectedClip(edge: .trailing, by: -0.2)
+
+        #expect(noChange == .skipped("The selected clip cannot be trimmed further in that direction."))
+        #expect(trimmed == .performed)
+        #expect(abs(viewModel.timeline.clips[0].duration - 0.8) < 0.001)
+        viewModel.tearDown()
+    }
+}

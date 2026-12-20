@@ -85,6 +85,7 @@ struct AgentMentionTests {
             plan: AgentPlan(commands: [.undo], summary: "Undo.")
         )
         let chat = makeChatViewModel(actions: editor, interpreter: interpreter)
+        await editor.addAssetToTimeline(MediaAsset(name: "Intro", duration: 2, kind: .video))
 
         await chat.sendWithMentions("undo @Intro", candidates: [makeMention()])
 
