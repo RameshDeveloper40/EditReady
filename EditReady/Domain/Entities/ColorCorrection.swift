@@ -35,7 +35,7 @@ nonisolated struct ColorCorrection: Equatable, Codable, Sendable {
 }
 
 extension Double {
-    func clamped(to range: ClosedRange<Double>) -> Double {
+    nonisolated func clamped(to range: ClosedRange<Double>) -> Double {
         min(max(self, range.lowerBound), range.upperBound)
     }
 }
