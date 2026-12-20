@@ -12,7 +12,7 @@ struct EditorView: View {
     @State private var isCaptionStylesPresented = false
     @State private var isExportQueuePresented = false
     @State private var isVersionsPresented = false
-    @State private var isTranscriptVisible = true
+    @State private var inspectorMode: InspectorMode = .chat
 
     init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel, agentBridge: AgentBridge) {
         _viewModel = State(initialValue: viewModel)
@@ -48,13 +48,12 @@ struct EditorView: View {
                 .frame(minWidth: 220, idealWidth: 260, maxWidth: 360)
                 editorArea
                     .frame(minWidth: 560)
-                if isTranscriptVisible {
-                    InspectorPanelView(
-                        editorViewModel: viewModel,
-                        chatViewModel: agentViewModel
-                    )
+                InspectorPanelView(
+                    editorViewModel: viewModel,
+                    chatViewModel: agentViewModel,
+                    mode: $inspectorMode
+                )
                     .frame(minWidth: 280, idealWidth: 320, maxWidth: 400)
-                }
             }
         }
         .background(ColorPalette.editorBackground)
@@ -73,12 +72,28 @@ struct EditorView: View {
                         await viewModel.importMedia(from: mediaURLs)
                     }
                     for fcpxmlURL in fcpxmlURLs {
-                        await viewModel.importFCPXML(from: fcpxmlURL)
+                        viewModel.beginFCPXMLImport(from: fcpxmlURL)
                     }
                 }
             case .failure(let error):
                 viewModel.present(error)
             }
+        }
+        .alert(
+            "Replace the current timeline?",
+            isPresented: Binding(
+                get: { viewModel.isConfirmingFCPXMLImport },
+                set: { if !$0 { viewModel.cancelFCPXMLImport() } }
+            )
+        ) {
+            Button("Import", role: .destructive) {
+                Task { await viewModel.confirmFCPXMLImport() }
+            }
+            Button("Cancel", role: .cancel) {
+                viewModel.cancelFCPXMLImport()
+            }
+        } message: {
+            Text("Importing FCPXML replaces the clips, audio and titles on the timeline. Undo can restore them.")
         }
         .sheet(isPresented: $isGenerationPresented) {
             GenerationPanelView(viewModel: viewModel)
@@ -150,10 +165,10 @@ struct EditorView: View {
                 .help("Caption styles")
                 .accessibilityIdentifier("toolbar.captionStyles")
                 Button("Transcript", systemImage: "text.bubble") {
-                    isTranscriptVisible.toggle()
+                    inspectorMode = inspectorMode == .transcript ? .chat : .transcript
                 }
-                .help("Show or hide transcript")
-                .accessibilityIdentifier("inspector.toggle")
+                .help("Show the transcript inspector")
+                .accessibilityIdentifier("toolbar.transcript")
             }
             .labelStyle(.iconOnly)
             .buttonStyle(EditorButtonStyle())

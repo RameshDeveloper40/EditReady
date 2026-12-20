@@ -39,6 +39,30 @@ final class StubMediaLibrary: MediaLibraryRepository {
 }
 
 @MainActor
+final class StubTranscriptRepository: TranscriptRepository {
+    var transcripts: [UUID: [TranscriptWord]] = [:]
+    var loadError: Error?
+    var saveError: Error?
+
+    @MainActor
+    func loadTranscripts() async throws -> [UUID: [TranscriptWord]] {
+        if let loadError { throw loadError }
+        return transcripts
+    }
+
+    @MainActor
+    func save(_ words: [TranscriptWord], for assetID: UUID) async throws {
+        if let saveError { throw saveError }
+        transcripts[assetID] = words
+    }
+
+    @MainActor
+    func deleteTranscript(for assetID: UUID) async throws {
+        transcripts[assetID] = nil
+    }
+}
+
+@MainActor
 final class StubTimelineRepository: TimelineRepository {
     var timeline: Timeline = .empty
     var saveCount = 0
@@ -63,11 +87,14 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
     var lastSpeechScript: String?
     var canvasSize: CanvasSize?
     var captionStyles: CaptionStyleSettings?
+    var exportRangeMarkers: ExportRangeMarkers?
+    var loadError: Error?
     var saveError: Error?
 
     @MainActor
     func loadProjectName() async throws -> String? {
-        projectName
+        if let loadError { throw loadError }
+        return projectName
     }
 
     @MainActor
@@ -108,6 +135,17 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
         if let saveError { throw saveError }
         canvasSize = size
     }
+
+    @MainActor
+    func loadExportRangeMarkers() async throws -> ExportRangeMarkers? {
+        exportRangeMarkers
+    }
+
+    @MainActor
+    func saveExportRangeMarkers(_ markers: ExportRangeMarkers) async throws {
+        if let saveError { throw saveError }
+        exportRangeMarkers = markers
+    }
 }
 
 @MainActor
@@ -133,6 +171,8 @@ final class StubExportService: TimelineExportService {
     var exportedCaptionStyles: [CaptionStyleSettings] = []
     var error: Error?
     var holdUntilCancelled = false
+    private(set) var maxConcurrentExports = 0
+    private var concurrentExports = 0
 
     @MainActor
     func export(
@@ -145,6 +185,9 @@ final class StubExportService: TimelineExportService {
         to url: URL,
         progressHandler: (@MainActor @Sendable (Double) -> Void)?
     ) async throws -> URL {
+        concurrentExports += 1
+        maxConcurrentExports = max(maxConcurrentExports, concurrentExports)
+        defer { concurrentExports -= 1 }
         exportedCaptionStyles.append(captionStyles)
         progressHandler?(0.5)
         progressHandler?(1)
@@ -301,6 +344,7 @@ struct TestHarness {
     let settingsRepository = StubProjectSettingsRepository()
     let shortcutSettingsRepository = StubShortcutSettingsRepository()
     let exportHistoryRepository = StubExportHistoryRepository()
+    let transcriptRepository = StubTranscriptRepository()
     let playbackService = StubPlaybackService()
     let exportService = StubExportService()
     let transcriptionService = StubTranscriptionService()
@@ -326,10 +370,12 @@ struct TestHarness {
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
             saveCanvasUseCase: SaveCanvasUseCase(settingsRepository: settingsRepository),
             saveCaptionStylesUseCase: SaveCaptionStylesUseCase(settingsRepository: settingsRepository),
+            projectSettingsRepository: settingsRepository,
             loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             timelineVersionRepository: timelineVersionRepository,
             exportHistoryRepository: exportHistoryRepository,
+            transcriptRepository: transcriptRepository,
             playbackService: playbackService,
             exportService: exportService,
             transcriptionService: transcriptionService,
@@ -359,6 +405,116 @@ struct EditorViewModelTests {
         await viewModel.load()
         #expect(viewModel.assets.count == 1)
         #expect(viewModel.timeline.clips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func startupLoadsOtherConcernsAfterProjectFailure() async {
+        let harness = TestHarness()
+        harness.settingsRepository.loadError = TestFailure()
+        harness.shortcutSettingsRepository.settings = ShortcutSettings()
+        harness.timelineVersionRepository.versions = [
+            TimelineVersion(kind: .automatic, timeline: .empty)
+        ]
+        harness.exportHistoryRepository.jobs = [
+            ExportJob(
+                destinationURL: URL(fileURLWithPath: "/tmp/kept.mp4"),
+                includeCaptions: false,
+                targetMegabytes: 0,
+                range: nil,
+                canvas: .defaultCanvas,
+                captionStyles: CaptionStyleSettings()
+            )
+        ]
+        let viewModel = harness.makeViewModel()
+
+        await viewModel.load()
+
+        #expect(viewModel.errorMessage != nil)
+        #expect(viewModel.versions.count == 1)
+        #expect(viewModel.exportQueue.jobs.count == 1)
+        #expect(harness.shortcutSettingsRepository.settings != nil)
+        viewModel.tearDown()
+    }
+
+    @Test func newProjectClearsTimelineAndTranscripts() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 2, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: 2))]
+        )
+        harness.transcriptRepository.transcripts = [
+            asset.id: [TranscriptWord(text: "one", sourceRange: TimeRange(start: 0, duration: 1))]
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+
+        await viewModel.newProject()
+
+        #expect(viewModel.timeline.isEmpty)
+        #expect(viewModel.transcripts.isEmpty)
+        #expect(viewModel.projectName == RenameProjectUseCase.defaultName)
+        #expect(harness.timelineRepository.timeline.isEmpty)
+        viewModel.tearDown()
+    }
+
+    @Test func playOnEmptyTimelineDoesNothing() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+
+        viewModel.togglePlayback()
+
+        #expect(!viewModel.isPlaying)
+        #expect(viewModel.player.rate == 0)
+        viewModel.tearDown()
+    }
+
+    @Test func removingMediaUsedByAVersionIsRefused() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 5, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.timelineVersionRepository.versions = [
+            TimelineVersion(
+                kind: .automatic,
+                timeline: Timeline(
+                    clips: [TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: 1))]
+                )
+            )
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+
+        await viewModel.removeAsset(asset)
+
+        #expect(harness.mediaLibrary.assets.count == 1)
+        #expect(viewModel.errorMessage != nil)
+        viewModel.tearDown()
+    }
+
+    @Test func missingMediaReferenceFailsPreviewGracefully() async {
+        let harness = TestHarness()
+        harness.playbackService.error = TestFailure()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+
+        await viewModel.refreshPreview()
+
+        #expect(viewModel.errorMessage == "Test failure")
+        viewModel.tearDown()
+    }
+
+    @Test func removingMediaClearsCachedWaveform() async {
+        let harness = TestHarness()
+        let audio = MediaAsset(name: "Music", duration: 5, kind: .audio)
+        harness.mediaLibrary.assets = [audio]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        #expect(viewModel.waveforms[audio.id] != nil)
+
+        await viewModel.removeAsset(audio)
+
+        #expect(viewModel.waveforms[audio.id] == nil)
         viewModel.tearDown()
     }
 
@@ -872,8 +1028,26 @@ struct EditorViewModelTests {
         viewModel.tearDown()
     }
 
-    @Test func addAudioAssetPlacesClipAtPlayhead() async {
+    @Test func addButtonRoutesAudioAssetToAudioTrack() async {
         let harness = TestHarness()
+        let audio = MediaAsset(name: "Music", duration: 5, kind: .audio)
+        let video = MediaAsset(name: "Shot", duration: 2, kind: .video)
+        harness.mediaLibrary.assets = [audio, video]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(video)
+        viewModel.seek(to: 1)
+
+        await viewModel.addAssetToTimeline(audio)
+
+        #expect(viewModel.timeline.clips.count == 1)
+        #expect(viewModel.timeline.audioTracks[0].count == 1)
+        #expect(viewModel.timeline.audioTracks[0][0].timelineStart == 1)
+        #expect(harness.timelineRepository.timeline.audioTracks[0].count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func addAudioAssetPlacesClipAtPlayhead() async {        let harness = TestHarness()
         let audio = MediaAsset(name: "Music", duration: 5, kind: .audio)
         harness.mediaLibrary.assets = [audio]
         let viewModel = harness.makeViewModel()

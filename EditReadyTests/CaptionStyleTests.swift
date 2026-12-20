@@ -1,4 +1,5 @@
 import CoreGraphics
+import AppKit
 import Foundation
 import QuartzCore
 import SwiftData
@@ -221,8 +222,44 @@ struct CaptionLayerTests {
         let bottomLayer = layers.first
         let topLayer = layers.last
         #expect((bottomLayer?.frame.minY ?? 0) < (topLayer?.frame.minY ?? 0))
-        #expect(layers.last?.animationKeys()?.contains("captionPop") == true)
-        #expect(layers.first?.animationKeys()?.contains("captionPop") == false)
+        #expect(layers.last?.sublayers?.contains { $0.animationKeys()?.contains("wordPop") == true } == true)
+        #expect(layers.first?.sublayers?.contains { $0.animationKeys()?.contains("wordPop") == true } != true)
+    }
+
+    private func cue(_ text: String, preset: CaptionStylePreset) -> CALayer? {
+        CaptionAnimation.makeCaptionLayers(
+            captions: [CaptionCue(text: text, range: TimeRange(start: 0, duration: 2))],
+            styles: CaptionStyleSettings(defaultStyle: CaptionStyle(preset: preset)),
+            renderSize: CGSize(width: 1920, height: 1080),
+            totalDuration: 5
+        ).first
+    }
+
+    @Test func outlinePresetStrokesText() {
+        let layer = cue("Outlined", preset: .outline) as? CATextLayer
+        let attributed = layer?.string as? NSAttributedString
+
+        let strokeWidth = attributed?.attribute(.strokeWidth, at: 0, effectiveRange: nil) as? Double
+        #expect((strokeWidth ?? 0) < 0)
+        #expect(layer?.backgroundColor == nil)
+    }
+
+    @Test func wordPopAnimatesEachWordSeparately() {
+        let container = cue("one two three", preset: .wordPop)
+        let wordLayers = container?.sublayers ?? []
+
+        #expect(wordLayers.count == 3)
+        let beginTimes = wordLayers.compactMap {
+            ($0.animation(forKey: "wordPop") as? CAKeyframeAnimation)?.beginTime
+        }
+        #expect(Set(beginTimes).count == 3)
+    }
+
+    @Test func backgroundPresetsKeepTheirBox() {
+        for preset in [CaptionStylePreset.classic, .bold, .boxed] {
+            let layer = cue("Boxed", preset: preset) as? CATextLayer
+            #expect(layer?.backgroundColor != nil)
+        }
     }
 
     @Test func cuesOutsideTheTimelineAreDropped() {

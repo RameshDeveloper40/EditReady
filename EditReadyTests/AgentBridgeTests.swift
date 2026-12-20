@@ -5,8 +5,12 @@ import Testing
 @MainActor
 private final class BridgeEditorActions: AgentEditorActions {
     var executedCommands: [String] = []
+    var skippedCommandNames: Set<String> = []
 
     private func record(_ name: String) -> AgentActionOutcome {
+        guard !skippedCommandNames.contains(name) else {
+            return .skipped("Not available right now.")
+        }
         executedCommands.append(name)
         return .performed
     }
@@ -153,6 +157,56 @@ struct AgentBridgeTests {
         await harness.bridge.processInbox()
 
         #expect(try readResponse(id: "request-6", harness: harness).status == .failed)
+    }
+
+    @Test func skippedCommandsAreNotReportedAsExecuted() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        harness.actions.skippedCommandNames = ["moveLeft"]
+        try writeRequest(
+            #"{"token":"\#(harness.bridge.token)","commands":[{"type":"splitAtPlayhead"},{"type":"moveSelectedClipLeft"}]}"#,
+            id: "request-7",
+            harness: harness
+        )
+
+        await harness.bridge.processInbox()
+
+        let response = try readResponse(id: "request-7", harness: harness)
+        #expect(response.status == .executed)
+        #expect(response.executedCommands == ["splitAtPlayhead"])
+        #expect(
+            response.skippedCommands
+                == [AgentBridgeResponse.SkippedCommand(type: "moveSelectedClipLeft", reason: "Not available right now.")]
+        )
+        #expect(response.message.contains("moveSelectedClipLeft (Not available right now.)"))
+    }
+
+    @Test func allSkippedCommandsAreRejectedWithReasons() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        harness.actions.skippedCommandNames = ["moveLeft"]
+        try writeRequest(
+            #"{"token":"\#(harness.bridge.token)","commands":[{"type":"moveSelectedClipLeft"}]}"#,
+            id: "request-8",
+            harness: harness
+        )
+
+        await harness.bridge.processInbox()
+
+        let response = try readResponse(id: "request-8", harness: harness)
+        #expect(response.status == .rejected)
+        #expect(response.executedCommands.isEmpty)
+        #expect(response.message.contains("Not available right now."))
+    }
+
+    @Test func standardLocationsLiveUnderEditReadyFolder() {
+        let locations = AgentBridgeLocations.standard(
+            applicationSupport: URL(fileURLWithPath: "/tmp/support")
+        )
+
+        #expect(locations.inbox.path == "/tmp/support/EditReady/Agent Bridge/inbox")
+        #expect(locations.outbox.path == "/tmp/support/EditReady/Agent Bridge/outbox")
+        #expect(locations.tokenFile.path == "/tmp/support/EditReady/Agent Bridge/token")
     }
 
     @Test func tokenPersistsAcrossInstances() throws {

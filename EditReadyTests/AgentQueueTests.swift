@@ -38,6 +38,28 @@ private struct GatedInterpreter: AgentCommandInterpreting {
     }
 }
 
+private actor CancellationProbe {
+    private(set) var sawCancellation = false
+
+    func record(cancelled: Bool) {
+        sawCancellation = cancelled
+    }
+}
+
+private struct ProbingInterpreter: AgentCommandInterpreting {
+    let gate: AsyncGate
+    let probe: CancellationProbe
+
+    func interpret(prompt: String) async throws -> AgentPlan {
+        await gate.wait()
+        await probe.record(cancelled: Task.isCancelled)
+        if Task.isCancelled {
+            throw CancellationError()
+        }
+        return AgentPlan(commands: [.splitAtPlayhead], summary: "Split at the playhead.")
+    }
+}
+
 @MainActor
 private final class QueueRecordingActions: AgentEditorActions {
     var executedCommands: [String] = []
@@ -104,6 +126,28 @@ struct AgentQueueTests {
         #expect(actions.executedCommands == ["split", "redo"])
         #expect(viewModel.queuedPrompts.isEmpty)
         #expect(!viewModel.isRunning)
+    }
+
+    @Test func stopCancelsInFlightRequest() async {
+        let gate = AsyncGate()
+        let probe = CancellationProbe()
+        let actions = QueueRecordingActions()
+        let viewModel = makeViewModel(
+            actions: actions,
+            interpreter: ProbingInterpreter(gate: gate, probe: probe)
+        )
+
+        let run = Task { await viewModel.send("first") }
+        await waitUntilRunning(viewModel)
+        viewModel.stop()
+        await gate.open()
+        await run.value
+
+        #expect(await probe.sawCancellation)
+        #expect(!viewModel.isRunning)
+        #expect(viewModel.queuedPrompts.isEmpty)
+        #expect(actions.executedCommands.isEmpty)
+        #expect(viewModel.messages.allSatisfy { $0.role != .error })
     }
 
     @Test func removingQueuedPromptSkipsIt() async {

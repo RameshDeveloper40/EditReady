@@ -44,8 +44,22 @@ nonisolated struct AgentModelConfiguration: Equatable, Sendable {
         min(max(temperature, 0), 2)
     }
 
+    var isLoopbackEndpoint: Bool {
+        guard let host = endpoint?.host()?.lowercased() else { return false }
+        return host == "localhost"
+            || host == "127.0.0.1"
+            || host == "::1"
+            || host.hasSuffix(".localhost")
+    }
+
+    var requiresAPIKey: Bool {
+        !isLoopbackEndpoint
+    }
+
     var isConfigured: Bool {
-        endpoint != nil && trimmedAPIKey != nil && trimmedModelName != nil
+        endpoint != nil
+            && trimmedModelName != nil
+            && (trimmedAPIKey != nil || !requiresAPIKey)
     }
 }
 

@@ -97,12 +97,12 @@ struct TranscriptPanelView: View {
         Menu {
             ForEach(["Speaker 1", "Speaker 2", "Speaker 3"], id: \.self) { speaker in
                 Button(speaker) {
-                    viewModel.assignSpeaker(speaker, toWordIDs: Set(run.wordIDs))
+                    Task { await viewModel.assignSpeaker(speaker, toWordIDs: Set(run.wordIDs)) }
                 }
             }
             Divider()
             Button("Clear Label") {
-                viewModel.assignSpeaker(nil, toWordIDs: Set(run.wordIDs))
+                Task { await viewModel.assignSpeaker(nil, toWordIDs: Set(run.wordIDs)) }
             }
         } label: {
             Label(run.speaker ?? "Unlabeled speaker", systemImage: "person.wave.2")

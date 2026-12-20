@@ -56,10 +56,12 @@ struct AgentChatPanelView: View {
                 Toggle("Detailed replies", isOn: $viewModel.settings.detailedReplies)
                 Divider()
                 Button("Model Settings…") { viewModel.isShowingModelSettings = true }
+                    .accessibilityIdentifier("agent.modelSettings")
             } label: {
                 Image(systemName: "gearshape")
                     .foregroundStyle(ColorPalette.textSecondary)
             }
+            .accessibilityIdentifier("agent.settingsMenu")
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()

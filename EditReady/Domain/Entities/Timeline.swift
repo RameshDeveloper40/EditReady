@@ -35,6 +35,24 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Codable, Sendable {
     }
 
     var duration: Double { sourceRange.duration }
+
+    nonisolated private enum CodingKeys: String, CodingKey {
+        case id
+        case assetID
+        case sourceRange
+        case colorCorrection
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(UUID.self, forKey: .id),
+            assetID: try container.decode(UUID.self, forKey: .assetID),
+            sourceRange: try container.decode(TimeRange.self, forKey: .sourceRange),
+            colorCorrection: try container.decodeIfPresent(ColorCorrection.self, forKey: .colorCorrection)
+                ?? .neutral
+        )
+    }
 }
 
 nonisolated struct TimelineAudioClip: Identifiable, Equatable, Codable, Sendable {
@@ -88,9 +106,9 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
-            clips: try container.decode([TimelineClip].self, forKey: .clips),
-            audioTracks: try container.decode([[TimelineAudioClip]].self, forKey: .audioTracks),
-            titles: try container.decode([MotionGraphicsTemplate].self, forKey: .titles)
+            clips: try container.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? [],
+            audioTracks: try container.decodeIfPresent([[TimelineAudioClip]].self, forKey: .audioTracks) ?? [],
+            titles: try container.decodeIfPresent([MotionGraphicsTemplate].self, forKey: .titles) ?? []
         )
     }
 
@@ -114,6 +132,58 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
 
     var isEmpty: Bool {
         clips.isEmpty && allAudioClips.isEmpty
+    }
+
+    func trimmed(to range: TimeRange?) -> Timeline {
+        guard let range, range.duration > 0 else { return self }
+        let rangeStart = range.start
+        let rangeEnd = range.end
+        var trimmedClips: [TimelineClip] = []
+        for index in clips.indices {
+            let clip = clips[index]
+            let clipRange = timelineRange(ofClipAt: index)
+            let overlapStart = max(clipRange.start, rangeStart)
+            let overlapEnd = min(clipRange.end, rangeEnd)
+            guard overlapEnd > overlapStart else { continue }
+            trimmedClips.append(
+                TimelineClip(
+                    id: clip.id,
+                    assetID: clip.assetID,
+                    sourceRange: TimeRange(
+                        start: clip.sourceRange.start + (overlapStart - clipRange.start),
+                        duration: overlapEnd - overlapStart
+                    ),
+                    colorCorrection: clip.colorCorrection
+                )
+            )
+        }
+        let trimmedAudioTracks = audioTracks.map { track in
+            track.compactMap { clip -> TimelineAudioClip? in
+                let clipRange = clip.timelineRange
+                let overlapStart = max(clipRange.start, rangeStart)
+                let overlapEnd = min(clipRange.end, rangeEnd)
+                guard overlapEnd > overlapStart else { return nil }
+                return TimelineAudioClip(
+                    id: clip.id,
+                    assetID: clip.assetID,
+                    sourceRange: TimeRange(
+                        start: clip.sourceRange.start + (overlapStart - clipRange.start),
+                        duration: overlapEnd - overlapStart
+                    ),
+                    timelineStart: overlapStart - rangeStart
+                )
+            }
+        }
+        let trimmedTitles = titles.compactMap { title -> MotionGraphicsTemplate? in
+            let overlapStart = max(title.timelineStart, rangeStart)
+            let overlapEnd = min(title.timelineRange.end, rangeEnd)
+            guard overlapEnd > overlapStart else { return nil }
+            var trimmedTitle = title
+            trimmedTitle.timelineStart = overlapStart - rangeStart
+            trimmedTitle.duration = overlapEnd - overlapStart
+            return trimmedTitle
+        }
+        return Timeline(clips: trimmedClips, audioTracks: trimmedAudioTracks, titles: trimmedTitles)
     }
 
     func index(of clipID: UUID) -> Int? {
@@ -191,9 +261,9 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
     }
 
     @discardableResult
-    mutating func splitSource(at sourceTime: Double, assetID: UUID) -> Bool {
+    mutating func split(clipID: UUID, atSourceTime sourceTime: Double) -> Bool {
         guard let index = clips.firstIndex(where: {
-            $0.assetID == assetID && $0.sourceRange.contains(sourceTime)
+            $0.id == clipID && $0.sourceRange.contains(sourceTime)
         }) else { return false }
         let clip = clips[index]
         let localTime = sourceTime - clip.sourceRange.start

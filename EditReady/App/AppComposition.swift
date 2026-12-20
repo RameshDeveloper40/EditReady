@@ -13,9 +13,16 @@ struct AppComposition {
         let mediaLibrary = SwiftDataMediaLibraryRepository(modelContext: container.mainContext)
         let timelineRepository = SwiftDataTimelineRepository(modelContext: container.mainContext)
         let timelineVersionRepository = SwiftDataTimelineVersionRepository(modelContext: container.mainContext)
+        let transcriptRepository = SwiftDataTranscriptRepository(modelContext: container.mainContext)
         let settingsRepository = SwiftDataProjectSettingsRepository(modelContext: container.mainContext)
         let shortcutSettingsRepository = UserDefaultsShortcutSettingsRepository()
         let exportHistoryRepository = UserDefaultsExportHistoryRepository()
+        let generationConfigurationStore: any GenerationConfigurationStore = inMemory
+            ? InMemoryGenerationConfigurationStore()
+            : KeychainGenerationConfigurationStore()
+        let agentModelConfigurationStore: any AgentModelConfigurationStore = inMemory
+            ? InMemoryAgentModelConfigurationStore()
+            : KeychainAgentModelConfigurationStore()
         let editor = EditorViewModel(
             importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
             loadProjectUseCase: LoadProjectUseCase(
@@ -29,17 +36,19 @@ struct AppComposition {
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
             saveCanvasUseCase: SaveCanvasUseCase(settingsRepository: settingsRepository),
             saveCaptionStylesUseCase: SaveCaptionStylesUseCase(settingsRepository: settingsRepository),
+            projectSettingsRepository: settingsRepository,
             loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase(repository: shortcutSettingsRepository),
             timelineVersionRepository: timelineVersionRepository,
             exportHistoryRepository: exportHistoryRepository,
+            transcriptRepository: transcriptRepository,
             playbackService: AVTimelinePlaybackService(mediaLibrary: mediaLibrary),
             exportService: AVTimelineExportService(mediaLibrary: mediaLibrary),
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),
             documentExportService: FileDocumentExportService(),
             thumbnailService: AVMediaThumbnailService(mediaLibrary: mediaLibrary),
             waveformService: AVWaveformService(mediaLibrary: mediaLibrary),
-            generationConfigurationStore: KeychainGenerationConfigurationStore(),
+            generationConfigurationStore: generationConfigurationStore,
             generationProviderFactory: AgentGenerationProviderFactory(
                 httpClient: URLSessionHTTPDataClient(),
                 downloadDirectory: Self.generatedMediaDirectory()
@@ -54,7 +63,7 @@ struct AppComposition {
         agentChatViewModel = AgentChatViewModel(
             editor: editor,
             memoryStore: UserDefaultsAgentMemoryStore(),
-            modelConfigurationStore: KeychainAgentModelConfigurationStore(),
+            modelConfigurationStore: agentModelConfigurationStore,
             interpreterFactory: OpenAICompatibleInterpreterFactory(
                 httpClient: URLSessionHTTPDataClient()
             )
@@ -86,6 +95,7 @@ struct AppComposition {
             TimelineAudioTrackModel.self,
             TimelineTitleModel.self,
             TimelineVersionModel.self,
+            TranscriptModel.self,
             ProjectSettingsModel.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)

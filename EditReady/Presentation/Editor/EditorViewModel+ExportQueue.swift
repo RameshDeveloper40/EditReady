@@ -3,8 +3,12 @@ import Foundation
 extension EditorViewModel {
     func loadExportHistory() async {
         do {
-            let jobs = try await exportHistoryRepository.loadJobs()
-            editExportQueue { $0 = ExportQueue(jobs: jobs) }
+            var queue = ExportQueue(jobs: try await exportHistoryRepository.loadJobs())
+            let didReconcile = queue.reconcileInterruptedJobs()
+            editExportQueue { $0 = queue }
+            if didReconcile {
+                await persistExportQueue()
+            }
         } catch {
             present(error)
         }
@@ -52,15 +56,14 @@ extension EditorViewModel {
             return
         }
         let task = Task { await self.drainExportQueue() }
-        setExportQueueTask(task)
+        let runID = beginExportQueueRun(task)
         await task.value
-        setExportQueueTask(nil)
+        endExportQueueRun(runID)
     }
 
     private func drainExportQueue() async {
-        while let job = exportQueue.nextQueuedJob() {
+        while !Task.isCancelled, let job = exportQueue.nextQueuedJob() {
             await runExportJob(job)
-            if Task.isCancelled { return }
         }
     }
 
@@ -89,6 +92,7 @@ extension EditorViewModel {
                 finished.outputURL = outputURL
             } }
             setExportState(.finished(outputURL))
+            reportIfExportMissedTarget(outputURL, target: ExportTarget(megabytes: job.targetMegabytes))
         } catch {
             let wasCancelled = Task.isCancelled || error is CancellationError
             editExportQueue { $0.update(id: job.id) { failed in

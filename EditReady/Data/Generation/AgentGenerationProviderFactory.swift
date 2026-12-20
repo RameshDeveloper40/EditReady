@@ -36,11 +36,12 @@ nonisolated struct AgentGenerationProviderFactory: GenerationProviderFactory {
             )
         }
 
+        let capabilities = configuration.supportedCapabilities
         return GenerationProviderRegistry(
-            videoProviders: [provider(for: .video)],
-            imageProviders: [provider(for: .image)],
-            musicProviders: [provider(for: .music)],
-            speechProviders: [provider(for: .speech)]
+            videoProviders: capabilities.contains(.video) ? [provider(for: .video)] : [],
+            imageProviders: capabilities.contains(.image) ? [provider(for: .image)] : [],
+            musicProviders: capabilities.contains(.music) ? [provider(for: .music)] : [],
+            speechProviders: capabilities.contains(.speech) ? [provider(for: .speech)] : []
         )
     }
 }

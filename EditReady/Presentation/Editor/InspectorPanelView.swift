@@ -13,7 +13,7 @@ struct InspectorPanelView: View {
     let editorViewModel: EditorViewModel
     let chatViewModel: AgentChatViewModel
 
-    @State private var mode: InspectorMode = .chat
+    @Binding var mode: InspectorMode
 
     var body: some View {
         VStack(spacing: 0) {

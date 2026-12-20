@@ -45,6 +45,11 @@ nonisolated struct GenerationConfiguration: Equatable, Sendable {
         let trimmed = modelIDs[capability]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? nil : trimmed
     }
+
+    var supportedCapabilities: Set<GenerationCapability> {
+        let configured = Set(modelIDs.keys.filter { modelID(for: $0) != nil })
+        return configured.isEmpty ? Set(GenerationCapability.allCases) : configured
+    }
 }
 
 nonisolated protocol GenerationConfigurationStore {

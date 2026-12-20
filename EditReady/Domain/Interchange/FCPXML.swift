@@ -4,10 +4,20 @@ nonisolated struct FCPXMLImportedClip: Equatable, Sendable {
     let mediaURL: URL
     let sourceStart: Double
     let duration: Double
+    let timelineStart: Double
+}
+
+nonisolated struct FCPXMLImportedAudioClip: Equatable, Sendable {
+    let mediaURL: URL
+    let sourceStart: Double
+    let duration: Double
+    let timelineStart: Double
+    let lane: Int
 }
 
 nonisolated struct FCPXMLImportResult: Equatable, Sendable {
     let clips: [FCPXMLImportedClip]
+    let audioClips: [FCPXMLImportedAudioClip]
     let unsupportedElements: [String]
     let frameRate: Double?
 }
@@ -140,6 +150,7 @@ nonisolated enum FCPXML {
         }
 
         var clips: [FCPXMLImportedClip] = []
+        var audioClips: [FCPXMLImportedAudioClip] = []
         var unsupported = delegate.unsupportedElements
         for record in delegate.clipRecords {
             guard let asset = delegate.assets[record.ref] else {
@@ -153,19 +164,33 @@ nonisolated enum FCPXML {
                 unsupported.insert("zero-length clip")
                 continue
             }
-            clips.append(
-                FCPXMLImportedClip(
-                    mediaURL: asset.url,
-                    sourceStart: sourceStart,
-                    duration: min(duration, availableDuration)
+            if let lane = record.lane {
+                audioClips.append(
+                    FCPXMLImportedAudioClip(
+                        mediaURL: asset.url,
+                        sourceStart: sourceStart,
+                        duration: min(duration, availableDuration),
+                        timelineStart: record.offset,
+                        lane: lane
+                    )
                 )
-            )
+            } else {
+                clips.append(
+                    FCPXMLImportedClip(
+                        mediaURL: asset.url,
+                        sourceStart: sourceStart,
+                        duration: min(duration, availableDuration),
+                        timelineStart: record.offset
+                    )
+                )
+            }
         }
-        guard !clips.isEmpty else {
+        guard !clips.isEmpty || !audioClips.isEmpty else {
             throw FCPXMLError.noClips
         }
         return FCPXMLImportResult(
             clips: clips,
+            audioClips: audioClips,
             unsupportedElements: unsupported.sorted(),
             frameRate: delegate.frameRate
         )
@@ -191,6 +216,8 @@ private nonisolated struct FCPXMLClipRecord {
     let ref: String
     let start: Double
     let duration: Double?
+    let offset: Double
+    let lane: Int?
 }
 
 private nonisolated final class FCPXMLImportDelegate: NSObject, XMLParserDelegate {
@@ -240,10 +267,6 @@ private nonisolated final class FCPXMLImportDelegate: NSObject, XMLParserDelegat
             spineDepth += 1
         case "asset-clip":
             guard spineDepth == 1 else { return }
-            if attributeDict["lane"] != nil {
-                unsupportedElements.insert("connected clip")
-                return
-            }
             guard let ref = attributeDict["ref"],
                   let start = attributeDict["start"].flatMap(FCPXML.seconds(from:)) else {
                 unsupportedElements.insert("clip without source range")
@@ -253,7 +276,9 @@ private nonisolated final class FCPXMLImportDelegate: NSObject, XMLParserDelegat
                 FCPXMLClipRecord(
                     ref: ref,
                     start: start,
-                    duration: attributeDict["duration"].flatMap(FCPXML.seconds(from:))
+                    duration: attributeDict["duration"].flatMap(FCPXML.seconds(from:)),
+                    offset: attributeDict["offset"].flatMap(FCPXML.seconds(from:)) ?? 0,
+                    lane: attributeDict["lane"].flatMap(Int.init)
                 )
             )
         default:

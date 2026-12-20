@@ -56,6 +56,17 @@ final class TimelineClipModel {
 }
 
 @Model
+final class TranscriptModel {
+    var assetID: UUID
+    var wordsData: Data
+
+    init(assetID: UUID, wordsData: Data) {
+        self.assetID = assetID
+        self.wordsData = wordsData
+    }
+}
+
+@Model
 final class ProjectSettingsModel {
     var identifier: String
     var projectName: String
@@ -63,6 +74,8 @@ final class ProjectSettingsModel {
     var canvasWidth: Int = 1920
     var canvasHeight: Int = 1080
     var captionStylesData: Data = Data()
+    var exportInPoint: Double?
+    var exportOutPoint: Double?
 
     init(
         identifier: String,
@@ -70,7 +83,9 @@ final class ProjectSettingsModel {
         lastSpeechScript: String = "",
         canvasWidth: Int = 1920,
         canvasHeight: Int = 1080,
-        captionStylesData: Data = Data()
+        captionStylesData: Data = Data(),
+        exportInPoint: Double? = nil,
+        exportOutPoint: Double? = nil
     ) {
         self.identifier = identifier
         self.projectName = projectName
@@ -78,6 +93,8 @@ final class ProjectSettingsModel {
         self.canvasWidth = canvasWidth
         self.canvasHeight = canvasHeight
         self.captionStylesData = captionStylesData
+        self.exportInPoint = exportInPoint
+        self.exportOutPoint = exportOutPoint
     }
 }
 

@@ -14,14 +14,13 @@ extension EditorViewModel {
         transcriptPauses.first { $0.followingWordID == wordID }
     }
 
-    func assignSpeaker(_ speaker: String?, toWordIDs wordIDs: Set<UUID>) {
+    func assignSpeaker(_ speaker: String?, toWordIDs wordIDs: Set<UUID>) async {
         guard let transcriptAssetID,
               let words = transcripts[transcriptAssetID],
               !wordIDs.isEmpty else { return }
-        setTranscriptWords(
-            AssignSpeakerUseCase().execute(words: words, wordIDs: wordIDs, speaker: speaker),
-            for: transcriptAssetID
-        )
+        let updated = AssignSpeakerUseCase().execute(words: words, wordIDs: wordIDs, speaker: speaker)
+        setTranscriptWords(updated, for: transcriptAssetID)
+        await persistTranscript(updated, for: transcriptAssetID)
     }
 
     func canSeek(toWordID wordID: UUID) -> Bool {

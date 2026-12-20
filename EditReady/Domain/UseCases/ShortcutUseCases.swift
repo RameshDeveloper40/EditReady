@@ -15,6 +15,41 @@ nonisolated struct DetectShortcutConflictsUseCase {
     }
 }
 
+nonisolated enum ShortcutValidationError: LocalizedError, Equatable {
+    case missingModifier
+    case conflict(action: EditorShortcutAction)
+
+    var errorDescription: String? {
+        switch self {
+        case .missingModifier:
+            return "Shortcuts need at least one modifier key (⌘, ⌥, ⌃ or ⇧) unless they are a space or arrow key."
+        case .conflict(let action):
+            return "\(action.title) already uses that shortcut. Choose another key or reset the other action first."
+        }
+    }
+}
+
+nonisolated struct ValidateShortcutBindingUseCase {
+    static let allowedUnmodifiedKeys: Set<ShortcutKey> = [
+        .space, .leftArrow, .rightArrow, .upArrow, .downArrow, .returnKey, .delete, .tab
+    ]
+
+    func execute(
+        _ binding: ShortcutBinding,
+        for action: EditorShortcutAction,
+        settings: ShortcutSettings
+    ) throws {
+        guard !binding.modifiers.isEmpty || Self.allowedUnmodifiedKeys.contains(binding.key) else {
+            throw ShortcutValidationError.missingModifier
+        }
+        if let conflictingAction = EditorShortcutAction.allCases.first(where: {
+            $0 != action && settings.binding(for: $0) == binding
+        }) {
+            throw ShortcutValidationError.conflict(action: conflictingAction)
+        }
+    }
+}
+
 nonisolated struct LoadShortcutSettingsUseCase {
     private let repository: any ShortcutSettingsRepository
 

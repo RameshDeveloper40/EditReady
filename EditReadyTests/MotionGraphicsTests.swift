@@ -195,10 +195,11 @@ struct MotionGraphicsExportTests {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         let (image, _) = try await generator.image(at: CMTime(seconds: 0.3, preferredTimescale: 600))
-        #expect(containsRedPixel(image))
+        let redRow = try #require(redPixelAverageRow(image))
+        #expect(redRow > 0.5)
     }
 
-    private func containsRedPixel(_ image: CGImage) -> Bool {
+    private func redPixelAverageRow(_ image: CGImage) -> Double? {
         let width = image.width
         let height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -210,14 +211,43 @@ struct MotionGraphicsExportTests {
             bytesPerRow: width * 4,
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return false }
+        ) else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var rows: [Int] = []
         for index in stride(from: 0, to: pixels.count, by: 4) {
             if pixels[index] > 150, pixels[index + 1] < 100, pixels[index + 2] < 100 {
-                return true
+                rows.append((index / 4) / width)
             }
         }
-        return false
+        guard !rows.isEmpty else { return nil }
+        return Double(rows.reduce(0, +)) / Double(rows.count) / Double(height)
+    }
+}
+
+@Suite("Motion graphics geometry")
+struct MotionGraphicsGeometryTests {
+    private let size = CGSize(width: 1920, height: 1080)
+
+    @Test func previewFramesMirrorExportFrames() {
+        for style in MotionGraphicsStyle.allCases {
+            let export = MotionGraphicsLayout.frames(for: style, in: size)
+            let preview = MotionGraphicsLayout.displayFrames(for: style, in: size)
+            #expect(preview.accentBar == mirrored(export.accentBar))
+            #expect(preview.headline == mirrored(export.headline))
+            #expect(preview.subheadline == mirrored(export.subheadline))
+        }
+    }
+
+    @Test func centeredTitleKeepsHeadlineAboveSubheadline() {
+        let export = MotionGraphicsLayout.frames(for: .title, in: size)
+        let preview = MotionGraphicsLayout.displayFrames(for: .title, in: size)
+
+        #expect(export.headline.minY > export.subheadline.minY)
+        #expect(preview.headline.minY < preview.subheadline.minY)
+    }
+
+    private func mirrored(_ rect: CGRect) -> CGRect {
+        CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height)
     }
 }
 

@@ -3,6 +3,7 @@ import SwiftUI
 struct AgentModelSettingsView: View {
     @Bindable var viewModel: AgentChatViewModel
     @Environment(\.dismiss) private var dismiss
+    @State private var draft = AgentModelConfiguration.empty
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -29,6 +30,13 @@ struct AgentModelSettingsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ColorPalette.border))
                     .accessibilityIdentifier("agent.apiKey")
+                Text(
+                    draft.requiresAPIKey
+                        ? "Required for remote endpoints."
+                        : "Optional for a local endpoint such as localhost."
+                )
+                .font(Typography.caption())
+                .foregroundStyle(ColorPalette.textSecondary)
             }
 
             temperatureSection
@@ -45,7 +53,11 @@ struct AgentModelSettingsView: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(EditorButtonStyle())
-                Button("Save") { viewModel.saveModelSettings() }
+                    .accessibilityIdentifier("agent.cancelModelSettings")
+                Button("Save") {
+                    viewModel.modelConfiguration = draft
+                    viewModel.saveModelSettings()
+                }
                     .buttonStyle(EditorButtonStyle(prominent: true))
                     .accessibilityIdentifier("agent.saveModelSettings")
             }
@@ -53,6 +65,7 @@ struct AgentModelSettingsView: View {
         .padding(18)
         .frame(width: 460)
         .background(ColorPalette.panelBackground)
+        .onAppear { draft = viewModel.modelConfiguration }
     }
 
     private var temperatureSection: some View {
@@ -62,11 +75,11 @@ struct AgentModelSettingsView: View {
                     .font(Typography.sectionHeader())
                     .foregroundStyle(ColorPalette.textSecondary)
                 Spacer()
-                Text(String(format: "%.1f", viewModel.modelConfiguration.normalizedTemperature))
+                Text(String(format: "%.1f", draft.normalizedTemperature))
                     .font(Typography.mono())
                     .foregroundStyle(ColorPalette.textPrimary)
             }
-            Slider(value: $viewModel.modelConfiguration.temperature, in: 0...2, step: 0.1)
+            Slider(value: $draft.temperature, in: 0...2, step: 0.1)
                 .tint(ColorPalette.accent)
                 .accessibilityIdentifier("agent.temperature")
         }
@@ -141,22 +154,22 @@ struct AgentModelSettingsView: View {
 
     private var endpointBinding: Binding<String> {
         Binding(
-            get: { viewModel.modelConfiguration.endpointURL ?? "" },
-            set: { viewModel.modelConfiguration.endpointURL = $0 }
+            get: { draft.endpointURL ?? "" },
+            set: { draft.endpointURL = $0 }
         )
     }
 
     private var modelBinding: Binding<String> {
         Binding(
-            get: { viewModel.modelConfiguration.modelName ?? "" },
-            set: { viewModel.modelConfiguration.modelName = $0 }
+            get: { draft.modelName ?? "" },
+            set: { draft.modelName = $0 }
         )
     }
 
     private var apiKeyBinding: Binding<String> {
         Binding(
-            get: { viewModel.modelConfiguration.apiKey ?? "" },
-            set: { viewModel.modelConfiguration.apiKey = $0 }
+            get: { draft.apiKey ?? "" },
+            set: { draft.apiKey = $0 }
         )
     }
 }

@@ -116,6 +116,20 @@ nonisolated struct ExportQueue: Equatable, Sendable, Codable {
         jobs.removeAll { $0.state.isTerminal }
     }
 
+    @discardableResult
+    mutating func reconcileInterruptedJobs(
+        reason: String = "The export was interrupted when the app closed."
+    ) -> Bool {
+        var didChange = false
+        for index in jobs.indices where jobs[index].state == .running {
+            jobs[index].state = .failed
+            jobs[index].errorMessage = reason
+            jobs[index].progress = 0
+            didChange = true
+        }
+        return didChange
+    }
+
     func makeRetry(of job: ExportJob, at date: Date = Date()) -> ExportJob {
         ExportJob(
             destinationURL: job.destinationURL,

@@ -18,9 +18,9 @@ struct AVTimelineExportService: TimelineExportService {
         to url: URL,
         progressHandler: (@MainActor @Sendable (Double) -> Void)?
     ) async throws -> URL {
-        let composition = try await builder.makeComposition(for: timeline)
+        let built = try await builder.makeComposition(for: timeline)
         let videoComposition = try await makeVideoComposition(
-            for: composition,
+            for: built,
             timeline: timeline,
             captions: captions,
             captionStyles: captionStyles,
@@ -28,7 +28,7 @@ struct AVTimelineExportService: TimelineExportService {
         )
         do {
             return try await runExport(
-                composition: composition,
+                composition: built.composition,
                 videoComposition: videoComposition,
                 range: range,
                 fileLengthLimit: target.fileLengthLimit,
@@ -36,9 +36,13 @@ struct AVTimelineExportService: TimelineExportService {
                 progressHandler: progressHandler
             )
         } catch {
-            guard target.fileLengthLimit != nil else { throw error }
+            if error is CancellationError || Task.isCancelled {
+                throw CancellationError()
+            }
+            guard target.fileLengthLimit != nil,
+                  Self.isFileLengthLimitFailure(error) else { throw error }
             return try await runExport(
-                composition: composition,
+                composition: built.composition,
                 videoComposition: videoComposition,
                 range: range,
                 fileLengthLimit: nil,
@@ -46,6 +50,18 @@ struct AVTimelineExportService: TimelineExportService {
                 progressHandler: progressHandler
             )
         }
+    }
+
+    nonisolated static func isFileLengthLimitFailure(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == AVFoundationErrorDomain,
+           nsError.code == AVError.maximumFileSizeReached.rawValue {
+            return true
+        }
+        guard let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError else {
+            return false
+        }
+        return isFileLengthLimitFailure(underlying)
     }
 
     private func runExport(
@@ -90,7 +106,7 @@ struct AVTimelineExportService: TimelineExportService {
     }
 
     private func makeVideoComposition(
-        for composition: AVComposition,
+        for built: BuiltComposition,
         timeline: Timeline,
         captions: [CaptionCue],
         captionStyles: CaptionStyleSettings,
@@ -103,13 +119,14 @@ struct AVTimelineExportService: TimelineExportService {
                 captionStyles: captionStyles,
                 titles: timeline.titles,
                 renderSize: CGSize(width: canvas.width, height: canvas.height),
-                totalDuration: composition.duration.seconds
+                totalDuration: built.composition.duration.seconds
             )
             : nil
         return try await ColorVideoComposition.makeVideoComposition(
-            for: composition,
+            for: built.composition,
             timeline: timeline,
             canvas: canvas,
+            videoTransforms: built.videoTransforms,
             animationTool: overlayTool
         )
     }

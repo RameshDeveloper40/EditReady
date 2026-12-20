@@ -12,6 +12,7 @@ final class StubHTTPDataClient: HTTPDataClient, Sendable {
     struct RecordedResponse: Sendable {
         let data: Data
         let statusCode: Int
+        let headers: [String: String]
     }
 
     private struct State: Sendable {
@@ -29,9 +30,11 @@ final class StubHTTPDataClient: HTTPDataClient, Sendable {
         enqueue(data: Data(json.utf8), statusCode: statusCode)
     }
 
-    func enqueue(data: Data, statusCode: Int = 200) {
+    func enqueue(data: Data, statusCode: Int = 200, headers: [String: String] = [:]) {
         state.withLock {
-            $0.queuedResponses.append(RecordedResponse(data: data, statusCode: statusCode))
+            $0.queuedResponses.append(
+                RecordedResponse(data: data, statusCode: statusCode, headers: headers)
+            )
         }
     }
 
@@ -46,7 +49,7 @@ final class StubHTTPDataClient: HTTPDataClient, Sendable {
                 url: url,
                 statusCode: response.statusCode,
                 httpVersion: nil,
-                headerFields: nil
+                headerFields: response.headers
               ) else {
             throw StubHTTPError.invalidResponse
         }
@@ -196,12 +199,83 @@ struct AgentGenerationProviderTests {
         let client = StubHTTPDataClient()
         client.enqueue(json: queuedRequestJSON)
         client.enqueue(json: #"{"status":"COMPLETED"}"#)
-        client.enqueue(json: #"{"status":"ok"}"#)
+        client.enqueue(json: #"{"message":"ok"}"#)
 
         await #expect(throws: AgentGenerationError.noArtifactURL) {
             try await makeProvider(downloadDirectory: makeDownloadDirectory(), client: client)
                 .generateVideo(VideoGenerationRequest(prompt: "x"))
         }
+    }
+
+    @Test func statusOnlyJobCompletesFromStatusPayload() async throws {
+        let directory = makeDownloadDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = StubHTTPDataClient()
+        client.enqueue(json: #"{"status_url":"https://agent.example.com/requests/r2/status"}"#)
+        client.enqueue(
+            json: #"{"status":"COMPLETED","video":{"url":"https://cdn.example.com/status-only.mp4"}}"#
+        )
+        client.enqueue(data: Data("status-only-bytes".utf8))
+
+        let artifact = try await makeProvider(downloadDirectory: directory, client: client)
+            .generateVideo(VideoGenerationRequest(prompt: "x"))
+
+        #expect(artifact.fileURL.pathExtension == "mp4")
+        #expect(try Data(contentsOf: artifact.fileURL) == Data("status-only-bytes".utf8))
+        #expect(client.requests.count == 3)
+    }
+
+    @Test func responseOnlyJobPollsUntilArtifact() async throws {
+        let directory = makeDownloadDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = StubHTTPDataClient()
+        client.enqueue(json: #"{"response_url":"https://agent.example.com/requests/r3"}"#)
+        client.enqueue(json: #"{"status":"IN_PROGRESS"}"#)
+        client.enqueue(json: #"{"status":"COMPLETED","video":{"url":"https://cdn.example.com/response-only.mp4"}}"#)
+        client.enqueue(data: Data("response-only-bytes".utf8))
+
+        let artifact = try await makeProvider(downloadDirectory: directory, client: client)
+            .generateVideo(VideoGenerationRequest(prompt: "x"))
+
+        #expect(artifact.fileURL.pathExtension == "mp4")
+        #expect(client.requests.count == 4)
+    }
+
+    @Test func pollingTimesOutAndReportsFailure() async {
+        let client = StubHTTPDataClient()
+        client.enqueue(json: queuedRequestJSON)
+        client.enqueue(json: #"{"status":"IN_PROGRESS"}"#)
+        let provider = AgentGenerationProvider(
+            configuration: AgentProviderConfiguration(
+                serviceName: "Test Agent",
+                endpointURL: URL(fileURLWithPath: "/tmp/agent-endpoint")
+            ),
+            httpClient: client,
+            downloadDirectory: makeDownloadDirectory(),
+            pollInterval: .milliseconds(1),
+            pollTimeout: .zero
+        )
+
+        await #expect(throws: AgentGenerationError.generationTimedOut) {
+            try await provider.generateVideo(VideoGenerationRequest(prompt: "x"))
+        }
+    }
+
+    @Test func downloadSendsAuthAndUsesContentType() async throws {
+        let directory = makeDownloadDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = StubHTTPDataClient()
+        client.enqueue(json: #"{"images":[{"url":"https://cdn.example.com/media?id=1"}]}"#)
+        client.enqueue(
+            data: Data("image-bytes".utf8),
+            headers: ["Content-Type": "image/png"]
+        )
+
+        let artifact = try await makeProvider(downloadDirectory: directory, client: client)
+            .generateImage(ImageGenerationRequest(prompt: "x"))
+
+        #expect(artifact.fileURL.pathExtension == "png")
+        #expect(client.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer test-key")
     }
 
     @Test func failedDownloadSurfacesError() async {
@@ -270,21 +344,36 @@ struct AgentGenerationProviderFactoryTests {
         #expect(!registry.hasProviders(for: .video))
     }
 
-    @Test func configuredEndpointBuildsEveryCapability() throws {
+    @Test func configuredEndpointAdvertisesOnlyConfiguredCapabilities() throws {
         let registry = makeFactory().makeRegistry(
             configuration: GenerationConfiguration(
                 serviceName: "Studio Agent",
                 baseURL: "https://agent.example.com/generate",
                 apiKey: "key",
-                modelIDs: [.video: "video-model"]
+                modelIDs: [.video: "video-model", .image: "image-model"]
+            )
+        )
+
+        #expect(registry.hasProviders(for: .video))
+        #expect(registry.hasProviders(for: .image))
+        #expect(!registry.hasProviders(for: .music))
+        #expect(!registry.hasProviders(for: .speech))
+        #expect(registry.availableProviderNames(for: .video) == ["Studio Agent"])
+        #expect(try registry.videoProvider().providerName == "Studio Agent")
+    }
+
+    @Test func configuredEndpointWithoutModelsAdvertisesEveryCapability() throws {
+        let registry = makeFactory().makeRegistry(
+            configuration: GenerationConfiguration(
+                serviceName: "Studio Agent",
+                baseURL: "https://agent.example.com/generate",
+                apiKey: "key"
             )
         )
 
         for capability in GenerationCapability.allCases {
             #expect(registry.hasProviders(for: capability))
-            #expect(registry.availableProviderNames(for: capability) == ["Studio Agent"])
         }
-        #expect(try registry.videoProvider().providerName == "Studio Agent")
     }
 
     @Test func unnamedAgentFallsBackToHost() {

@@ -25,9 +25,20 @@ extension EditorViewModel {
     }
 
     func assignShortcut(_ binding: ShortcutBinding, to action: EditorShortcutAction) async {
+        do {
+            try ValidateShortcutBindingUseCase().execute(binding, for: action, settings: shortcutSettings)
+        } catch {
+            shortcutValidationMessage = error.localizedDescription
+            return
+        }
+        shortcutValidationMessage = nil
         var updated = shortcutSettings
         updated.setBinding(binding, for: action)
         await persistShortcutSettings(updated)
+    }
+
+    func clearShortcutValidationMessage() {
+        shortcutValidationMessage = nil
     }
 
     func resetShortcut(for action: EditorShortcutAction) async {

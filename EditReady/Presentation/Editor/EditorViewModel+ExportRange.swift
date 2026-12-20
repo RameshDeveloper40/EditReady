@@ -10,15 +10,38 @@ extension EditorViewModel {
         return TimeRange(start: start, duration: end - start)
     }
 
-    func markInAtPlayhead() {
+    func markInAtPlayhead() async {
         exportRange.markIn(at: playheadSeconds, timelineDuration: timeline.duration)
+        await persistExportRangeMarkers()
     }
 
-    func markOutAtPlayhead() {
+    func markOutAtPlayhead() async {
         exportRange.markOut(at: playheadSeconds, timelineDuration: timeline.duration)
+        await persistExportRangeMarkers()
     }
 
-    func clearExportRange() {
+    func clearExportRange() async {
         exportRange.clear()
+        await persistExportRangeMarkers()
+    }
+
+    func loadExportRangeMarkers() async {
+        do {
+            guard let markers = try await projectSettingsRepository.loadExportRangeMarkers() else { return }
+            exportRange.inPoint = markers.inPoint
+            exportRange.outPoint = markers.outPoint
+        } catch {
+            present(error)
+        }
+    }
+
+    private func persistExportRangeMarkers() async {
+        do {
+            try await projectSettingsRepository.saveExportRangeMarkers(
+                ExportRangeMarkers(inPoint: exportRange.inPoint, outPoint: exportRange.outPoint)
+            )
+        } catch {
+            present(error)
+        }
     }
 }

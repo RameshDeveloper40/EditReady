@@ -15,7 +15,7 @@ extension EditorViewModel {
             }
             var candidate = timeline
             var splitCount = 0
-            for cut in cuts.sorted(by: >) where candidate.splitSource(at: cut, assetID: clip.assetID) {
+            for cut in cuts.sorted(by: >) where candidate.split(clipID: clip.id, atSourceTime: cut) {
                 splitCount += 1
             }
             guard splitCount > 0 else {

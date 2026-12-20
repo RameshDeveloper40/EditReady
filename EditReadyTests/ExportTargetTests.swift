@@ -14,12 +14,32 @@ struct ExportTargetTests {
         let target = ExportTarget(megabytes: 25)
         let expected: Int64 = 25 * 1024 * 1024
         #expect(target.fileLengthLimit == expected, "actual \(String(describing: target.fileLengthLimit))")
-        #expect(target.label == "Target 25 MB")
+        #expect(target.label == "Max 25 MB")
     }
 
     @Test func nonPositiveFallsBackToQuality() {
         #expect(ExportTarget(megabytes: 0) == .quality)
         #expect(ExportTarget(megabytes: -5) == .quality)
+    }
+
+    @Test func onlyFileLengthErrorsTriggerUnlimitedRetry() {
+        let limitError = NSError(
+            domain: AVFoundationErrorDomain,
+            code: AVError.maximumFileSizeReached.rawValue
+        )
+        #expect(AVTimelineExportService.isFileLengthLimitFailure(limitError))
+        #expect(
+            !AVTimelineExportService.isFileLengthLimitFailure(
+                NSError(domain: AVFoundationErrorDomain, code: AVError.exportFailed.rawValue)
+            )
+        )
+        #expect(!AVTimelineExportService.isFileLengthLimitFailure(CancellationError()))
+        let wrapped = NSError(
+            domain: "Wrapped",
+            code: 1,
+            userInfo: [NSUnderlyingErrorKey: limitError]
+        )
+        #expect(AVTimelineExportService.isFileLengthLimitFailure(wrapped))
     }
 }
 
@@ -44,6 +64,28 @@ struct ExportTargetEditorFlowTests {
         await viewModel.exportVideo(to: URL(fileURLWithPath: "/tmp/out.mp4"))
 
         #expect(harness.exportService.exportedTargets.last?.megabytes == 25)
+        viewModel.tearDown()
+    }
+
+    @Test func oversizedExportIsReported() async throws {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "Clip", duration: 5, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: 5))]
+        )
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        viewModel.exportTargetMegabytes = 1
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(count: 2 * 1024 * 1024).write(to: url)
+
+        await viewModel.exportVideo(to: url)
+
+        #expect(viewModel.errorMessage?.contains("larger than the 1 MB maximum") == true)
         viewModel.tearDown()
     }
 

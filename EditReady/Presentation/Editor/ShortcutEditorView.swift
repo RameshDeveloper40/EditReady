@@ -13,6 +13,12 @@ struct ShortcutEditorView: View {
             header
             presetPicker
             searchField
+            if let validationMessage = viewModel.shortcutValidationMessage {
+                Text(validationMessage)
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.playhead)
+                    .accessibilityIdentifier("shortcuts.validation")
+            }
             if !viewModel.shortcutConflicts.isEmpty {
                 conflictBanner
             }
@@ -137,6 +143,7 @@ struct ShortcutEditorView: View {
             Button(recordingAction == action ? "Press keys…" : viewModel.shortcutBinding(for: action).displayName) {
                 recordingAction = action
                 isRecorderFocused = true
+                viewModel.clearShortcutValidationMessage()
             }
             .buttonStyle(EditorButtonStyle(prominent: recordingAction == action))
             .accessibilityIdentifier("shortcuts.binding.\(action.rawValue)")

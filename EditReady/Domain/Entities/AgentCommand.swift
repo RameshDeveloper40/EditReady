@@ -59,11 +59,13 @@ nonisolated struct AgentPlan: Equatable, Sendable {
     let summary: String
 }
 
-nonisolated struct UnsupportedAgentRequest: LocalizedError {
-    let prompt: String
+nonisolated enum AgentCapabilities {
+    static let reply = "I can't do that yet. I can: remove filler words, split at the playhead, delete, move or trim the selected clip, turn captions on or off, transcribe the selected media, undo and redo."
+}
 
+nonisolated struct UnsupportedAgentRequest: LocalizedError {
     var errorDescription: String? {
-        "I can't do that yet. Try: remove filler words, split at playhead, delete clip, move clip left, trim 2 seconds, captions on, transcribe or undo."
+        AgentCapabilities.reply
     }
 }
 
@@ -107,7 +109,7 @@ nonisolated struct InterpretAgentCommandUseCase {
         }
 
         guard !commands.isEmpty else {
-            throw UnsupportedAgentRequest(prompt: prompt)
+            throw UnsupportedAgentRequest()
         }
         return AgentPlan(commands: commands, summary: AgentCommandSummary.make(for: commands))
     }

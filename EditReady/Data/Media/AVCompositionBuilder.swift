@@ -11,13 +11,19 @@ enum MediaCompositionError: LocalizedError {
     }
 }
 
+nonisolated struct BuiltComposition {
+    let composition: AVMutableComposition
+    let videoTransforms: [ClipVideoTransform]
+}
+
 struct AVCompositionBuilder {
     let mediaLibrary: any MediaLibraryRepository
 
-    func makeComposition(for timeline: Timeline) async throws -> AVMutableComposition {
+    func makeComposition(for timeline: Timeline) async throws -> BuiltComposition {
         let composition = AVMutableComposition()
         var videoTrack: AVMutableCompositionTrack?
         var audioTrack: AVMutableCompositionTrack?
+        var videoTransforms: [ClipVideoTransform] = []
         var cursor = CMTime.zero
         for clip in timeline.clips {
             let url = try await mediaLibrary.url(for: clip.assetID)
@@ -34,8 +40,14 @@ struct AVCompositionBuilder {
                         withMediaType: .video,
                         preferredTrackID: kCMPersistentTrackID_Invalid
                     )
-                    videoTrack?.preferredTransform = try await track.load(.preferredTransform)
                 }
+                videoTransforms.append(
+                    ClipVideoTransform(
+                        range: TimeRange(start: cursor.seconds, duration: sourceRange.duration.seconds),
+                        preferredTransform: try await track.load(.preferredTransform),
+                        naturalSize: try await track.load(.naturalSize)
+                    )
+                )
                 try videoTrack?.insertTimeRange(sourceRange, of: track, at: cursor)
             }
             if let track = try await asset.loadTracks(withMediaType: .audio).first {
@@ -71,7 +83,7 @@ struct AVCompositionBuilder {
                 )
             }
         }
-        return composition
+        return BuiltComposition(composition: composition, videoTransforms: videoTransforms)
     }
 }
 

@@ -5,7 +5,7 @@ struct MotionGraphicsPreviewView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let frames = MotionGraphicsLayout.frames(for: template.style, in: proxy.size)
+            let frames = MotionGraphicsLayout.displayFrames(for: template.style, in: proxy.size)
             let headlineSize = max(10, frames.headline.height * 0.55)
             let subheadlineSize = max(8, frames.subheadline.height * 0.5)
             ZStack(alignment: .topLeading) {

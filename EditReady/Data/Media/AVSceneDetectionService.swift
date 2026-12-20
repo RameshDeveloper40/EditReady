@@ -4,8 +4,6 @@ import Foundation
 
 struct AVSceneDetectionService: SceneDetectionService {
     private let mediaLibrary: any MediaLibraryRepository
-    private let samplesPerSecond = 4.0
-    private let cutThreshold = 0.12
 
     init(mediaLibrary: any MediaLibraryRepository) {
         self.mediaLibrary = mediaLibrary
@@ -13,6 +11,21 @@ struct AVSceneDetectionService: SceneDetectionService {
 
     func detectSceneCuts(in assetID: UUID) async throws -> [Double] {
         let url = try await mediaLibrary.url(for: assetID)
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        return try await Self.sampleCuts(
+            in: url,
+            samplesPerSecond: 4,
+            cutThreshold: 0.12
+        )
+    }
+
+    @concurrent
+    nonisolated private static func sampleCuts(
+        in url: URL,
+        samplesPerSecond: Double,
+        cutThreshold: Double
+    ) async throws -> [Double] {
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
         guard duration > 0 else { return [] }
@@ -29,6 +42,7 @@ struct AVSceneDetectionService: SceneDetectionService {
         var previousColor: AverageColor?
         var cuts: [Double] = []
         for index in 0..<sampleCount {
+            try Task.checkCancellation()
             let time = sampleSpacing * Double(index)
             let image = try await generator.image(
                 at: CMTime(seconds: time, preferredTimescale: 600)
@@ -42,7 +56,7 @@ struct AVSceneDetectionService: SceneDetectionService {
         return cuts
     }
 
-    private func averageColor(of image: CIImage, context: CIContext) -> AverageColor {
+    nonisolated private static func averageColor(of image: CIImage, context: CIContext) -> AverageColor {
         let extent = image.extent
         guard !extent.isEmpty else { return AverageColor(red: 0, green: 0, blue: 0) }
         let average = image.applyingFilter(
@@ -66,7 +80,7 @@ struct AVSceneDetectionService: SceneDetectionService {
     }
 }
 
-private struct AverageColor {
+private nonisolated struct AverageColor {
     let red: Double
     let green: Double
     let blue: Double
