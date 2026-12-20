@@ -7,13 +7,30 @@ nonisolated protocol MediaLibraryRepository {
     func delete(assetID: UUID) async throws
 }
 
+nonisolated protocol TranscriptRepository {
+    func loadTranscripts() async throws -> [UUID: [TranscriptWord]]
+    func save(_ words: [TranscriptWord], for assetID: UUID) async throws
+    func deleteTranscript(for assetID: UUID) async throws
+}
+
 nonisolated protocol TimelineRepository {
     func loadTimeline() async throws -> Timeline
     func save(_ timeline: Timeline) async throws
 }
 
+nonisolated struct ExportRangeMarkers: Equatable, Sendable {
+    var inPoint: Double?
+    var outPoint: Double?
+
+    var isEmpty: Bool {
+        inPoint == nil && outPoint == nil
+    }
+}
+
 nonisolated protocol ProjectSettingsRepository {
     func loadProjectName() async throws -> String?
+    func loadExportRangeMarkers() async throws -> ExportRangeMarkers?
+    func saveExportRangeMarkers(_ markers: ExportRangeMarkers) async throws
     func saveProjectName(_ name: String) async throws
     func loadLastSpeechScript() async throws -> String?
     func saveLastSpeechScript(_ script: String) async throws

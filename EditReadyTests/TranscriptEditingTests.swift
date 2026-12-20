@@ -82,6 +82,52 @@ struct TranscriptSpeakerTests {
     }
 }
 
+@Suite("Audio track caption generation")
+struct AudioTrackCaptionGenerationTests {
+    @Test func captionsIncludeAudioTrackClips() {
+        let videoAssetID = UUID()
+        let audioAssetID = UUID()
+        let timeline = Timeline(
+            clips: [TimelineClip(assetID: videoAssetID, sourceRange: TimeRange(start: 0, duration: 2))],
+            audioTracks: [
+                [
+                    TimelineAudioClip(
+                        assetID: audioAssetID,
+                        sourceRange: TimeRange(start: 0, duration: 2),
+                        timelineStart: 5
+                    )
+                ]
+            ]
+        )
+        let transcripts: [UUID: [TranscriptWord]] = [
+            videoAssetID: [TranscriptWord(text: "hello", sourceRange: TimeRange(start: 0, duration: 1))],
+            audioAssetID: [TranscriptWord(text: "music", sourceRange: TimeRange(start: 0, duration: 1))]
+        ]
+
+        let cues = GenerateCaptionsUseCase().execute(timeline: timeline, transcripts: transcripts)
+
+        #expect(cues.count == 2)
+        #expect(cues[0].range.start == 0)
+        #expect(cues[0].sourceAssetID == videoAssetID)
+        #expect(cues[1].range.start == 5)
+        #expect(cues[1].sourceAssetID == audioAssetID)
+    }
+
+    @Test func videoCaptionsAreUnchanged() {
+        let assetID = UUID()
+        let timeline = Timeline(
+            clips: [TimelineClip(assetID: assetID, sourceRange: TimeRange(start: 0, duration: 2))]
+        )
+        let transcripts: [UUID: [TranscriptWord]] = [
+            assetID: [TranscriptWord(text: "hello", sourceRange: TimeRange(start: 0, duration: 1))]
+        ]
+
+        let cues = GenerateCaptionsUseCase().execute(timeline: timeline, transcripts: transcripts)
+
+        #expect(cues == [CaptionCue(text: "hello", range: TimeRange(start: 0, duration: 1), sourceAssetID: assetID)])
+    }
+}
+
 @Suite("Transcript editing flow")
 @MainActor
 struct TranscriptEditingFlowTests {
@@ -144,10 +190,45 @@ struct TranscriptEditingFlowTests {
         let viewModel = await makeViewModel(harness: harness, asset: MediaAsset(name: "A", duration: 10, kind: .video))
         let secondWordID = try? #require(viewModel.transcriptWords.last?.id)
 
-        viewModel.assignSpeaker("Speaker 2", toWordIDs: [try! #require(secondWordID)])
+        await viewModel.assignSpeaker("Speaker 2", toWordIDs: [try! #require(secondWordID)])
 
         #expect(viewModel.transcriptWords.first?.speaker == nil)
         #expect(viewModel.transcriptWords.last?.speaker == "Speaker 2")
+        viewModel.tearDown()
+    }
+
+    @Test func transcriptAndSpeakersSurviveRelaunch() async throws {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        let firstViewModel = await makeViewModel(harness: harness, asset: asset)
+        let secondWordID = try #require(firstViewModel.transcriptWords.last?.id)
+        await firstViewModel.assignSpeaker("Speaker 2", toWordIDs: [secondWordID])
+
+        let secondViewModel = harness.makeViewModel()
+        await secondViewModel.load()
+
+        #expect(secondViewModel.transcripts[asset.id]?.count == 2)
+        #expect(secondViewModel.transcripts[asset.id]?.last?.speaker == "Speaker 2")
+        #expect(secondViewModel.captionCues.count == 1)
+        firstViewModel.tearDown()
+        secondViewModel.tearDown()
+    }
+
+    @Test func removingMediaDeletesItsTranscript() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "one", sourceRange: TimeRange(start: 0, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.transcribe(asset)
+        #expect(harness.transcriptRepository.transcripts[asset.id] != nil)
+
+        await viewModel.removeAsset(asset)
+
+        #expect(harness.transcriptRepository.transcripts[asset.id] == nil)
         viewModel.tearDown()
     }
 }

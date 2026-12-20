@@ -73,9 +73,9 @@ struct ExportRangeEditorFlowTests {
         let harness = TestHarness()
         let viewModel = await makeLoadedViewModel(harness: harness)
         viewModel.seek(to: 2)
-        viewModel.markInAtPlayhead()
+        await viewModel.markInAtPlayhead()
         viewModel.seek(to: 6)
-        viewModel.markOutAtPlayhead()
+        await viewModel.markOutAtPlayhead()
 
         #expect(viewModel.effectiveExportRange == TimeRange(start: 2, duration: 4))
 
@@ -93,6 +93,114 @@ struct ExportRangeEditorFlowTests {
 
         #expect(harness.exportService.exportedRanges.count == 1)
         #expect(harness.exportService.exportedRanges.compactMap { $0 }.isEmpty)
+        viewModel.tearDown()
+    }
+
+    @Test func rangeIsRestoredAfterRelaunch() async {
+        let harness = TestHarness()
+        let viewModel = await makeLoadedViewModel(harness: harness)
+        viewModel.seek(to: 2)
+        await viewModel.markInAtPlayhead()
+        viewModel.seek(to: 6)
+        await viewModel.markOutAtPlayhead()
+
+        let secondViewModel = harness.makeViewModel()
+        await secondViewModel.load()
+
+        #expect(secondViewModel.exportRange.inPoint == 2)
+        #expect(secondViewModel.exportRange.outPoint == 6)
+        #expect(secondViewModel.effectiveExportRange == TimeRange(start: 2, duration: 4))
+        viewModel.tearDown()
+        secondViewModel.tearDown()
+    }
+
+    @Test func captionExportHonorsRange() async {
+        let harness = TestHarness()
+        harness.mediaLibrary.assets = [MediaAsset(name: "Clip", duration: 10, kind: .video)]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "one", sourceRange: TimeRange(start: 1, duration: 1)),
+            TranscriptWord(text: "two", sourceRange: TimeRange(start: 3, duration: 1)),
+            TranscriptWord(text: "three", sourceRange: TimeRange(start: 7, duration: 1))
+        ]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [
+                TimelineClip(
+                    assetID: harness.mediaLibrary.assets[0].id,
+                    sourceRange: TimeRange(start: 0, duration: 10)
+                )
+            ]
+        )
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.transcribe(harness.mediaLibrary.assets[0])
+        viewModel.exportRange.markIn(at: 2, timelineDuration: 10)
+        viewModel.exportRange.markOut(at: 6, timelineDuration: 10)
+
+        await viewModel.exportCaptions(to: URL(fileURLWithPath: "/tmp/captions.srt"))
+
+        let srt = harness.documentExportService.writtenTexts.first ?? ""
+        #expect(srt.contains("two"))
+        #expect(!srt.contains("one"))
+        #expect(!srt.contains("three"))
+        #expect(srt.contains("00:00:01,000 --> 00:00:02,000"))
+        viewModel.tearDown()
+    }
+
+    @Test func edlHonorsRange() async {
+        let harness = TestHarness()
+        harness.mediaLibrary.assets = [MediaAsset(name: "Clip", duration: 10, kind: .video)]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [
+                TimelineClip(assetID: harness.mediaLibrary.assets[0].id, sourceRange: TimeRange(start: 0, duration: 2)),
+                TimelineClip(assetID: harness.mediaLibrary.assets[0].id, sourceRange: TimeRange(start: 2, duration: 2))
+            ]
+        )
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        viewModel.exportRange.markIn(at: 1, timelineDuration: 4)
+        viewModel.exportRange.markOut(at: 3, timelineDuration: 4)
+
+        await viewModel.exportEDL(to: URL(fileURLWithPath: "/tmp/edit.edl"))
+
+        let edl = harness.documentExportService.writtenTexts.first ?? ""
+        let events = edl.split(separator: "\n").filter { $0.contains("V     C") }
+        #expect(events.count == 2)
+        #expect(edl.contains("00:00:00:00 00:00:01:00"))
+        viewModel.tearDown()
+    }
+
+    @Test func fcpxmlHonorsRange() async {
+        let harness = TestHarness()
+        harness.mediaLibrary.assets = [MediaAsset(name: "Clip", duration: 10, kind: .video)]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [
+                TimelineClip(assetID: harness.mediaLibrary.assets[0].id, sourceRange: TimeRange(start: 0, duration: 2)),
+                TimelineClip(assetID: harness.mediaLibrary.assets[0].id, sourceRange: TimeRange(start: 2, duration: 2))
+            ]
+        )
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        viewModel.exportRange.markIn(at: 1, timelineDuration: 4)
+        viewModel.exportRange.markOut(at: 3, timelineDuration: 4)
+
+        await viewModel.exportFCPXML(to: URL(fileURLWithPath: "/tmp/edit.fcpxml"))
+
+        let document = harness.documentExportService.writtenTexts.first ?? ""
+        #expect(document.contains("offset=\"0/30000s\""))
+        #expect(document.contains("offset=\"30000/30000s\""))
+        #expect(document.contains("duration=\"60000/30000s\""))
+        viewModel.tearDown()
+    }
+
+    @Test func clearRangeResetsHalfSetMarkers() async {
+        let harness = TestHarness()
+        let viewModel = await makeLoadedViewModel(harness: harness)
+        viewModel.exportRange.markIn(at: 3, timelineDuration: 10)
+
+        await viewModel.clearExportRange()
+
+        #expect(viewModel.exportRange.inPoint == nil)
+        #expect(viewModel.exportRange.outPoint == nil)
         viewModel.tearDown()
     }
 

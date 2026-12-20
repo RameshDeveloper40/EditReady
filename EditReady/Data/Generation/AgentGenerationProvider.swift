@@ -27,6 +27,7 @@ nonisolated enum AgentGenerationError: LocalizedError, Equatable {
     case generationFailed(detail: String?)
     case noArtifactURL
     case downloadFailed(statusCode: Int)
+    case generationTimedOut
 
     var errorDescription: String? {
         switch self {
@@ -48,6 +49,8 @@ nonisolated enum AgentGenerationError: LocalizedError, Equatable {
             return "The generation finished but returned no media file."
         case .downloadFailed(let statusCode):
             return "Could not download the generated media (status \(statusCode))."
+        case .generationTimedOut:
+            return "The generation agent did not finish in time."
         }
     }
 }
@@ -72,18 +75,21 @@ nonisolated struct AgentGenerationProvider: VideoGenerationProvider, ImageGenera
     private let httpClient: any HTTPDataClient
     private let downloadDirectory: URL
     private let pollInterval: Duration
+    private let pollTimeout: Duration
 
     init(
         configuration: AgentProviderConfiguration,
         httpClient: any HTTPDataClient,
         downloadDirectory: URL,
-        pollInterval: Duration = .seconds(2)
+        pollInterval: Duration = .seconds(2),
+        pollTimeout: Duration = .seconds(600)
     ) {
         providerName = configuration.serviceName
         self.configuration = configuration
         self.httpClient = httpClient
         self.downloadDirectory = downloadDirectory
         self.pollInterval = pollInterval
+        self.pollTimeout = pollTimeout
     }
 
     func generateVideo(_ request: VideoGenerationRequest) async throws -> GenerationArtifact {
@@ -144,13 +150,18 @@ nonisolated struct AgentGenerationProvider: VideoGenerationProvider, ImageGenera
 
     private func generate(input: GenerationInput, capability: GenerationCapability) async throws -> GenerationArtifact {
         let submitted = try await submit(input: input)
+        let statusData: Data?
         do {
-            try await waitForCompletion(submitted)
+            statusData = try await waitForCompletion(submitted)
         } catch is CancellationError {
             await cancel(submitted)
             throw CancellationError()
         }
-        let artifactURL = try await fetchArtifactURL(submitted, capability: capability)
+        let artifactURL = try await fetchArtifactURL(
+            submitted,
+            capability: capability,
+            statusData: statusData
+        )
         let localURL = try await download(from: artifactURL, capability: capability)
         return GenerationArtifact(capability: capability, fileURL: localURL)
     }
@@ -182,8 +193,9 @@ nonisolated struct AgentGenerationProvider: VideoGenerationProvider, ImageGenera
         return .immediate(data)
     }
 
-    private func waitForCompletion(_ submitted: SubmittedGeneration) async throws {
-        guard case .queued(_, let statusURL, _) = submitted, let statusURL else { return }
+    private func waitForCompletion(_ submitted: SubmittedGeneration) async throws -> Data? {
+        guard case .queued(_, let statusURL, _) = submitted, let statusURL else { return nil }
+        let deadline = ContinuousClock.now + pollTimeout
         while true {
             try Task.checkCancellation()
             let (data, response) = try await httpClient.data(for: makeRequest(url: statusURL))
@@ -196,11 +208,12 @@ nonisolated struct AgentGenerationProvider: VideoGenerationProvider, ImageGenera
             let status = try JSONDecoder().decode(GenerationStatus.self, from: data)
             let normalized = status.status.lowercased()
             if GenerationStatus.completedStates.contains(normalized) {
-                return
+                return data
             }
             if GenerationStatus.failedStates.contains(normalized) {
                 throw AgentGenerationError.generationFailed(detail: status.status)
             }
+            try ensureWithin(deadline)
             try await Task.sleep(for: pollInterval)
         }
     }
@@ -214,33 +227,64 @@ nonisolated struct AgentGenerationProvider: VideoGenerationProvider, ImageGenera
 
     private func fetchArtifactURL(
         _ submitted: SubmittedGeneration,
-        capability: GenerationCapability
+        capability: GenerationCapability,
+        statusData: Data?
     ) async throws -> URL {
-        let data: Data
         switch submitted {
+        case .immediate(let resultData):
+            return try GenerationResponseParser.artifactURL(from: resultData, capability: capability)
         case .queued(let responseURL, _, _):
-            guard let responseURL else { throw AgentGenerationError.invalidResponse }
-            let (resultData, response) = try await httpClient.data(for: makeRequest(url: responseURL))
+            if let responseURL {
+                return try await pollForArtifact(at: responseURL, capability: capability)
+            }
+            guard let statusData else { throw AgentGenerationError.invalidResponse }
+            return try GenerationResponseParser.artifactURL(from: statusData, capability: capability)
+        }
+    }
+
+    private func pollForArtifact(at url: URL, capability: GenerationCapability) async throws -> URL {
+        let deadline = ContinuousClock.now + pollTimeout
+        while true {
+            try Task.checkCancellation()
+            let (data, response) = try await httpClient.data(for: makeRequest(url: url))
             guard (200...299).contains(response.statusCode) else {
                 throw AgentGenerationError.requestFailed(
                     statusCode: response.statusCode,
-                    detail: GenerationResponseParser.detail(from: resultData)
+                    detail: GenerationResponseParser.detail(from: data)
                 )
             }
-            data = resultData
-        case .immediate(let resultData):
-            data = resultData
+            if let artifact = try? GenerationResponseParser.artifactURL(from: data, capability: capability) {
+                return artifact
+            }
+            if let status = try? JSONDecoder().decode(GenerationStatus.self, from: data) {
+                if GenerationStatus.failedStates.contains(status.status.lowercased()) {
+                    throw AgentGenerationError.generationFailed(detail: status.status)
+                }
+                try ensureWithin(deadline)
+                try await Task.sleep(for: pollInterval)
+                continue
+            }
+            return try GenerationResponseParser.artifactURL(from: data, capability: capability)
         }
-        return try GenerationResponseParser.artifactURL(from: data, capability: capability)
+    }
+
+    private func ensureWithin(_ deadline: ContinuousClock.Instant) throws {
+        guard ContinuousClock.now < deadline else {
+            throw AgentGenerationError.generationTimedOut
+        }
     }
 
     private func download(from remoteURL: URL, capability: GenerationCapability) async throws -> URL {
-        let (data, response) = try await httpClient.data(for: URLRequest(url: remoteURL))
+        let (data, response) = try await httpClient.data(for: makeRequest(url: remoteURL))
         guard (200...299).contains(response.statusCode) else {
             throw AgentGenerationError.downloadFailed(statusCode: response.statusCode)
         }
         try FileManager.default.createDirectory(at: downloadDirectory, withIntermediateDirectories: true)
-        let fileExtension = GenerationResponseParser.fileExtension(for: capability, remoteURL: remoteURL)
+        let fileExtension = GenerationResponseParser.fileExtension(
+            for: capability,
+            remoteURL: remoteURL,
+            contentType: response.value(forHTTPHeaderField: "Content-Type")
+        )
         let destination = downloadDirectory.appendingPathComponent("\(UUID().uuidString).\(fileExtension)")
         try data.write(to: destination, options: .atomic)
         return destination

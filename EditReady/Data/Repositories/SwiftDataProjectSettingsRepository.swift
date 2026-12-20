@@ -111,6 +111,34 @@ final class SwiftDataProjectSettingsRepository: ProjectSettingsRepository {
         try modelContext.save()
     }
 
+    @MainActor
+    func loadExportRangeMarkers() async throws -> ExportRangeMarkers? {
+        guard let settings = try settingsModel() else { return nil }
+        let markers = ExportRangeMarkers(
+            inPoint: settings.exportInPoint,
+            outPoint: settings.exportOutPoint
+        )
+        return markers.isEmpty ? nil : markers
+    }
+
+    @MainActor
+    func saveExportRangeMarkers(_ markers: ExportRangeMarkers) async throws {
+        if let settings = try settingsModel() {
+            settings.exportInPoint = markers.inPoint
+            settings.exportOutPoint = markers.outPoint
+        } else {
+            modelContext.insert(
+                ProjectSettingsModel(
+                    identifier: Self.settingsIdentifier,
+                    projectName: RenameProjectUseCase.defaultName,
+                    exportInPoint: markers.inPoint,
+                    exportOutPoint: markers.outPoint
+                )
+            )
+        }
+        try modelContext.save()
+    }
+
     private func settingsModel() throws -> ProjectSettingsModel? {
         let identifier = Self.settingsIdentifier
         let descriptor = FetchDescriptor<ProjectSettingsModel>(

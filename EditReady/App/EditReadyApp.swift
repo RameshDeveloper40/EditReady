@@ -4,6 +4,8 @@ import SwiftUI
 
 @main
 struct EditReadyApp: App {
+    @NSApplicationDelegateAdaptor(EditReadyAppDelegate.self) private var appDelegate
+
     private let composition = AppComposition(
         inMemory: ProcessInfo.processInfo.arguments.contains("-uiTesting")
     )
@@ -18,5 +20,8 @@ struct EditReadyApp: App {
         }
         .modelContainer(composition.modelContainer)
         .defaultSize(width: 1200, height: 760)
+        .commands {
+            EditorMenuCommands(editor: composition.editorViewModel)
+        }
     }
 }

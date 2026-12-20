@@ -38,13 +38,47 @@ nonisolated enum GenerationResponseParser {
         throw AgentGenerationError.noArtifactURL
     }
 
-    static func fileExtension(for capability: GenerationCapability, remoteURL: URL) -> String {
+    static func fileExtension(
+        for capability: GenerationCapability,
+        remoteURL: URL,
+        contentType: String? = nil
+    ) -> String {
         let remoteExtension = fileExtension(of: remoteURL)
         let allowedExtensions = mediaExtensions[capability] ?? []
         if !remoteExtension.isEmpty, allowedExtensions.contains(remoteExtension) {
             return remoteExtension
         }
+        if let contentType,
+           let mapped = fileExtension(forContentType: contentType),
+           allowedExtensions.contains(mapped) {
+            return mapped
+        }
         return defaultExtensions[capability] ?? "dat"
+    }
+
+    private static func fileExtension(forContentType contentType: String) -> String? {
+        let mimeType = contentType
+            .split(separator: ";")
+            .first?
+            .trimmingCharacters(in: .whitespaces)
+            .lowercased()
+        switch mimeType {
+        case "video/mp4": return "mp4"
+        case "video/quicktime": return "mov"
+        case "video/webm": return "webm"
+        case "image/png": return "png"
+        case "image/jpeg": return "jpg"
+        case "image/webp": return "webp"
+        case "image/gif": return "gif"
+        case "audio/mpeg": return "mp3"
+        case "audio/wav", "audio/x-wav": return "wav"
+        case "audio/mp4", "audio/x-m4a": return "m4a"
+        case "audio/ogg": return "ogg"
+        case "audio/flac": return "flac"
+        case "audio/aac": return "aac"
+        case "audio/aiff": return "aiff"
+        default: return nil
+        }
     }
 
     private static func fileExtension(of url: URL) -> String {

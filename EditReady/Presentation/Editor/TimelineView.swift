@@ -74,21 +74,21 @@ struct TimelineView: View {
             .help("Add an audio track")
             .accessibilityIdentifier("timeline.addAudioTrack")
             Button("Mark In", systemImage: "inset.filled.rectangle.and.person.filled") {
-                viewModel.markInAtPlayhead()
+                Task { await viewModel.markInAtPlayhead() }
             }
             .disabled(viewModel.timeline.duration <= 0)
             .help("Mark the export range start at the playhead")
             .accessibilityIdentifier("timeline.markIn")
             Button("Mark Out", systemImage: "rectangle.inset.filled") {
-                viewModel.markOutAtPlayhead()
+                Task { await viewModel.markOutAtPlayhead() }
             }
             .disabled(viewModel.timeline.duration <= 0)
             .help("Mark the export range end at the playhead")
             .accessibilityIdentifier("timeline.markOut")
             Button("Clear Range", systemImage: "xmark.rectangle") {
-                viewModel.clearExportRange()
+                Task { await viewModel.clearExportRange() }
             }
-            .disabled(viewModel.exportRange.range == nil)
+            .disabled(viewModel.exportRange.inPoint == nil && viewModel.exportRange.outPoint == nil)
             .help("Clear the export range")
             .accessibilityIdentifier("timeline.clearRange")
             Button("Detect Scenes", systemImage: "rectangle.split.3x1") {
@@ -308,7 +308,7 @@ struct TimelineView: View {
         }
         .overlay(alignment: .leading) {
             if clips.isEmpty {
-                Text("Drop music or voiceover here from the Media panel.")
+                Text("Select an audio asset and press Add, or right-click it and choose Add to Audio Track at Playhead.")
                     .font(Typography.caption())
                     .foregroundStyle(ColorPalette.textSecondary)
                     .padding(.leading, 12)

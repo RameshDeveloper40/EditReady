@@ -13,6 +13,7 @@ final class EditorViewModel {
     private(set) var captionStyleSettings = CaptionStyleSettings()
     private(set) var shortcutSettings: ShortcutSettings = .default
     private(set) var shortcutConflicts: [ShortcutConflict] = []
+    var shortcutValidationMessage: String?
     private(set) var player = AVPlayer()
     private(set) var playheadSeconds: Double = 0
     private(set) var isPlaying = false
@@ -32,6 +33,8 @@ final class EditorViewModel {
     var selectedAssetID: UUID?
     let generation = GenerationPanelState()
     let exportRange = ExportRangeState()
+    var pendingFCPXMLImportURL: URL?
+    var isConfirmingFCPXMLImport = false
     var exportTargetMegabytes: Double = 0
     var generationProviders = GenerationProviderRegistry()
     var generationTask: Task<Void, Never>?
@@ -44,10 +47,12 @@ final class EditorViewModel {
     private let renameProjectUseCase: RenameProjectUseCase
     private let saveCanvasUseCase: SaveCanvasUseCase
     let saveCaptionStylesUseCase: SaveCaptionStylesUseCase
+    let projectSettingsRepository: any ProjectSettingsRepository
     let loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase
     let saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase
     let timelineVersionRepository: any TimelineVersionRepository
     let exportHistoryRepository: any ExportHistoryRepository
+    let transcriptRepository: any TranscriptRepository
     private let playbackService: any TimelinePlaybackService
     let exportService: any TimelineExportService
     private let transcriptionService: any TranscriptionService
@@ -67,6 +72,9 @@ final class EditorViewModel {
     private var previewTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
     private var exportQueueTask: Task<Void, Never>?
+    private var exportQueueRunID: UUID?
+    private var exportStateResetTask: Task<Void, Never>?
+    var exportFinishedResetDelay: Duration = .seconds(8)
     private var history = TimelineHistory()
     private var lastAutomaticSnapshot: Timeline?
     private var isTrimming = false
@@ -82,10 +90,12 @@ final class EditorViewModel {
         renameProjectUseCase: RenameProjectUseCase,
         saveCanvasUseCase: SaveCanvasUseCase,
         saveCaptionStylesUseCase: SaveCaptionStylesUseCase,
+        projectSettingsRepository: any ProjectSettingsRepository,
         loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase,
         saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase,
         timelineVersionRepository: any TimelineVersionRepository,
         exportHistoryRepository: any ExportHistoryRepository,
+        transcriptRepository: any TranscriptRepository,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
         transcriptionService: any TranscriptionService,
@@ -107,10 +117,12 @@ final class EditorViewModel {
         self.renameProjectUseCase = renameProjectUseCase
         self.saveCanvasUseCase = saveCanvasUseCase
         self.saveCaptionStylesUseCase = saveCaptionStylesUseCase
+        self.projectSettingsRepository = projectSettingsRepository
         self.loadShortcutSettingsUseCase = loadShortcutSettingsUseCase
         self.saveShortcutSettingsUseCase = saveShortcutSettingsUseCase
         self.timelineVersionRepository = timelineVersionRepository
         self.exportHistoryRepository = exportHistoryRepository
+        self.transcriptRepository = transcriptRepository
         self.playbackService = playbackService
         self.exportService = exportService
         self.transcriptionService = transcriptionService
@@ -165,8 +177,18 @@ final class EditorViewModel {
     }
 
     func isAssetInUse(_ asset: MediaAsset) -> Bool {
-        timeline.clips.contains { $0.assetID == asset.id }
-            || timeline.audioTracks.contains { track in track.contains { $0.assetID == asset.id } }
+        if timelineUsesAsset(asset.id) { return true }
+        return versions.contains { version in
+            version.timeline.clips.contains { $0.assetID == asset.id }
+                || version.timeline.audioTracks.contains { track in
+                    track.contains { $0.assetID == asset.id }
+                }
+        }
+    }
+
+    private func timelineUsesAsset(_ assetID: UUID) -> Bool {
+        timeline.clips.contains { $0.assetID == assetID }
+            || timeline.audioTracks.contains { track in track.contains { $0.assetID == assetID } }
     }
 
     func selectClip(id: UUID) {
@@ -188,6 +210,7 @@ final class EditorViewModel {
     }
 
     func load() async {
+        var projectLoadError: Error?
         do {
             let project = try await loadProjectUseCase.execute()
             projectName = project.name
@@ -195,16 +218,36 @@ final class EditorViewModel {
             captionStyleSettings = project.captionStyles
             assets = project.media
             timeline = project.timeline
-            installTimeObserver()
-            await loadVersions()
-            await loadShortcutSettings()
-            await loadExportHistory()
-            await refreshPreview()
-            await loadThumbnails(for: project.media)
-            await loadWaveforms(for: project.media)
+        } catch {
+            projectLoadError = error
+        }
+        installTimeObserver()
+        await loadTranscripts()
+        await loadExportRangeMarkers()
+        await loadVersions()
+        await loadShortcutSettings()
+        await loadExportHistory()
+        await refreshPreview()
+        await loadThumbnails(for: assets)
+        await loadWaveforms(for: assets)
+        if let projectLoadError {
+            present(projectLoadError)
+        }
+    }
+
+    func newProject() async {
+        recordHistory()
+        editTimeline { $0 = .empty }
+        transcripts = [:]
+        transcriptAssetID = nil
+        isShowingCaptions = false
+        player.replaceCurrentItem(with: nil)
+        do {
+            projectName = try await renameProjectUseCase.execute(RenameProjectUseCase.defaultName)
         } catch {
             present(error)
         }
+        await persistAndRefresh()
     }
 
     func renameProject(to proposedName: String) async {
@@ -264,7 +307,13 @@ final class EditorViewModel {
             try await removeMediaUseCase.execute(assetID: asset.id)
             assets.removeAll { $0.id == asset.id }
             transcripts[asset.id] = nil
+            do {
+                try await transcriptRepository.deleteTranscript(for: asset.id)
+            } catch {
+                present(error)
+            }
             thumbnails[asset.id] = nil
+            waveforms[asset.id] = nil
             if transcriptAssetID == asset.id { transcriptAssetID = nil }
             if selectedAssetID == asset.id { selectedAssetID = nil }
         } catch {
@@ -282,6 +331,10 @@ final class EditorViewModel {
     }
 
     func addAssetToTimeline(_ asset: MediaAsset) async {
+        guard asset.kind == .video else {
+            await addAudioAssetToTimeline(asset)
+            return
+        }
         recordHistory()
         timeline.append(
             TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: asset.duration))
@@ -514,16 +567,19 @@ final class EditorViewModel {
     }
 
     func togglePlayback() {
-        if player.rate > 0 {
-            player.pause()
+        guard !timeline.isEmpty else {
             isPlaying = false
             return
         }
-        if playheadSeconds >= timeline.duration - 0.01 {
-            seek(to: 0)
+        if player.rate > 0 {
+            player.pause()
+        } else {
+            if playheadSeconds >= timeline.duration - 0.01 {
+                seek(to: 0)
+            }
+            player.play()
         }
-        player.play()
-        isPlaying = true
+        isPlaying = player.rate > 0
     }
 
     func seek(to seconds: Double) {
@@ -564,7 +620,9 @@ final class EditorViewModel {
         transcriptAssetID = asset.id
         defer { isTranscribing = false }
         do {
-            transcripts[asset.id] = try await transcriptionService.transcribe(assetID: asset.id)
+            let words = try await transcriptionService.transcribe(assetID: asset.id)
+            transcripts[asset.id] = words
+            await persistTranscript(words, for: asset.id)
             return .performed
         } catch {
             present(error)
@@ -577,6 +635,7 @@ final class EditorViewModel {
         recordHistory()
         timeline.cutSource(assetID: assetID, range: word.sourceRange)
         transcripts[assetID]?.removeAll { $0.id == wordID }
+        await persistTranscript(transcripts[assetID] ?? [], for: assetID)
         await persistAndRefresh()
     }
 
@@ -601,6 +660,7 @@ final class EditorViewModel {
         }
         let fillerIDs = Set(fillerWords.map(\.id))
         transcripts[assetID]?.removeAll { fillerIDs.contains($0.id) }
+        await persistTranscript(transcripts[assetID] ?? [], for: assetID)
         await persistAndRefresh()
         return .performed
     }
@@ -663,7 +723,8 @@ final class EditorViewModel {
                 exportState = .idle
                 return
             }
-            exportState = .finished(finishedURL)
+            setExportState(.finished(finishedURL))
+            reportIfExportMissedTarget(finishedURL, target: exportTarget)
         } catch {
             guard !Task.isCancelled else {
                 exportState = .idle
@@ -676,11 +737,12 @@ final class EditorViewModel {
     }
 
     func exportCaptions(to url: URL) async {
-        let cues = captionCues
-        guard !cues.isEmpty else {
+        guard !captionCues.isEmpty else {
             errorMessage = "No captions yet. Transcribe a clip first."
             return
         }
+        let rangedTimeline = timeline.trimmed(to: effectiveExportRange)
+        let cues = GenerateCaptionsUseCase().execute(timeline: rangedTimeline, transcripts: transcripts)
         do {
             try await documentExportService.write(FormatSRTUseCase().execute(cues), to: url)
         } catch {
@@ -696,7 +758,11 @@ final class EditorViewModel {
         let frameRate = timeline.clips
             .compactMap { clip in assets.first { $0.id == clip.assetID }?.frameRate }
             .first ?? 30
-        let edl = GenerateEDLUseCase().execute(timeline: timeline, assets: assets, frameRate: frameRate)
+        let edl = GenerateEDLUseCase().execute(
+            timeline: timeline.trimmed(to: effectiveExportRange),
+            assets: assets,
+            frameRate: frameRate
+        )
         do {
             try await documentExportService.write(edl, to: url)
         } catch {
@@ -720,6 +786,7 @@ final class EditorViewModel {
         previewTask?.cancel()
         exportTask?.cancel()
         exportQueueTask?.cancel()
+        exportStateResetTask?.cancel()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
         }
@@ -741,14 +808,35 @@ final class EditorViewModel {
 
     func setExportState(_ state: ExportState) {
         exportState = state
+        scheduleExportStateReset(for: state)
+    }
+
+    private func scheduleExportStateReset(for state: ExportState) {
+        exportStateResetTask?.cancel()
+        guard case .finished(let url) = state else { return }
+        let delay = exportFinishedResetDelay
+        exportStateResetTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.exportState == .finished(url) else { return }
+            self.exportState = .idle
+        }
     }
 
     func editExportQueue(_ change: (inout ExportQueue) -> Void) {
         change(&exportQueue)
     }
 
-    func setExportQueueTask(_ task: Task<Void, Never>?) {
+    func beginExportQueueRun(_ task: Task<Void, Never>) -> UUID {
+        let runID = UUID()
+        exportQueueRunID = runID
         exportQueueTask = task
+        return runID
+    }
+
+    func endExportQueueRun(_ runID: UUID) {
+        guard exportQueueRunID == runID else { return }
+        exportQueueRunID = nil
+        exportQueueTask = nil
     }
 
     var runningExportQueueTask: Task<Void, Never>? {
@@ -804,6 +892,22 @@ final class EditorViewModel {
         }
     }
 
+    func loadTranscripts() async {
+        do {
+            transcripts = try await transcriptRepository.loadTranscripts()
+        } catch {
+            present(error)
+        }
+    }
+
+    func persistTranscript(_ words: [TranscriptWord], for assetID: UUID) async {
+        do {
+            try await transcriptRepository.save(words, for: assetID)
+        } catch {
+            present(error)
+        }
+    }
+
     func persistAndRefresh() async {
         do {
             try await saveTimelineUseCase.execute(timeline)
@@ -841,9 +945,7 @@ final class EditorViewModel {
             Task { @MainActor in
                 guard time.seconds.isFinite else { return }
                 viewModel.playheadSeconds = time.seconds
-                if viewModel.player.rate == 0, viewModel.playheadSeconds >= viewModel.timeline.duration - 0.05 {
-                    viewModel.isPlaying = false
-                }
+                viewModel.isPlaying = viewModel.player.rate > 0
             }
         }
     }

@@ -156,4 +156,22 @@ nonisolated enum MotionGraphicsLayout {
             )
         }
     }
+
+    static func displayFrames(for style: MotionGraphicsStyle, in size: CGSize) -> Frames {
+        let frames = frames(for: style, in: size)
+        return Frames(
+            accentBar: flipped(frames.accentBar, in: size),
+            headline: flipped(frames.headline, in: size),
+            subheadline: flipped(frames.subheadline, in: size)
+        )
+    }
+
+    private static func flipped(_ rect: CGRect, in size: CGSize) -> CGRect {
+        CGRect(
+            x: rect.minX,
+            y: size.height - rect.maxY,
+            width: rect.width,
+            height: rect.height
+        )
+    }
 }

@@ -4,6 +4,7 @@ struct GenerationPanelView: View {
     let viewModel: EditorViewModel
     @Bindable private var generation: GenerationPanelState
     @Environment(\.dismiss) private var dismiss
+    @State private var draft: GenerationConfiguration?
 
     init(viewModel: EditorViewModel) {
         self.viewModel = viewModel
@@ -35,11 +36,13 @@ struct GenerationPanelView: View {
                 generation.isShowingSettings ? "Back" : "Settings",
                 systemImage: generation.isShowingSettings ? "chevron.left" : "gearshape"
             ) {
-                generation.isShowingSettings.toggle()
-                generation.errorMessage = nil
+                toggleSettings()
             }
             .buttonStyle(EditorButtonStyle())
             .accessibilityIdentifier("generation.settings")
+            Button("Done") { dismiss() }
+                .buttonStyle(EditorButtonStyle())
+                .accessibilityIdentifier("generation.done")
         }
     }
 
@@ -53,15 +56,6 @@ struct GenerationPanelView: View {
             .pickerStyle(.segmented)
             .disabled(generation.phase.isRunning)
             .accessibilityIdentifier("generation.capability")
-
-            if viewModel.generationProviderNames.count > 1 {
-                Picker("Provider", selection: providerBinding) {
-                    ForEach(viewModel.generationProviderNames, id: \.self) { name in
-                        Text(name).tag(Optional(name))
-                    }
-                }
-                .pickerStyle(.menu)
-            }
 
             TextEditor(text: $generation.prompt)
                 .font(Typography.body())
@@ -189,14 +183,10 @@ struct GenerationPanelView: View {
 
             HStack {
                 Spacer()
-                Button("Cancel") {
-                    generation.isShowingSettings = false
-                    generation.errorMessage = nil
-                }
-                .buttonStyle(EditorButtonStyle())
-                Button("Save") {
-                    Task { await viewModel.saveGenerationSettings() }
-                }
+                Button("Cancel") { cancelSettings() }
+                    .buttonStyle(EditorButtonStyle())
+                    .accessibilityIdentifier("generation.cancelSettings")
+                Button("Save") { saveSettings() }
                 .buttonStyle(EditorButtonStyle(prominent: true))
                 .accessibilityIdentifier("generation.saveSettings")
             }
@@ -210,32 +200,54 @@ struct GenerationPanelView: View {
         )
     }
 
-    private var providerBinding: Binding<String?> {
-        Binding(
-            get: { generation.selectedProviderName },
-            set: { generation.selectedProviderName = $0 }
-        )
-    }
-
     private var apiKeyBinding: Binding<String> {
         Binding(
-            get: { generation.configuration.apiKey ?? "" },
-            set: { generation.configuration.apiKey = $0 }
+            get: { settingsDraft.apiKey ?? "" },
+            set: { settingsDraft.apiKey = $0 }
         )
     }
 
     private var serviceNameBinding: Binding<String> {
         Binding(
-            get: { generation.configuration.serviceName ?? "" },
-            set: { generation.configuration.serviceName = $0 }
+            get: { settingsDraft.serviceName ?? "" },
+            set: { settingsDraft.serviceName = $0 }
         )
     }
 
     private var endpointBinding: Binding<String> {
         Binding(
-            get: { generation.configuration.baseURL ?? "" },
-            set: { generation.configuration.baseURL = $0 }
+            get: { settingsDraft.baseURL ?? "" },
+            set: { settingsDraft.baseURL = $0 }
         )
+    }
+
+    private var settingsDraft: GenerationConfiguration {
+        get { draft ?? generation.configuration }
+        nonmutating set { draft = newValue }
+    }
+
+    private func toggleSettings() {
+        if generation.isShowingSettings {
+            draft = nil
+        } else {
+            draft = generation.configuration
+        }
+        generation.isShowingSettings.toggle()
+        generation.errorMessage = nil
+    }
+
+    private func cancelSettings() {
+        draft = nil
+        generation.isShowingSettings = false
+        generation.errorMessage = nil
+    }
+
+    private func saveSettings() {
+        if let draft {
+            generation.configuration = draft
+        }
+        draft = nil
+        Task { await viewModel.saveGenerationSettings() }
     }
 
     private func labeledField(_ title: String, placeholder: String, text: Binding<String>) -> some View {
@@ -255,8 +267,8 @@ struct GenerationPanelView: View {
 
     private func modelBinding(for capability: GenerationCapability) -> Binding<String> {
         Binding(
-            get: { generation.configuration.modelIDs[capability] ?? "" },
-            set: { generation.configuration.modelIDs[capability] = $0 }
+            get: { settingsDraft.modelIDs[capability] ?? "" },
+            set: { settingsDraft.modelIDs[capability] = $0 }
         )
     }
 }

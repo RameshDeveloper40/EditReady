@@ -7,6 +7,17 @@ nonisolated struct ColorCorrectionEntry: Sendable {
     let correction: ColorCorrection
 }
 
+nonisolated struct ClipVideoTransform: Sendable {
+    let range: TimeRange
+    let preferredTransform: CGAffineTransform
+    let naturalSize: CGSize
+
+    var coreImageTransform: CGAffineTransform {
+        let flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: naturalSize.height)
+        return flip.concatenating(preferredTransform).concatenating(flip)
+    }
+}
+
 nonisolated enum ColorCorrectionRenderer {
     static func makeEntries(for timeline: Timeline) -> [ColorCorrectionEntry] {
         timeline.clips.enumerated().map { index, clip in
@@ -54,6 +65,7 @@ nonisolated enum ColorVideoComposition {
         for composition: AVComposition,
         timeline: Timeline,
         canvas: CanvasSize,
+        videoTransforms: [ClipVideoTransform] = [],
         animationTool: AVVideoCompositionCoreAnimationTool? = nil
     ) async throws -> AVVideoComposition? {
         let canvasSize = CGSize(width: canvas.width, height: canvas.height)
@@ -68,7 +80,8 @@ nonisolated enum ColorVideoComposition {
                 timeRange: CMTimeRange(start: .zero, duration: composition.duration),
                 sourceTrackIDs: [videoTrack.trackID],
                 canvasSize: canvasSize,
-                colorEntries: ColorCorrectionRenderer.makeEntries(for: timeline)
+                colorEntries: ColorCorrectionRenderer.makeEntries(for: timeline),
+                transformEntries: videoTransforms
             )
         ]
         return AVVideoComposition(configuration: configuration)

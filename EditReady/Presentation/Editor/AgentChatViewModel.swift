@@ -85,6 +85,7 @@ final class AgentChatViewModel {
     private let interpreterFactory: any AgentCommandInterpreterFactory
     private var modelInterpreter: (any AgentCommandInterpreting)?
     private var isStopRequested = false
+    private var runningRequestTask: Task<Void, Never>?
 
     init(
         editor: any AgentEditorActions,
@@ -134,6 +135,7 @@ final class AgentChatViewModel {
         guard isRunning else { return }
         isStopRequested = true
         queuedPrompts.removeAll()
+        runningRequestTask?.cancel()
     }
 
     func removeQueuedPrompt(id: UUID) {
@@ -147,7 +149,10 @@ final class AgentChatViewModel {
         while let next = queuedPrompts.first {
             queuedPrompts.removeFirst()
             isStopRequested = false
-            await run(next.text)
+            let requestTask = Task { await self.run(next.text) }
+            runningRequestTask = requestTask
+            await requestTask.value
+            runningRequestTask = nil
         }
     }
 
@@ -165,8 +170,19 @@ final class AgentChatViewModel {
             }
             await handle(plan)
         } catch {
-            messages.append(AgentMessage(role: .error, text: error.localizedDescription))
+            guard !Task.isCancelled, !(error is CancellationError) else { return }
+            if error is UnsupportedAgentRequest || isUnknownCommand(error) {
+                messages.append(AgentMessage(role: .assistant, text: AgentCapabilities.reply))
+            } else {
+                messages.append(AgentMessage(role: .error, text: error.localizedDescription))
+            }
         }
+    }
+
+    private func isUnknownCommand(_ error: Error) -> Bool {
+        guard let planError = error as? InvalidAgentPlanError,
+              case .unknownCommand = planError else { return false }
+        return true
     }
 
     func clearMemory() {

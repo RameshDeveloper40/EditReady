@@ -101,6 +101,29 @@ struct ExportQueueModelTests {
         #expect(queue.jobs.map(\.id) == [running.id, queued.id])
     }
 
+    @Test func reconcileMarksInterruptedRunningJobsFailed() {
+        var queue = ExportQueue()
+        let running = makeJob()
+        let queued = makeJob()
+        let finished = makeJob()
+        queue.enqueue(running)
+        queue.enqueue(queued)
+        queue.enqueue(finished)
+        queue.update(id: running.id) { $0.state = .running; $0.progress = 0.5 }
+        queue.update(id: finished.id) { $0.state = .finished }
+
+        let didReconcile = queue.reconcileInterruptedJobs()
+
+        #expect(didReconcile)
+        #expect(queue.job(id: running.id)?.state == .failed)
+        #expect(queue.job(id: running.id)?.errorMessage == "The export was interrupted when the app closed.")
+        #expect(queue.job(id: running.id)?.progress == 0)
+        #expect(queue.job(id: queued.id)?.state == .queued)
+        #expect(queue.job(id: finished.id)?.state == .finished)
+        let didReconcileAgain = queue.reconcileInterruptedJobs()
+        #expect(!didReconcileAgain)
+    }
+
     @Test func queueRoundTripsThroughJSON() throws {
         var queue = ExportQueue()
         queue.enqueue(makeJob())
@@ -255,6 +278,82 @@ struct ExportQueueEditorFlowTests {
 
         #expect(viewModel.exportQueue.jobs.first?.state == .cancelled)
         #expect(viewModel.exportState == .idle)
+        viewModel.tearDown()
+    }
+
+    @Test func finishedExportStateResetsAfterDelay() async {
+        let harness = TestHarness()
+        let viewModel = makeViewModel(harness)
+        await viewModel.load()
+        viewModel.exportFinishedResetDelay = .milliseconds(20)
+
+        await viewModel.enqueueExport(
+            to: URL(fileURLWithPath: "/tmp/Reset.mp4"),
+            includeCaptions: false
+        )
+
+        #expect(viewModel.exportState == .finished(harness.exportService.exportedURLs.last!))
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(viewModel.exportState == .idle)
+        viewModel.tearDown()
+    }
+
+    @Test func interruptedRunningJobIsReconciledOnLoad() async {
+        let harness = TestHarness()
+        let running = ExportJob(
+            destinationURL: URL(fileURLWithPath: "/tmp/Stuck.mp4"),
+            includeCaptions: false,
+            targetMegabytes: 0,
+            range: nil,
+            canvas: .defaultCanvas,
+            captionStyles: CaptionStyleSettings(),
+            state: .running,
+            progress: 0.4
+        )
+        harness.exportHistoryRepository.jobs = [running]
+        let viewModel = makeViewModel(harness)
+
+        await viewModel.load()
+
+        let reconciled = viewModel.exportQueue.job(id: running.id)
+        #expect(reconciled?.state == .failed)
+        #expect(reconciled?.errorMessage == "The export was interrupted when the app closed.")
+        #expect(harness.exportHistoryRepository.jobs.first?.state == .failed)
+
+        await viewModel.retryExportJob(id: running.id)
+        #expect(viewModel.exportQueue.jobs.last?.state == .finished)
+        viewModel.tearDown()
+    }
+
+    @Test func cancellationDoesNotClobberNewQueueDrain() async {
+        let harness = TestHarness()
+        let viewModel = makeViewModel(harness)
+        await viewModel.load()
+        harness.exportService.holdUntilCancelled = true
+
+        let firstRun = Task {
+            await viewModel.enqueueExport(to: URL(fileURLWithPath: "/tmp/Slow.mp4"), includeCaptions: false)
+        }
+        for _ in 0..<1000 where !viewModel.exportQueue.hasActiveJob {
+            await Task.yield()
+        }
+        viewModel.cancelActiveExport()
+
+        let secondRun = Task {
+            await viewModel.enqueueExport(to: URL(fileURLWithPath: "/tmp/Second.mp4"), includeCaptions: false)
+        }
+        try? await Task.sleep(for: .milliseconds(150))
+        let thirdRun = Task {
+            await viewModel.enqueueExport(to: URL(fileURLWithPath: "/tmp/Third.mp4"), includeCaptions: false)
+        }
+        try? await Task.sleep(for: .milliseconds(150))
+
+        #expect(harness.exportService.maxConcurrentExports == 1)
+
+        viewModel.cancelActiveExport()
+        await firstRun.value
+        await secondRun.value
+        await thirdRun.value
         viewModel.tearDown()
     }
 

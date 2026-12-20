@@ -26,11 +26,23 @@ struct SceneDetectionTests {
 
         #expect(cuts.isEmpty)
     }
+
+    @Test func detectsCutsThroughResolvedBookmark() async throws {
+        let movieURL = try await TestMovieFactory.makeTwoToneMovie()
+        defer { try? FileManager.default.removeItem(at: movieURL) }
+        let bookmark = try SecurityScopedBookmarks.makeBookmark(for: movieURL)
+        let resolvedURL = try SecurityScopedBookmarks.resolve(bookmark)
+        let service = AVSceneDetectionService(mediaLibrary: PipelineMediaLibrary(mediaURL: resolvedURL))
+
+        let cuts = try await service.detectSceneCuts(in: UUID())
+
+        #expect(cuts.count == 1)
+    }
 }
 
 @Suite("Timeline source splitting")
 struct TimelineSourceSplitTests {
-    @Test func splitSourceSplitsContainingClipPreservingCorrection() {
+    @Test func splitSplitsTargetClipPreservingCorrection() {
         let assetID = UUID()
         let correction = ColorCorrection(exposure: 0.5)
         var timeline = Timeline(
@@ -42,8 +54,9 @@ struct TimelineSourceSplitTests {
                 )
             ]
         )
+        let clipID = timeline.clips[0].id
 
-        let didSplit = timeline.splitSource(at: 1, assetID: assetID)
+        let didSplit = timeline.split(clipID: clipID, atSourceTime: 1)
 
         #expect(didSplit)
         #expect(timeline.clips.count == 2)
@@ -52,16 +65,37 @@ struct TimelineSourceSplitTests {
         #expect(timeline.clips.allSatisfy { $0.colorCorrection == correction })
     }
 
-    @Test func splitSourceRejectsOtherAssetsAndEdges() {
+    @Test func splitLeavesOtherClipsUsingSameAssetUntouched() {
+        let assetID = UUID()
+        var timeline = Timeline(
+            clips: [
+                TimelineClip(assetID: assetID, sourceRange: TimeRange(start: 0, duration: 4)),
+                TimelineClip(assetID: assetID, sourceRange: TimeRange(start: 0, duration: 4))
+            ]
+        )
+        let targetID = timeline.clips[1].id
+
+        let didSplit = timeline.split(clipID: targetID, atSourceTime: 2)
+
+        #expect(didSplit)
+        #expect(timeline.clips.count == 3)
+        #expect(timeline.clips[0].id != targetID)
+        #expect(timeline.clips[0].sourceRange == TimeRange(start: 0, duration: 4))
+        #expect(timeline.clips[1].id == targetID)
+        #expect(timeline.clips[1].sourceRange == TimeRange(start: 0, duration: 2))
+    }
+
+    @Test func splitRejectsUnknownClipAndEdges() {
         let assetID = UUID()
         var timeline = Timeline(
             clips: [TimelineClip(assetID: assetID, sourceRange: TimeRange(start: 0, duration: 4))]
         )
+        let clipID = timeline.clips[0].id
 
-        let wrongAsset = timeline.splitSource(at: 1, assetID: UUID())
-        let atEdge = timeline.splitSource(at: 0, assetID: assetID)
-        let outOfRange = timeline.splitSource(at: 10, assetID: assetID)
-        #expect(!wrongAsset)
+        let unknownClip = timeline.split(clipID: UUID(), atSourceTime: 1)
+        let atEdge = timeline.split(clipID: clipID, atSourceTime: 0)
+        let outOfRange = timeline.split(clipID: clipID, atSourceTime: 10)
+        #expect(!unknownClip)
         #expect(!atEdge)
         #expect(!outOfRange)
         #expect(timeline.clips.count == 1)

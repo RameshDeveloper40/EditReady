@@ -39,6 +39,19 @@ nonisolated struct GenerateCaptionsUseCase {
                 )
             }
         }
+        for audioClips in timeline.audioTracks {
+            for clip in audioClips {
+                for word in transcripts[clip.assetID] ?? [] {
+                    let overlapStart = max(word.sourceRange.start, clip.sourceRange.start)
+                    let overlapEnd = min(word.sourceRange.end, clip.sourceRange.end)
+                    guard overlapStart < overlapEnd else { continue }
+                    let timelineStart = clip.timelineStart + (overlapStart - clip.sourceRange.start)
+                    timedWords.append(
+                        (word.text, TimeRange(start: timelineStart, duration: overlapEnd - overlapStart), clip.assetID)
+                    )
+                }
+            }
+        }
         return timedWords.sorted { $0.range.start < $1.range.start }
     }
 

@@ -23,6 +23,7 @@ nonisolated final class TimelineVideoInstruction: NSObject, AVVideoCompositionIn
     let passthroughTrackID: CMPersistentTrackID = kCMPersistentTrackID_Invalid
     let canvasSize: CGSize
     let colorEntries: [ColorCorrectionEntry]
+    let transformEntries: [ClipVideoTransform]
     private let sourceTrackIDs: [CMPersistentTrackID]
 
     var requiredSourceTrackIDs: [NSValue]? {
@@ -33,12 +34,18 @@ nonisolated final class TimelineVideoInstruction: NSObject, AVVideoCompositionIn
         timeRange: CMTimeRange,
         sourceTrackIDs: [CMPersistentTrackID],
         canvasSize: CGSize,
-        colorEntries: [ColorCorrectionEntry]
+        colorEntries: [ColorCorrectionEntry],
+        transformEntries: [ClipVideoTransform] = []
     ) {
         self.timeRange = timeRange
         self.sourceTrackIDs = sourceTrackIDs
         self.canvasSize = canvasSize
         self.colorEntries = colorEntries
+        self.transformEntries = transformEntries
+    }
+
+    func transform(at time: Double) -> CGAffineTransform {
+        transformEntries.first { $0.range.contains(time) }?.coreImageTransform ?? .identity
     }
 }
 
@@ -77,10 +84,9 @@ nonisolated final class TimelineVideoCompositor: NSObject, AVVideoCompositing {
         let canvasRect = CGRect(origin: .zero, size: instruction.canvasSize)
         sourceBuffer.withUnsafeBuffer { sourcePixelBuffer in
             destination.withUnsafeBuffer { destinationPixelBuffer in
-                let corrected = ColorCorrectionRenderer.apply(
-                    correction,
-                    to: CIImage(cvPixelBuffer: sourcePixelBuffer)
-                )
+                let oriented = CIImage(cvPixelBuffer: sourcePixelBuffer)
+                    .transformed(by: instruction.transform(at: request.compositionTime.seconds))
+                let corrected = ColorCorrectionRenderer.apply(correction, to: oriented)
                 let fitted = ColorVideoComposition.aspectFit(corrected, in: instruction.canvasSize)
                 ciContext.render(
                     fitted,

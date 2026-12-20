@@ -3,9 +3,11 @@ import SwiftData
 
 final class SwiftDataTimelineRepository: TimelineRepository {
     private let modelContext: ModelContext
+    var beforeSave: (() throws -> Void)?
 
-    init(modelContext: ModelContext) {
+    init(modelContext: ModelContext, beforeSave: (() throws -> Void)? = nil) {
         self.modelContext = modelContext
+        self.beforeSave = beforeSave
     }
 
     @MainActor
@@ -40,36 +42,47 @@ final class SwiftDataTimelineRepository: TimelineRepository {
 
     @MainActor
     func save(_ timeline: Timeline) async throws {
-        for model in try modelContext.fetch(FetchDescriptor<TimelineClipModel>()) {
-            modelContext.delete(model)
+        do {
+            try saveInTransaction(timeline)
+        } catch {
+            modelContext.rollback()
+            throw error
         }
-        for model in try modelContext.fetch(FetchDescriptor<TimelineAudioClipModel>()) {
-            modelContext.delete(model)
-        }
-        for model in try modelContext.fetch(FetchDescriptor<TimelineAudioTrackModel>()) {
-            modelContext.delete(model)
-        }
-        for model in try modelContext.fetch(FetchDescriptor<TimelineTitleModel>()) {
-            modelContext.delete(model)
-        }
-        for title in timeline.titles {
-            modelContext.insert(TimelineTitleMapper.toModel(title))
-        }
-        for (index, clip) in timeline.clips.enumerated() {
-            modelContext.insert(TimelineClipMapper.toModel(clip, orderIndex: index))
-        }
-        for (trackIndex, trackClips) in timeline.audioTracks.enumerated() {
-            modelContext.insert(TimelineAudioTrackModel(trackIndex: trackIndex))
-            for (orderIndex, clip) in trackClips.enumerated() {
-                modelContext.insert(
-                    TimelineAudioClipMapper.toModel(
-                        clip,
-                        trackIndex: trackIndex,
-                        orderIndex: orderIndex
-                    )
-                )
+    }
+
+    private func saveInTransaction(_ timeline: Timeline) throws {
+        try modelContext.transaction {
+            for model in try modelContext.fetch(FetchDescriptor<TimelineClipModel>()) {
+                modelContext.delete(model)
             }
+            for model in try modelContext.fetch(FetchDescriptor<TimelineAudioClipModel>()) {
+                modelContext.delete(model)
+            }
+            for model in try modelContext.fetch(FetchDescriptor<TimelineAudioTrackModel>()) {
+                modelContext.delete(model)
+            }
+            for model in try modelContext.fetch(FetchDescriptor<TimelineTitleModel>()) {
+                modelContext.delete(model)
+            }
+            for title in timeline.titles {
+                modelContext.insert(TimelineTitleMapper.toModel(title))
+            }
+            for (index, clip) in timeline.clips.enumerated() {
+                modelContext.insert(TimelineClipMapper.toModel(clip, orderIndex: index))
+            }
+            for (trackIndex, trackClips) in timeline.audioTracks.enumerated() {
+                modelContext.insert(TimelineAudioTrackModel(trackIndex: trackIndex))
+                for (orderIndex, clip) in trackClips.enumerated() {
+                    modelContext.insert(
+                        TimelineAudioClipMapper.toModel(
+                            clip,
+                            trackIndex: trackIndex,
+                            orderIndex: orderIndex
+                        )
+                    )
+                }
+            }
+            try beforeSave?()
         }
-        try modelContext.save()
     }
 }

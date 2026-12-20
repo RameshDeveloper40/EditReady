@@ -152,6 +152,52 @@ struct EDLGenerationTests {
         #expect(edl.contains("* FROM CLIP NAME: Take A"))
     }
 
+    @Test func fractionalFrameRatesDoNotAccumulateDrift() {
+        let asset = MediaAsset(name: "Clip", duration: 600, kind: .video, frameRate: 23.976)
+        let timeline = Timeline(
+            clips: [
+                TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: 600)),
+                TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: 1))
+            ]
+        )
+        let edl = GenerateEDLUseCase().execute(timeline: timeline, assets: [asset], frameRate: 23.976)
+        #expect(edl.contains("00:09:59:10"))
+
+        let edl2997 = GenerateEDLUseCase().execute(
+            timeline: timeline,
+            assets: [asset],
+            frameRate: 29.97
+        )
+        #expect(edl2997.contains("00:09:59:12"))
+    }
+
+    @Test func audioTrackClipsBecomeAudioEvents() {
+        let videoAsset = MediaAsset(name: "Shot", duration: 2, kind: .video, frameRate: 30)
+        let audioAsset = MediaAsset(name: "Music", duration: 4, kind: .audio, frameRate: 30)
+        let timeline = Timeline(
+            clips: [TimelineClip(assetID: videoAsset.id, sourceRange: TimeRange(start: 0, duration: 2))],
+            audioTracks: [
+                [
+                    TimelineAudioClip(
+                        assetID: audioAsset.id,
+                        sourceRange: TimeRange(start: 1, duration: 2),
+                        timelineStart: 3
+                    )
+                ]
+            ]
+        )
+
+        let edl = GenerateEDLUseCase().execute(
+            timeline: timeline,
+            assets: [videoAsset, audioAsset],
+            frameRate: 30
+        )
+
+        #expect(edl.contains("A     C"))
+        #expect(edl.contains("00:00:01:00 00:00:03:00 00:00:03:00 00:00:05:00"))
+        #expect(edl.contains("* FROM CLIP NAME: Music"))
+    }
+
     @Test func secondEventStartsWhereFirstEnded() {
         let asset = MediaAsset(name: "Clip", duration: 2, kind: .video, frameRate: 25)
         let timeline = Timeline(

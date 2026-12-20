@@ -6,7 +6,9 @@ nonisolated struct AgentBridgeLocations: Sendable {
     let tokenFile: URL
 
     static func standard(applicationSupport: URL) -> AgentBridgeLocations {
-        let bridgeDirectory = applicationSupport.appendingPathComponent("Agent Bridge", isDirectory: true)
+        let bridgeDirectory = applicationSupport
+            .appendingPathComponent("EditReady", isDirectory: true)
+            .appendingPathComponent("Agent Bridge", isDirectory: true)
         return AgentBridgeLocations(
             inbox: bridgeDirectory.appendingPathComponent("inbox", isDirectory: true),
             outbox: bridgeDirectory.appendingPathComponent("outbox", isDirectory: true),
@@ -22,10 +24,16 @@ nonisolated struct AgentBridgeResponse: Codable, Equatable, Sendable {
         case failed
     }
 
+    struct SkippedCommand: Codable, Equatable, Sendable {
+        let type: String
+        let reason: String
+    }
+
     let requestID: String
     let status: Status
     let message: String
     let executedCommands: [String]
+    let skippedCommands: [SkippedCommand]
 }
 
 @MainActor
@@ -96,18 +104,21 @@ final class AgentBridge {
                 requestID: requestID,
                 status: .rejected,
                 message: error.localizedDescription,
-                executedCommands: []
+                executedCommands: [],
+                skippedCommands: []
             )
         } catch {
             response = AgentBridgeResponse(
                 requestID: requestID,
                 status: .failed,
                 message: "The bridge request could not be read: \(error.localizedDescription)",
-                executedCommands: []
+                executedCommands: [],
+                skippedCommands: []
             )
         }
-        write(response)
-        try? fileManager.removeItem(at: requestURL)
+        if write(response) {
+            try? fileManager.removeItem(at: requestURL)
+        }
         return response
     }
 
@@ -121,7 +132,8 @@ final class AgentBridge {
                 requestID: requestID,
                 status: .rejected,
                 message: "Invalid bridge token.",
-                executedCommands: []
+                executedCommands: [],
+                skippedCommands: []
             )
         }
         let plan = try ParseModelAgentPlanUseCase().execute(contents)
@@ -133,28 +145,52 @@ final class AgentBridge {
                 requestID: requestID,
                 status: .rejected,
                 message: "This request changes or deletes content (\(destructiveTypes.joined(separator: ", "))). Resend with \"confirmed\": true.",
-                executedCommands: []
+                executedCommands: [],
+                skippedCommands: []
             )
         }
         var executedCommands: [String] = []
+        var skippedCommands: [AgentBridgeResponse.SkippedCommand] = []
         for command in plan.commands {
-            await AgentCommandRunner.run(command, on: actions)
-            executedCommands.append(Self.typeName(of: command))
+            let type = Self.typeName(of: command)
+            switch await AgentCommandRunner.run(command, on: actions) {
+            case .performed:
+                executedCommands.append(type)
+            case .skipped(let reason):
+                skippedCommands.append(.init(type: type, reason: reason))
+            }
+        }
+        let status: AgentBridgeResponse.Status
+        let message: String
+        if executedCommands.isEmpty, !skippedCommands.isEmpty {
+            status = .rejected
+            message = "No commands could run. " + Self.describe(skippedCommands)
+        } else {
+            status = .executed
+            message = plan.summary
+                + (skippedCommands.isEmpty ? "" : " " + Self.describe(skippedCommands))
         }
         return AgentBridgeResponse(
             requestID: requestID,
-            status: .executed,
-            message: plan.summary,
-            executedCommands: executedCommands
+            status: status,
+            message: message,
+            executedCommands: executedCommands,
+            skippedCommands: skippedCommands
         )
     }
 
-    private func write(_ response: AgentBridgeResponse) {
+    @discardableResult
+    private func write(_ response: AgentBridgeResponse) -> Bool {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(response) else { return }
+        guard let data = try? encoder.encode(response) else { return false }
         let destination = locations.outbox.appendingPathComponent("\(response.requestID).json")
-        try? data.write(to: destination, options: .atomic)
+        do {
+            try data.write(to: destination, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private func loadOrCreateToken() throws -> String {
@@ -178,6 +214,10 @@ final class AgentBridge {
             difference |= lhs ^ rhs
         }
         return difference == 0
+    }
+
+    private static func describe(_ skipped: [AgentBridgeResponse.SkippedCommand]) -> String {
+        "Skipped: " + skipped.map { "\($0.type) (\($0.reason))" }.joined(separator: ", ")
     }
 
     private static func typeName(of command: AgentCommand) -> String {

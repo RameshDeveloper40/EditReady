@@ -52,9 +52,9 @@ struct MediaPipelineTests {
             ]
         )
 
-        let composition = try await AVCompositionBuilder(mediaLibrary: mediaLibrary)
+        let built = try await AVCompositionBuilder(mediaLibrary: mediaLibrary)
             .makeComposition(for: timeline)
-        #expect(composition.duration.seconds > 0.5)
+        #expect(built.composition.duration.seconds > 0.5)
 
         let playerItem = try await AVTimelinePlaybackService(mediaLibrary: mediaLibrary)
             .makePlayerItem(for: timeline, canvas: .defaultCanvas)
@@ -189,6 +189,39 @@ struct MediaPipelineTests {
         let emptied = try await repository.loadTimeline()
         #expect(emptied.isEmpty)
         #expect(emptied.audioTracks == [[]])
+    }
+
+    @Test func failedTimelineSaveKeepsPreviousTimeline() async throws {
+        let container = try ModelContainer(
+            for: TimelineClipModel.self,
+            TimelineAudioClipModel.self,
+            TimelineAudioTrackModel.self,
+            TimelineTitleModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let repository = SwiftDataTimelineRepository(modelContext: container.mainContext)
+        let original = Timeline(
+            clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 3))]
+        )
+        try await repository.save(original)
+
+        repository.beforeSave = { throw MediaTestError() }
+        let replacement = Timeline(
+            clips: [
+                TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 1)),
+                TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 1, duration: 1))
+            ]
+        )
+        await #expect(throws: MediaTestError.self) {
+            try await repository.save(replacement)
+        }
+
+        let loaded = try await repository.loadTimeline()
+        #expect(loaded == original)
+
+        repository.beforeSave = nil
+        try await repository.save(replacement)
+        #expect(try await repository.loadTimeline() == replacement)
     }
 
     @Test func mediaLibraryImportsAndResolvesMedia() async throws {
@@ -375,10 +408,10 @@ struct AudioOnlyCompositionTests {
         let timeline = Timeline(
             clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 0.5))]
         )
-        let composition = try await AVCompositionBuilder(
+        let built = try await AVCompositionBuilder(
             mediaLibrary: PipelineMediaLibrary(mediaURL: audioURL)
         ).makeComposition(for: timeline)
-        #expect(composition.duration.seconds > 0.4)
+        #expect(built.composition.duration.seconds > 0.4)
     }
 
     @Test func compositionPlacesAudioTrackClipsAtTheirTimelineStart() async throws {
@@ -396,10 +429,10 @@ struct AudioOnlyCompositionTests {
                 ]
             ]
         )
-        let composition = try await AVCompositionBuilder(
+        let built = try await AVCompositionBuilder(
             mediaLibrary: PipelineMediaLibrary(mediaURL: audioURL)
         ).makeComposition(for: timeline)
-        #expect(composition.duration.seconds >= 2.4)
+        #expect(built.composition.duration.seconds >= 2.4)
 
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

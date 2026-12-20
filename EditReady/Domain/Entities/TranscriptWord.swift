@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated struct TranscriptWord: Identifiable, Equatable, Sendable {
+nonisolated struct TranscriptWord: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     let text: String
     let sourceRange: TimeRange

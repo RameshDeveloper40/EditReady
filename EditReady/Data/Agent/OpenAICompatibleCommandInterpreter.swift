@@ -8,7 +8,7 @@ nonisolated enum AgentInterpretationError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notConfigured:
-            return "Set your model endpoint, model name and API key in agent settings."
+            return "Set your model endpoint and model name in agent settings. Remote endpoints also need an API key."
         case .requestFailed(let statusCode, let detail):
             if let detail {
                 return "The model request failed (\(statusCode)): \(detail)"
@@ -41,13 +41,15 @@ nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting 
 
     func interpret(prompt: String) async throws -> AgentPlan {
         guard let endpoint = configuration.endpoint,
-              let apiKey = configuration.trimmedAPIKey,
-              let modelName = configuration.trimmedModelName else {
+              let modelName = configuration.trimmedModelName,
+              configuration.trimmedAPIKey != nil || !configuration.requiresAPIKey else {
             throw AgentInterpretationError.notConfigured
         }
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        if let apiKey = configuration.trimmedAPIKey {
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(
             ChatCompletionRequest(

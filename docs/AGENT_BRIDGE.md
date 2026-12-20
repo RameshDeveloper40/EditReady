@@ -39,9 +39,14 @@ Destructive or content-changing commands (`removeFillerWords`, `deleteSelectedCl
   "requestID": "my-request",
   "status": "executed",
   "message": "Split at the playhead. Turned captions on.",
-  "executedCommands": ["splitAtPlayhead", "showCaptions"]
+  "executedCommands": ["splitAtPlayhead", "showCaptions"],
+  "skippedCommands": [
+    { "type": "moveSelectedClipLeft", "reason": "Select a clip first." }
+  ]
 }
 ```
+
+`executedCommands` lists only the commands that actually ran. A command the editor could not perform appears in `skippedCommands` with its reason, and the `message` repeats the reason in prose. If every command was skipped, `status` is `rejected` instead of `executed`.
 
 `status` is `executed`, `rejected` (bad token, missing confirmation, invalid command) or `failed` (unreadable request).
 

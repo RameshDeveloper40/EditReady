@@ -128,6 +128,34 @@ struct ShortcutConflictTests {
         #expect(conflicts.first?.actions == [.split, .deleteSelection].sorted { $0.rawValue < $1.rawValue })
     }
 
+    @Test func unmodifiedLetterIsRejected() {
+        let binding = ShortcutBinding(key: .init(character: "j"))
+        #expect(throws: ShortcutValidationError.missingModifier) {
+            try ValidateShortcutBindingUseCase().execute(binding, for: .split, settings: .default)
+        }
+    }
+
+    @Test func allowlistedUnmodifiedKeysAreAccepted() {
+        let binding = ShortcutBinding(key: .space)
+        #expect(throws: Never.self) {
+            try ValidateShortcutBindingUseCase().execute(binding, for: .playPause, settings: .default)
+        }
+    }
+
+    @Test func bindingUsedByAnotherActionIsRejected() {
+        let existing = ShortcutSettings.default.binding(for: .undo)
+        #expect(throws: ShortcutValidationError.conflict(action: .undo)) {
+            try ValidateShortcutBindingUseCase().execute(existing, for: .split, settings: .default)
+        }
+    }
+
+    @Test func uniqueModifiedBindingIsAccepted() {
+        let binding = ShortcutBinding(key: .init(character: "j"), modifiers: [.command, .option])
+        #expect(throws: Never.self) {
+            try ValidateShortcutBindingUseCase().execute(binding, for: .split, settings: .default)
+        }
+    }
+
     @Test func uniqueBindingsHaveNoConflicts() {
         let conflicts = DetectShortcutConflictsUseCase().execute(settings: .default)
         #expect(conflicts.isEmpty)
@@ -194,16 +222,18 @@ struct ShortcutEditorFlowTests {
         viewModel.tearDown()
     }
 
-    @Test func assignConflictFlagsBothActions() async {
+    @Test func assignConflictIsRejectedWithMessage() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()
         await viewModel.load()
+        let previous = viewModel.shortcutSettings
 
         await viewModel.assignShortcut(viewModel.shortcutBinding(for: .undo), to: .split)
 
-        #expect(viewModel.shortcutConflicts.count == 1)
-        #expect(viewModel.conflictingActions(for: .split) == [.undo])
-        #expect(viewModel.conflictingActions(for: .undo) == [.split])
+        #expect(viewModel.shortcutSettings == previous)
+        #expect(viewModel.shortcutBinding(for: .split) != viewModel.shortcutBinding(for: .undo))
+        #expect(viewModel.shortcutValidationMessage?.contains("Undo") == true)
+        #expect(viewModel.shortcutConflicts.isEmpty)
         viewModel.tearDown()
     }
 
@@ -214,7 +244,10 @@ struct ShortcutEditorFlowTests {
         let previous = viewModel.shortcutSettings
         harness.shortcutSettingsRepository.saveError = ShortcutTestError()
 
-        await viewModel.assignShortcut(ShortcutBinding(key: .init(character: "k")), to: .split)
+        await viewModel.assignShortcut(
+            ShortcutBinding(key: .init(character: "k"), modifiers: [.command]),
+            to: .split
+        )
 
         #expect(viewModel.shortcutSettings == previous)
         #expect(viewModel.errorMessage == "Shortcut save failed")

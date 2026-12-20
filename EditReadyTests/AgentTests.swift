@@ -195,6 +195,54 @@ struct OpenAICompatibleInterpreterTests {
         #expect(payload["temperature"] as? Double == 0)
     }
 
+    @Test func loopbackEndpointWorksWithoutAPIKey() async throws {
+        let client = StubHTTPDataClient()
+        client.enqueue(json: #"{"choices":[{"message":{"content":"{\"commands\":[{\"type\":\"undo\"}]}"}}]}"#)
+        let interpreter = OpenAICompatibleCommandInterpreter(
+            configuration: AgentModelConfiguration(
+                endpointURL: "http://127.0.0.1:11434/v1/chat/completions",
+                modelName: "llama"
+            ),
+            httpClient: client
+        )
+
+        let plan = try await interpreter.interpret(prompt: "undo")
+
+        #expect(plan.commands == [.undo])
+        #expect(client.requests.first?.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
+    @Test func remoteEndpointWithoutAPIKeyIsNotConfigured() async {
+        let client = StubHTTPDataClient()
+        let interpreter = OpenAICompatibleCommandInterpreter(
+            configuration: AgentModelConfiguration(
+                endpointURL: "https://api.example.com/v1/chat/completions",
+                modelName: "smart-model"
+            ),
+            httpClient: client
+        )
+
+        await #expect(throws: AgentInterpretationError.notConfigured) {
+            _ = try await interpreter.interpret(prompt: "undo")
+        }
+    }
+
+    @Test func configurationRequiresKeyOnlyForRemoteEndpoints() {
+        let local = AgentModelConfiguration(
+            endpointURL: "http://localhost:1234/v1/chat/completions",
+            modelName: "local-model"
+        )
+        let remote = AgentModelConfiguration(
+            endpointURL: "https://api.example.com/v1/chat/completions",
+            modelName: "remote-model"
+        )
+
+        #expect(local.isConfigured)
+        #expect(!local.requiresAPIKey)
+        #expect(!remote.isConfigured)
+        #expect(remote.requiresAPIKey)
+    }
+
     @Test func sendsConfiguredTemperatureClampedToRange() async throws {
         let client = StubHTTPDataClient()
         client.enqueue(json: #"{"choices":[{"message":{"content":"{\"commands\":[{\"type\":\"undo\"}]}"}}]}"#)
@@ -350,10 +398,11 @@ struct AgentChatViewModelTests {
         #expect(viewModel.pendingPlan == nil)
     }
 
-    @Test func unsupportedPromptAddsErrorMessage() async {
+    @Test func unsupportedPromptGetsCapabilityReply() async {
         let viewModel = AgentChatViewModel(editor: StubAgentEditorActions(), memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
         await viewModel.send("Make it cinematic")
-        #expect(viewModel.messages.last?.role == .error)
+        #expect(viewModel.messages.last?.role == .assistant)
+        #expect(viewModel.messages.last?.text == AgentCapabilities.reply)
     }
 
     @Test func settingsPersistAcrossInstances() {
@@ -406,7 +455,7 @@ struct AgentChatViewModelTests {
         #expect(actions.executedCommands == ["undo"])
     }
 
-    @Test func invalidModelPlanIsRejectedWithoutFallback() async {
+    @Test func unknownModelCommandIsRejectedWithoutFallback() async {
         let actions = StubAgentEditorActions()
         let factory = StubAgentInterpreterFactory()
         factory.interpreter = StubAgentInterpreter(outcome: .invalidPlan)
@@ -421,8 +470,8 @@ struct AgentChatViewModelTests {
         await viewModel.send("Undo")
 
         #expect(actions.executedCommands.isEmpty)
-        #expect(viewModel.messages.last?.role == .error)
-        #expect(viewModel.messages.last?.text.contains("Nothing was applied") == true)
+        #expect(viewModel.messages.last?.role == .assistant)
+        #expect(viewModel.messages.last?.text == AgentCapabilities.reply)
     }
 
     @Test func modelRequestFailureFallsBackToOfflineParser() async {

@@ -82,6 +82,22 @@ struct TimelineVersionSnapshotTests {
 
         #expect(timeline.audioTracks == [[]])
     }
+
+    @Test func decodingOlderSnapshotFillsMissingFieldsWithDefaults() throws {
+        let clipID = UUID()
+        let assetID = UUID()
+        let jsonData = Data(
+            #"{"clips":[{"id":"\#(clipID)","assetID":"\#(assetID)","sourceRange":{"start":1,"duration":2}}]}"#.utf8
+        )
+
+        let timeline = try JSONDecoder().decode(Timeline.self, from: jsonData)
+
+        #expect(timeline.clips.count == 1)
+        #expect(timeline.clips.first?.id == clipID)
+        #expect(timeline.clips.first?.colorCorrection == .neutral)
+        #expect(timeline.audioTracks == [[]])
+        #expect(timeline.titles.isEmpty)
+    }
 }
 
 @Suite("Version pruning")
@@ -205,7 +221,7 @@ struct TimelineVersionPersistenceTests {
         #expect(remainingVersions == [automaticVersion])
     }
 
-    @Test func corruptTimelineDataThrowsDescriptiveError() async throws {
+    @Test func corruptTimelineDataIsSkippedAndOtherVersionsLoad() async throws {
         let container = try makeContainer()
         let modelContext = container.mainContext
         modelContext.insert(
@@ -217,16 +233,23 @@ struct TimelineVersionPersistenceTests {
                 createdAt: Date()
             )
         )
+        let validVersion = TimelineVersion(name: "Kept", kind: .manual, timeline: .empty)
+        modelContext.insert(
+            TimelineVersionModel(
+                id: validVersion.id,
+                name: validVersion.name,
+                kind: validVersion.kind.rawValue,
+                timelineData: try JSONEncoder().encode(validVersion.timeline),
+                createdAt: validVersion.createdAt
+            )
+        )
         try modelContext.save()
         let repository = SwiftDataTimelineVersionRepository(modelContext: modelContext)
 
-        do {
-            _ = try await repository.loadVersions()
-            Issue.record("Expected loading a corrupt version to throw")
-        } catch {
-            #expect(error is TimelineVersionRepositoryError)
-            #expect(error.localizedDescription.contains("could not be read"))
-        }
+        let loadedVersions = try await repository.loadVersions()
+
+        #expect(loadedVersions.count == 1)
+        #expect(loadedVersions.first?.id == validVersion.id)
     }
 
     @Test func unknownStoredKindFallsBackToAutomatic() async throws {

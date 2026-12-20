@@ -110,10 +110,52 @@ struct FCPXMLTests {
         let result = try FCPXML.parse(xml)
 
         #expect(result.clips.count == 1)
+        #expect(result.audioClips.count == 1)
+        #expect(result.audioClips.first?.lane == 1)
         #expect(result.unsupportedElements.contains("transition"))
         #expect(result.unsupportedElements.contains("title"))
         #expect(result.unsupportedElements.contains("gap"))
-        #expect(result.unsupportedElements.contains("connected clip"))
+        #expect(!result.unsupportedElements.contains("connected clip"))
+    }
+
+    @Test func exportThenParseRoundTripsAudioAndOffsets() throws {
+        let videoAsset = MediaAsset(name: "Shot", duration: 20, kind: .video)
+        let audioAsset = MediaAsset(name: "Music", duration: 20, kind: .audio)
+        let timeline = Timeline(
+            clips: [
+                TimelineClip(assetID: videoAsset.id, sourceRange: TimeRange(start: 0, duration: 2)),
+                TimelineClip(assetID: videoAsset.id, sourceRange: TimeRange(start: 5, duration: 3))
+            ],
+            audioTracks: [
+                [
+                    TimelineAudioClip(
+                        assetID: audioAsset.id,
+                        sourceRange: TimeRange(start: 1, duration: 2),
+                        timelineStart: 4
+                    )
+                ]
+            ]
+        )
+        let document = FCPXML.makeDocument(
+            projectName: "Round Trip",
+            timeline: timeline,
+            assets: [videoAsset, audioAsset],
+            mediaURLs: [
+                videoAsset.id: URL(fileURLWithPath: "/tmp/shot.mov"),
+                audioAsset.id: URL(fileURLWithPath: "/tmp/music.m4a")
+            ],
+            frameRate: frameRate
+        )
+
+        let result = try FCPXML.parse(document)
+
+        #expect(result.clips.count == 2)
+        #expect(abs(result.clips[1].timelineStart - 2) < 0.05)
+        #expect(result.audioClips.count == 1)
+        let audio = try #require(result.audioClips.first)
+        #expect(audio.lane == -1)
+        #expect(abs(audio.timelineStart - 4) < 0.05)
+        #expect(abs(audio.sourceStart - 1) < 0.05)
     }
 
     @Test func parseThrowsForGarbage() {
@@ -202,6 +244,66 @@ struct FCPXMLEditorFlowTests {
         #expect(viewModel.errorMessage?.contains("gap") == true)
 
         await viewModel.undo()
+        #expect(viewModel.timeline == originalTimeline)
+        viewModel.tearDown()
+    }
+
+    @Test func importRestoresAudioLaneClips() async throws {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <fcpxml version="1.9">
+          <resources>
+            <format id="r1" frameDuration="1/30s"/>
+            <asset id="r2" start="0s" duration="10s" hasVideo="1" hasAudio="1">
+              <media-rep kind="original-media" src="file:///tmp/source.mov"/>
+            </asset>
+          </resources>
+          <library><event><project><sequence>
+            <spine>
+              <asset-clip ref="r2" offset="0s" start="0s" duration="2s"/>
+              <asset-clip ref="r2" lane="-1" offset="1s" start="3s" duration="2s"/>
+            </spine>
+          </sequence></project></event></library>
+        </fcpxml>
+        """
+        let xmlURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("fcpxml")
+        try xml.write(to: xmlURL, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: xmlURL) }
+
+        await viewModel.importFCPXML(from: xmlURL)
+
+        #expect(viewModel.timeline.clips.count == 1)
+        #expect(viewModel.timeline.audioTracks[0].count == 1)
+        #expect(viewModel.timeline.audioTracks[0][0].timelineStart == 1)
+        #expect(viewModel.timeline.audioTracks[0][0].sourceRange == TimeRange(start: 3, duration: 2))
+        viewModel.tearDown()
+    }
+
+    @Test func importWaitsForConfirmation() async throws {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        let originalTimeline = viewModel.timeline
+        let xmlURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("fcpxml")
+        try "<fcpxml version=\"1.9\"></fcpxml>".write(to: xmlURL, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: xmlURL) }
+
+        viewModel.beginFCPXMLImport(from: xmlURL)
+
+        #expect(viewModel.isConfirmingFCPXMLImport)
+        #expect(viewModel.pendingFCPXMLImportURL == xmlURL)
+        #expect(viewModel.timeline == originalTimeline)
+
+        viewModel.cancelFCPXMLImport()
+        #expect(!viewModel.isConfirmingFCPXMLImport)
+        #expect(viewModel.pendingFCPXMLImportURL == nil)
         #expect(viewModel.timeline == originalTimeline)
         viewModel.tearDown()
     }

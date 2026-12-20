@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftData
 
 nonisolated enum TimelineVersionRepositoryError: LocalizedError {
@@ -14,6 +15,7 @@ nonisolated enum TimelineVersionRepositoryError: LocalizedError {
 
 final class SwiftDataTimelineVersionRepository: TimelineVersionRepository {
     private let modelContext: ModelContext
+    private let logger = Logger(subsystem: "EditReady", category: "Versions")
 
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
@@ -24,7 +26,17 @@ final class SwiftDataTimelineVersionRepository: TimelineVersionRepository {
         let descriptor = FetchDescriptor<TimelineVersionModel>(
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
         )
-        return try modelContext.fetch(descriptor).map(Self.toDomain)
+        var versions: [TimelineVersion] = []
+        for model in try modelContext.fetch(descriptor) {
+            do {
+                versions.append(try Self.toDomain(model))
+            } catch {
+                logger.error(
+                    "Skipping unreadable timeline version \(model.id.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+            }
+        }
+        return versions
     }
 
     @MainActor
