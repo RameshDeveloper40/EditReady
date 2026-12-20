@@ -71,6 +71,16 @@ struct TimelineTests {
         #expect(!didSplitAtEnd)
     }
 
+    @Test func canSplitMirrorsEdgeGuards() {
+        var timeline = Timeline.empty
+        timeline.append(makeClip(duration: 2))
+
+        #expect(timeline.canSplit(at: 1))
+        #expect(!timeline.canSplit(at: 0.01))
+        #expect(!timeline.canSplit(at: 1.99))
+        #expect(!timeline.canSplit(at: 5))
+    }
+
     @Test func splitAcrossSecondClipUsesTimelineTime() {
         var timeline = Timeline.empty
         timeline.append(makeClip(duration: 2))
@@ -263,6 +273,17 @@ struct TimelineAudioTrackTests {
         #expect(timeline.audioTracks[0][0].sourceRange == TimeRange(start: 0, duration: 2))
         #expect(timeline.audioTracks[0][1].sourceRange == TimeRange(start: 2, duration: 2))
         #expect(timeline.audioTracks[0][1].timelineStart == 3)
+    }
+
+    @Test func canSplitAudioClipMirrorsEdgeGuards() {
+        var timeline = Timeline.empty
+        let clip = makeAudioClip(start: 0, duration: 2)
+        _ = timeline.appendAudioClip(clip, trackIndex: 0)
+
+        #expect(timeline.canSplitAudioClip(id: clip.id, at: 1))
+        #expect(!timeline.canSplitAudioClip(id: clip.id, at: 0.01))
+        #expect(!timeline.canSplitAudioClip(id: clip.id, at: 1.99))
+        #expect(!timeline.canSplitAudioClip(id: UUID(), at: 1))
     }
 
     @Test func splitAudioTooCloseToEdgeIsRejected() {

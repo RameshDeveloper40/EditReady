@@ -933,6 +933,20 @@ struct EditorViewModelTests {
         viewModel.tearDown()
     }
 
+    @Test func canSplitAtPlayheadUsesSelectedAudioClipGuards() async {
+        let harness = TestHarness()
+        let audio = MediaAsset(name: "Music", duration: 4, kind: .audio)
+        harness.mediaLibrary.assets = [audio]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAudioAssetToTimeline(audio)
+        viewModel.seek(to: 0.01)
+        #expect(!viewModel.canSplitAtPlayhead)
+        viewModel.seek(to: 2)
+        #expect(viewModel.canSplitAtPlayhead)
+        viewModel.tearDown()
+    }
+
     @Test func moveAudioClipRejectsOverlap() async {
         let harness = TestHarness()
         let audio = MediaAsset(name: "Music", duration: 5, kind: .audio)

@@ -10,32 +10,33 @@ nonisolated protocol AgentCommandInterpreterFactory {
 
 @MainActor
 enum AgentCommandRunner {
-    static func run(_ command: AgentCommand, on editor: any AgentEditorActions) async {
+    @discardableResult
+    static func run(_ command: AgentCommand, on editor: any AgentEditorActions) async -> AgentActionOutcome {
         switch command {
         case .removeFillerWords:
-            await editor.removeFillerWordsFromTranscript()
+            return await editor.removeFillerWordsFromTranscript()
         case .splitAtPlayhead:
-            await editor.splitAtPlayhead()
+            return await editor.splitAtPlayhead()
         case .deleteSelectedClip:
-            await editor.deleteSelectedClip()
+            return await editor.deleteSelectedClip()
         case .moveSelectedClipLeft:
-            await editor.moveSelectedClip(offset: -1)
+            return await editor.moveSelectedClip(offset: -1)
         case .moveSelectedClipRight:
-            await editor.moveSelectedClip(offset: 1)
+            return await editor.moveSelectedClip(offset: 1)
         case .trimSelectedLeading(let seconds):
-            await editor.trimSelectedClip(edge: .leading, by: seconds)
+            return await editor.trimSelectedClip(edge: .leading, by: seconds)
         case .trimSelectedTrailing(let seconds):
-            await editor.trimSelectedClip(edge: .trailing, by: -seconds)
+            return await editor.trimSelectedClip(edge: .trailing, by: -seconds)
         case .undo:
-            await editor.undo()
+            return await editor.undo()
         case .redo:
-            await editor.redo()
+            return await editor.redo()
         case .showCaptions:
-            editor.setCaptionsVisible(true)
+            return editor.setCaptionsVisible(true)
         case .hideCaptions:
-            editor.setCaptionsVisible(false)
+            return editor.setCaptionsVisible(false)
         case .transcribeSelectedAsset:
-            await editor.transcribeSelectedAsset()
+            return await editor.transcribeSelectedAsset()
         }
     }
 }

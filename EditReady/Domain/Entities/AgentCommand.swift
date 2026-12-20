@@ -15,6 +15,11 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case transcribeSelectedAsset
 }
 
+nonisolated enum AgentActionOutcome: Equatable, Sendable {
+    case performed
+    case skipped(String)
+}
+
 nonisolated enum AgentActionCategory: String, CaseIterable, Identifiable, Codable, Sendable {
     case editing
     case captions

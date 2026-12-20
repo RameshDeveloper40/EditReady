@@ -115,6 +115,30 @@ struct TranscriptEditingFlowTests {
         viewModel.tearDown()
     }
 
+    @Test func wordAndPauseActionsRequireTimelineClips() async throws {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 10, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "one", sourceRange: TimeRange(start: 0, duration: 1)),
+            TranscriptWord(text: "two", sourceRange: TimeRange(start: 1.5, duration: 1))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.transcribe(asset)
+        let wordID = try #require(viewModel.transcriptWords.first?.id)
+        let pause = try #require(viewModel.transcriptPauses.first)
+
+        #expect(!viewModel.canSeek(toWordID: wordID))
+        #expect(!viewModel.canRemovePause(pause))
+
+        await viewModel.addAssetToTimeline(asset)
+
+        #expect(viewModel.canSeek(toWordID: wordID))
+        #expect(viewModel.canRemovePause(pause))
+        viewModel.tearDown()
+    }
+
     @Test func assigningSpeakerUpdatesTranscriptWords() async {
         let harness = TestHarness()
         let viewModel = await makeViewModel(harness: harness, asset: MediaAsset(name: "A", duration: 10, kind: .video))

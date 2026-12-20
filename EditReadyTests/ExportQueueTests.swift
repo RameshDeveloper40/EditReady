@@ -234,6 +234,30 @@ struct ExportQueueEditorFlowTests {
         viewModel.tearDown()
     }
 
+    @Test func cancelExportCancelsRunningQueuedExport() async {
+        let harness = TestHarness()
+        let viewModel = makeViewModel(harness)
+        await viewModel.load()
+        harness.exportService.holdUntilCancelled = true
+
+        let run = Task {
+            await viewModel.enqueueExport(
+                to: URL(fileURLWithPath: "/tmp/Slow.mp4"),
+                includeCaptions: false
+            )
+        }
+        for _ in 0..<1000 where !viewModel.exportQueue.hasActiveJob {
+            await Task.yield()
+        }
+
+        viewModel.cancelExport()
+        await run.value
+
+        #expect(viewModel.exportQueue.jobs.first?.state == .cancelled)
+        #expect(viewModel.exportState == .idle)
+        viewModel.tearDown()
+    }
+
     @Test func historyLoadsIntoLaterViewModel() async {
         let harness = TestHarness()
         let firstViewModel = harness.makeViewModel()

@@ -43,20 +43,21 @@ private final class QueueRecordingActions: AgentEditorActions {
     var executedCommands: [String] = []
     var onCommand: ((String) -> Void)?
 
-    private func record(_ name: String) {
+    private func record(_ name: String) -> AgentActionOutcome {
         executedCommands.append(name)
         onCommand?(name)
+        return .performed
     }
 
-    func removeFillerWordsFromTranscript() async { record("fillers") }
-    func splitAtPlayhead() async { record("split") }
-    func deleteSelectedClip() async { record("delete") }
-    func moveSelectedClip(offset: Int) async { record(offset < 0 ? "moveLeft" : "moveRight") }
-    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async { record("trim") }
-    func undo() async { record("undo") }
-    func redo() async { record("redo") }
-    func setCaptionsVisible(_ visible: Bool) { record(visible ? "captionsOn" : "captionsOff") }
-    func transcribeSelectedAsset() async { record("transcribe") }
+    func removeFillerWordsFromTranscript() async -> AgentActionOutcome { record("fillers") }
+    func splitAtPlayhead() async -> AgentActionOutcome { record("split") }
+    func deleteSelectedClip() async -> AgentActionOutcome { record("delete") }
+    func moveSelectedClip(offset: Int) async -> AgentActionOutcome { record(offset < 0 ? "moveLeft" : "moveRight") }
+    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async -> AgentActionOutcome { record("trim") }
+    func undo() async -> AgentActionOutcome { record("undo") }
+    func redo() async -> AgentActionOutcome { record("redo") }
+    func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome { record(visible ? "captionsOn" : "captionsOff") }
+    func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
 }
 
 @Suite("Agent prompt queue")

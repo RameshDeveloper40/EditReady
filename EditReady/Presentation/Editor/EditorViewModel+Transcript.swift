@@ -24,6 +24,25 @@ extension EditorViewModel {
         )
     }
 
+    func canSeek(toWordID wordID: UUID) -> Bool {
+        guard let transcriptAssetID,
+              let word = transcripts[transcriptAssetID]?.first(where: { $0.id == wordID }) else {
+            return false
+        }
+        return timeline.clips.contains {
+            $0.assetID == transcriptAssetID && $0.sourceRange.contains(word.sourceRange.start)
+        }
+    }
+
+    func canRemovePause(_ pause: TranscriptPause) -> Bool {
+        guard let transcriptAssetID else { return false }
+        return timeline.clips.contains { clip in
+            clip.assetID == transcriptAssetID
+                && clip.sourceRange.start < pause.range.end
+                && pause.range.start < clip.sourceRange.end
+        }
+    }
+
     func removePause(_ pause: TranscriptPause) async {
         guard let transcriptAssetID else { return }
         recordHistory()

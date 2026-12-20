@@ -115,6 +115,7 @@ struct AgentReferenceTests {
         chat.attachReferences([
             .clip(id: UUID(), name: "Intro", range: TimeRange(start: 0, duration: 2))
         ])
+        await editor.addAssetToTimeline(MediaAsset(name: "Intro", duration: 2, kind: .video))
 
         await chat.send("undo")
 
@@ -130,6 +131,7 @@ struct AgentReferenceTests {
         let editor = TestHarness().makeViewModel()
         let chat = makeChatViewModel(actions: editor)
         chat.attachReferences([.playhead(seconds: 12)])
+        await editor.addAssetToTimeline(MediaAsset(name: "Intro", duration: 2, kind: .video))
 
         await chat.send("undo")
 
