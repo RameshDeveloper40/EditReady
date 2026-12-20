@@ -93,9 +93,10 @@ struct AVTimelineExportService: TimelineExportService {
         try? FileManager.default.removeItem(at: outputURL)
         let progressTask = progressHandler.map { report in
             Task {
-                while !Task.isCancelled {
-                    report(Double(session.progress))
-                    try? await Task.sleep(for: .milliseconds(200))
+                for await state in session.states(updateInterval: 0.2) {
+                    if case .exporting(let progress) = state {
+                        report(progress.fractionCompleted)
+                    }
                 }
             }
         }
