@@ -8,7 +8,7 @@ nonisolated struct GenerateCaptionsUseCase {
     func execute(timeline: Timeline, transcripts: [UUID: [TranscriptWord]]) -> [CaptionCue] {
         let timedWords = timedWords(for: timeline, transcripts: transcripts)
         var cues: [CaptionCue] = []
-        var currentWords: [(text: String, range: TimeRange)] = []
+        var currentWords: [(text: String, range: TimeRange, assetID: UUID)] = []
         for word in timedWords {
             if shouldJoin(word, currentWords: currentWords) {
                 currentWords.append(word)
@@ -24,8 +24,8 @@ nonisolated struct GenerateCaptionsUseCase {
     private func timedWords(
         for timeline: Timeline,
         transcripts: [UUID: [TranscriptWord]]
-    ) -> [(text: String, range: TimeRange)] {
-        var timedWords: [(text: String, range: TimeRange)] = []
+    ) -> [(text: String, range: TimeRange, assetID: UUID)] {
+        var timedWords: [(text: String, range: TimeRange, assetID: UUID)] = []
         for index in timeline.clips.indices {
             let clip = timeline.clips[index]
             let clipTimelineRange = timeline.timelineRange(ofClipAt: index)
@@ -35,7 +35,7 @@ nonisolated struct GenerateCaptionsUseCase {
                 guard overlapStart < overlapEnd else { continue }
                 let timelineStart = clipTimelineRange.start + (overlapStart - clip.sourceRange.start)
                 timedWords.append(
-                    (word.text, TimeRange(start: timelineStart, duration: overlapEnd - overlapStart))
+                    (word.text, TimeRange(start: timelineStart, duration: overlapEnd - overlapStart), clip.assetID)
                 )
             }
         }
@@ -43,8 +43,8 @@ nonisolated struct GenerateCaptionsUseCase {
     }
 
     private func shouldJoin(
-        _ word: (text: String, range: TimeRange),
-        currentWords: [(text: String, range: TimeRange)]
+        _ word: (text: String, range: TimeRange, assetID: UUID),
+        currentWords: [(text: String, range: TimeRange, assetID: UUID)]
     ) -> Bool {
         guard let first = currentWords.first, let last = currentWords.last else { return false }
         return word.range.start - last.range.end <= maximumGap
@@ -53,14 +53,15 @@ nonisolated struct GenerateCaptionsUseCase {
     }
 
     private func appendCue(
-        from words: [(text: String, range: TimeRange)],
+        from words: [(text: String, range: TimeRange, assetID: UUID)],
         to cues: inout [CaptionCue]
     ) {
         guard let first = words.first, let last = words.last else { return }
         cues.append(
             CaptionCue(
                 text: words.map(\.text).joined(separator: " "),
-                range: TimeRange(start: first.range.start, duration: last.range.end - first.range.start)
+                range: TimeRange(start: first.range.start, duration: last.range.end - first.range.start),
+                sourceAssetID: first.assetID
             )
         )
     }

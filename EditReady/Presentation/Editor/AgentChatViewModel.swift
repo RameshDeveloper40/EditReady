@@ -17,6 +17,17 @@ protocol AgentEditorActions {
 struct AgentSettings: Equatable {
     var autoApplyEdits = true
     var detailedReplies = false
+    var autoAllowCategories: Set<AgentActionCategory> = Set(AgentActionCategory.allCases)
+}
+
+struct QueuedAgentPrompt: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let text: String
+
+    init(id: UUID = UUID(), text: String) {
+        self.id = id
+        self.text = text
+    }
 }
 
 struct AgentMessage: Identifiable, Equatable {
@@ -42,10 +53,15 @@ struct AgentMessage: Identifiable, Equatable {
 final class AgentChatViewModel {
     private static let autoApplyKey = "agent.autoApplyEdits"
     private static let detailedRepliesKey = "agent.detailedReplies"
+    private static let autoAllowCategoriesKey = "agent.autoAllowCategories"
     private static let maximumReferenceCount = 8
 
     private(set) var messages: [AgentMessage]
     private(set) var pendingPlan: AgentPlan?
+    private(set) var memory = AgentMemory()
+    private(set) var memoryError: String?
+    private(set) var isRunning = false
+    private(set) var queuedPrompts: [QueuedAgentPrompt] = []
     var prompt = ""
     var attachedReferences: [AgentReference] = []
     var modelConfiguration = AgentModelConfiguration.empty
@@ -56,24 +72,29 @@ final class AgentChatViewModel {
     }
 
     private let editor: any AgentEditorActions
+    private let memoryStore: any AgentMemoryStore
     private let defaults: UserDefaults
     private let modelConfigurationStore: any AgentModelConfigurationStore
     private let interpreterFactory: any AgentCommandInterpreterFactory
     private var modelInterpreter: (any AgentCommandInterpreting)?
+    private var isStopRequested = false
 
     init(
         editor: any AgentEditorActions,
+        memoryStore: any AgentMemoryStore,
         defaults: UserDefaults = .standard,
         modelConfigurationStore: any AgentModelConfigurationStore,
         interpreterFactory: any AgentCommandInterpreterFactory
     ) {
         self.editor = editor
+        self.memoryStore = memoryStore
         self.defaults = defaults
         self.modelConfigurationStore = modelConfigurationStore
         self.interpreterFactory = interpreterFactory
         settings = AgentSettings(
             autoApplyEdits: defaults.object(forKey: Self.autoApplyKey) as? Bool ?? true,
-            detailedReplies: defaults.object(forKey: Self.detailedRepliesKey) as? Bool ?? false
+            detailedReplies: defaults.object(forKey: Self.detailedRepliesKey) as? Bool ?? false,
+            autoAllowCategories: Self.loadAutoAllowCategories(from: defaults)
         )
         messages = [
             AgentMessage(
@@ -83,6 +104,11 @@ final class AgentChatViewModel {
         ]
         modelConfiguration = (try? modelConfigurationStore.load()) ?? .empty
         modelInterpreter = interpreterFactory.makeInterpreter(configuration: modelConfiguration)
+        do {
+            memory = try memoryStore.load()
+        } catch {
+            memoryError = error.localizedDescription
+        }
     }
 
     func send() async {
@@ -93,18 +119,68 @@ final class AgentChatViewModel {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         prompt = ""
+        queuedPrompts.append(QueuedAgentPrompt(text: trimmed))
+        await drainQueue()
+    }
+
+    func stop() {
+        guard isRunning else { return }
+        isStopRequested = true
+        queuedPrompts.removeAll()
+    }
+
+    func removeQueuedPrompt(id: UUID) {
+        queuedPrompts.removeAll { $0.id == id }
+    }
+
+    private func drainQueue() async {
+        guard !isRunning else { return }
+        isRunning = true
+        defer { isRunning = false }
+        while let next = queuedPrompts.first {
+            queuedPrompts.removeFirst()
+            isStopRequested = false
+            await run(next.text)
+        }
+    }
+
+    private func run(_ trimmed: String) async {
         messages.append(AgentMessage(role: .user, text: trimmed))
         do {
             let plan = try await interpret(trimmed, references: attachedReferences)
             attachedReferences.removeAll()
-            if settings.autoApplyEdits {
-                await apply(plan)
-            } else {
-                pendingPlan = plan
-                messages.append(AgentMessage(role: .assistant, text: "\(plan.summary) Apply?"))
+            recordMemory(prompt: trimmed, summary: plan.summary)
+            guard !isStopRequested else {
+                messages.append(
+                    AgentMessage(role: .assistant, text: "Stopped before applying: \(plan.summary)")
+                )
+                return
             }
+            await handle(plan)
         } catch {
             messages.append(AgentMessage(role: .error, text: error.localizedDescription))
+        }
+    }
+
+    func clearMemory() {
+        memory.clear()
+        do {
+            try memoryStore.save(memory)
+            memoryError = nil
+        } catch {
+            memoryError = error.localizedDescription
+        }
+    }
+
+    func isCategoryAutoAllowed(_ category: AgentActionCategory) -> Bool {
+        settings.autoAllowCategories.contains(category)
+    }
+
+    func setCategoryAutoAllowed(_ allowed: Bool, for category: AgentActionCategory) {
+        if allowed {
+            settings.autoAllowCategories.insert(category)
+        } else {
+            settings.autoAllowCategories.remove(category)
         }
     }
 
@@ -122,7 +198,8 @@ final class AgentChatViewModel {
     func applyPendingPlan() async {
         guard let plan = pendingPlan else { return }
         pendingPlan = nil
-        await apply(plan)
+        await execute(plan.commands)
+        appendReply(for: plan)
     }
 
     func discardPendingPlan() {
@@ -182,9 +259,7 @@ final class AgentChatViewModel {
             return try InterpretAgentCommandUseCase().execute(prompt: prompt).naming(references)
         }
         do {
-            let modelPrompt = references.isEmpty
-                ? prompt
-                : prompt + "\n\nReferences:\n" + references.map { "- \($0.label)" }.joined(separator: "\n")
+            let modelPrompt = promptWithContext(prompt, references: references)
             return try await modelInterpreter.interpret(prompt: modelPrompt).naming(references)
         } catch let error as InvalidAgentPlanError {
             throw error
@@ -193,18 +268,88 @@ final class AgentChatViewModel {
         }
     }
 
-    private func apply(_ plan: AgentPlan) async {
-        for command in plan.commands {
+    private func handle(_ plan: AgentPlan) async {
+        guard settings.autoApplyEdits else {
+            pendingPlan = plan
+            messages.append(AgentMessage(role: .assistant, text: "\(plan.summary) Apply?"))
+            return
+        }
+        let allowedCommands = plan.commands.filter { settings.autoAllowCategories.contains($0.category) }
+        let heldCommands = plan.commands.filter { !settings.autoAllowCategories.contains($0.category) }
+        if !allowedCommands.isEmpty {
+            await execute(allowedCommands)
+        }
+        guard !isStopRequested else {
+            messages.append(
+                AgentMessage(
+                    role: .assistant,
+                    text: "Stopped. Completed changes stay on the timeline and are undoable."
+                )
+            )
+            return
+        }
+        guard !heldCommands.isEmpty else {
+            appendReply(for: plan)
+            return
+        }
+        let heldPlan = AgentPlan(commands: heldCommands, summary: AgentCommandSummary.make(for: heldCommands))
+        pendingPlan = heldPlan
+        let allowedSummary = allowedCommands.isEmpty ? "" : AgentCommandSummary.make(for: allowedCommands) + " "
+        messages.append(
+            AgentMessage(role: .assistant, text: "\(allowedSummary)Waiting for approval: \(heldPlan.summary) Apply?")
+        )
+    }
+
+    private func execute(_ commands: [AgentCommand]) async {
+        for command in commands {
+            guard !isStopRequested else { return }
             await AgentCommandRunner.run(command, on: editor)
         }
+    }
+
+    private func appendReply(for plan: AgentPlan) {
         let reply = settings.detailedReplies
             ? "\(plan.summary) Every change is a normal edit, so you can undo or adjust it on the timeline."
             : plan.summary
         messages.append(AgentMessage(role: .assistant, text: reply))
     }
 
+    private func promptWithContext(_ prompt: String, references: [AgentReference]) -> String {
+        var context: [String] = []
+        if !references.isEmpty {
+            context.append("References:\n" + references.map { "- \($0.label)" }.joined(separator: "\n"))
+        }
+        let recentPrompts = memory.recentPrompts
+        if !recentPrompts.isEmpty {
+            context.append("Recent requests:\n" + recentPrompts.map { "- \($0)" }.joined(separator: "\n"))
+        }
+        guard !context.isEmpty else { return prompt }
+        return prompt + "\n\n" + context.joined(separator: "\n\n")
+    }
+
+    private func recordMemory(prompt: String, summary: String) {
+        memory.record(prompt: prompt, summary: summary)
+        do {
+            try memoryStore.save(memory)
+            memoryError = nil
+        } catch {
+            memoryError = error.localizedDescription
+        }
+    }
+
+    private static func loadAutoAllowCategories(from defaults: UserDefaults) -> Set<AgentActionCategory> {
+        guard let stored = defaults.array(forKey: autoAllowCategoriesKey) as? [String] else {
+            return Set(AgentActionCategory.allCases)
+        }
+        return Set(stored.compactMap(AgentActionCategory.init(rawValue:)))
+    }
+
     private func saveSettings() {
         defaults.set(settings.autoApplyEdits, forKey: Self.autoApplyKey)
         defaults.set(settings.detailedReplies, forKey: Self.detailedRepliesKey)
+        defaults.set(
+            settings.autoAllowCategories.map(\.rawValue).sorted(),
+            forKey: Self.autoAllowCategoriesKey
+        )
     }
 }

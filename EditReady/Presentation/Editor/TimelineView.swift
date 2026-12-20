@@ -59,14 +59,14 @@ struct TimelineView: View {
             Button("Zoom Out", systemImage: "minus.magnifyingglass") {
                 zoom = max(0.5, zoom - 0.25)
             }
-            .keyboardShortcut("-", modifiers: [.command])
-            .help("Zoom out (⌘-)")
+            .keyboardShortcut(for: .zoomOut, in: viewModel)
+            .help("Zoom out (\(viewModel.shortcutBinding(for: .zoomOut).displayName))")
             .accessibilityIdentifier("timeline.zoomOut")
             Button("Zoom In", systemImage: "plus.magnifyingglass") {
                 zoom = min(3, zoom + 0.25)
             }
-            .keyboardShortcut("=", modifiers: [.command])
-            .help("Zoom in (⌘=)")
+            .keyboardShortcut(for: .zoomIn, in: viewModel)
+            .help("Zoom in (\(viewModel.shortcutBinding(for: .zoomIn).displayName))")
             .accessibilityIdentifier("timeline.zoomIn")
             Button("Add Audio Track", systemImage: "waveform.badge.plus") {
                 Task { await viewModel.addAudioTrack() }
@@ -97,8 +97,8 @@ struct TimelineView: View {
             .accessibilityIdentifier("timeline.detectScenes")
             Button("Split", systemImage: "scissors") { Task { await viewModel.splitAtPlayhead() } }
                 .disabled(!viewModel.canSplitAtPlayhead)
-                .keyboardShortcut("b", modifiers: [.command])
-                .help("Split at playhead (⌘B)")
+                .keyboardShortcut(for: .split, in: viewModel)
+                .help("Split at playhead (\(viewModel.shortcutBinding(for: .split).displayName))")
                 .accessibilityIdentifier("timeline.split")
             Button("Move Left", systemImage: "arrow.left") { Task { await viewModel.moveSelectedClip(offset: -1) } }
                 .disabled(!viewModel.canMoveSelectedClip(offset: -1))
@@ -112,8 +112,8 @@ struct TimelineView: View {
                         && viewModel.selectedAudioClipID == nil
                         && viewModel.selectedTitleID == nil
                 )
-                .keyboardShortcut(.delete, modifiers: [.command])
-                .help("Delete selected clip (⌘⌫)")
+                .keyboardShortcut(for: .deleteSelection, in: viewModel)
+                .help("Delete selected clip (\(viewModel.shortcutBinding(for: .deleteSelection).displayName))")
                 .accessibilityIdentifier("timeline.delete")
             Menu {
                 ForEach(MotionGraphicsStyle.allCases) { style in

@@ -31,6 +31,10 @@ struct AgentModelSettingsView: View {
                     .accessibilityIdentifier("agent.apiKey")
             }
 
+            temperatureSection
+            autoAllowSection
+            memorySection
+
             if let error = viewModel.modelSettingsError {
                 Text(error)
                     .font(Typography.caption())
@@ -49,6 +53,75 @@ struct AgentModelSettingsView: View {
         .padding(18)
         .frame(width: 460)
         .background(ColorPalette.panelBackground)
+    }
+
+    private var temperatureSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("TEMPERATURE")
+                    .font(Typography.sectionHeader())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                Spacer()
+                Text(String(format: "%.1f", viewModel.modelConfiguration.normalizedTemperature))
+                    .font(Typography.mono())
+                    .foregroundStyle(ColorPalette.textPrimary)
+            }
+            Slider(value: $viewModel.modelConfiguration.temperature, in: 0...2, step: 0.1)
+                .tint(ColorPalette.accent)
+                .accessibilityIdentifier("agent.temperature")
+        }
+    }
+
+    private var autoAllowSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("AUTO-ALLOW")
+                .font(Typography.sectionHeader())
+                .foregroundStyle(ColorPalette.textSecondary)
+            ForEach(AgentActionCategory.allCases) { category in
+                Toggle(
+                    category.title,
+                    isOn: Binding(
+                        get: { viewModel.isCategoryAutoAllowed(category) },
+                        set: { viewModel.setCategoryAutoAllowed($0, for: category) }
+                    )
+                )
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .accessibilityIdentifier("agent.autoAllow.\(category.rawValue)")
+            }
+        }
+    }
+
+    private var memorySection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("MEMORY")
+                    .font(Typography.sectionHeader())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                Spacer()
+                Button("Clear Memory") { viewModel.clearMemory() }
+                    .buttonStyle(EditorButtonStyle())
+                    .disabled(viewModel.memory.entries.isEmpty)
+                    .accessibilityIdentifier("agent.clearMemory")
+            }
+            if viewModel.memory.entries.isEmpty {
+                Text("No remembered requests.")
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+            } else {
+                ForEach(viewModel.memory.entries.prefix(5)) { entry in
+                    Text(entry.prompt)
+                        .font(Typography.caption())
+                        .foregroundStyle(ColorPalette.textPrimary)
+                        .lineLimit(1)
+                }
+            }
+            if let memoryError = viewModel.memoryError {
+                Text(memoryError)
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.playhead)
+            }
+        }
     }
 
     private func field(_ title: String, placeholder: String, text: Binding<String>) -> some View {

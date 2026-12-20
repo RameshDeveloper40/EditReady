@@ -61,6 +61,56 @@ final class SwiftDataProjectSettingsRepository: ProjectSettingsRepository {
         try modelContext.save()
     }
 
+    @MainActor
+    func loadCanvasSize() async throws -> CanvasSize? {
+        try settingsModel().map { CanvasSize(width: $0.canvasWidth, height: $0.canvasHeight) }
+    }
+
+    @MainActor
+    func saveCanvasSize(_ size: CanvasSize) async throws {
+        if let settings = try settingsModel() {
+            settings.canvasWidth = size.width
+            settings.canvasHeight = size.height
+        } else {
+            modelContext.insert(
+                ProjectSettingsModel(
+                    identifier: Self.settingsIdentifier,
+                    projectName: RenameProjectUseCase.defaultName,
+                    canvasWidth: size.width,
+                    canvasHeight: size.height
+                )
+            )
+        }
+        try modelContext.save()
+    }
+
+    @MainActor
+    func loadCaptionStyles() async throws -> CaptionStyleSettings? {
+        guard let data = try settingsModel()?.captionStylesData, !data.isEmpty else { return nil }
+        do {
+            return try JSONDecoder().decode(CaptionStyleSettings.self, from: data)
+        } catch {
+            throw CaptionStyleError.unreadable(reason: error.localizedDescription)
+        }
+    }
+
+    @MainActor
+    func saveCaptionStyles(_ settings: CaptionStyleSettings) async throws {
+        let data = try JSONEncoder().encode(settings)
+        if let model = try settingsModel() {
+            model.captionStylesData = data
+        } else {
+            modelContext.insert(
+                ProjectSettingsModel(
+                    identifier: Self.settingsIdentifier,
+                    projectName: RenameProjectUseCase.defaultName,
+                    captionStylesData: data
+                )
+            )
+        }
+        try modelContext.save()
+    }
+
     private func settingsModel() throws -> ProjectSettingsModel? {
         let identifier = Self.settingsIdentifier
         let descriptor = FetchDescriptor<ProjectSettingsModel>(

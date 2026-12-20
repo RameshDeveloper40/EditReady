@@ -4,54 +4,97 @@ import QuartzCore
 
 @MainActor
 enum CaptionAnimation {
-    static func makeCaptionLayer(
+    static func makeCaptionLayers(
         captions: [CaptionCue],
+        styles: CaptionStyleSettings,
+        renderSize: CGSize,
+        totalDuration: Double
+    ) -> [CALayer] {
+        guard totalDuration > 0 else { return [] }
+        return captions.compactMap { cue in
+            makeCaptionLayer(
+                cue: cue,
+                style: styles.style(for: cue.sourceAssetID),
+                renderSize: renderSize,
+                totalDuration: totalDuration
+            )
+        }
+    }
+
+    private static func makeCaptionLayer(
+        cue: CaptionCue,
+        style: CaptionStyle,
         renderSize: CGSize,
         totalDuration: Double
     ) -> CALayer? {
-        guard !captions.isEmpty, totalDuration > 0 else { return nil }
+        let start = max(0, cue.range.start)
+        let end = min(totalDuration, cue.range.end)
+        guard end > start else { return nil }
+
+        let fontSize = max(10, renderSize.height * 0.04 * style.effectiveFontScale)
+        let margin = renderSize.width * 0.04
+        let layerWidth = renderSize.width - margin * 2
+        let layerHeight = fontSize * 2.6
+        let anchorY = style.position.verticalAnchor * renderSize.height
+        let originY: CGFloat
+        switch style.position {
+        case .bottom: originY = anchorY
+        case .center: originY = anchorY - layerHeight / 2
+        case .top: originY = anchorY - layerHeight
+        }
 
         let textLayer = CATextLayer()
-        textLayer.frame = CGRect(x: 40, y: 40, width: renderSize.width - 80, height: 96)
+        textLayer.frame = CGRect(x: margin, y: originY, width: layerWidth, height: layerHeight)
+        textLayer.string = cue.text
         textLayer.alignmentMode = .center
-        textLayer.font = NSFont.systemFont(ofSize: 26, weight: .semibold)
-        textLayer.fontSize = 26
+        textLayer.font = NSFont.systemFont(ofSize: fontSize, weight: nsWeight(style.preset.fontWeight))
+        textLayer.fontSize = fontSize
         textLayer.foregroundColor = NSColor.white.cgColor
-        textLayer.backgroundColor = NSColor.black.withAlphaComponent(0.65).cgColor
-        textLayer.cornerRadius = 8
         textLayer.isWrapped = true
+        textLayer.truncationMode = .end
+        textLayer.cornerRadius = 8
+        textLayer.backgroundColor = style.preset.usesBackground
+            ? NSColor.black.withAlphaComponent(0.65).cgColor
+            : nil
+        textLayer.shadowOpacity = style.preset.usesBackground ? 0 : 0.9
+        textLayer.shadowRadius = 4
+        textLayer.shadowOffset = .zero
+        textLayer.contentsScale = 1
 
-        let animation = CAKeyframeAnimation(keyPath: "string")
-        animation.beginTime = AVCoreAnimationBeginTimeAtZero
-        animation.duration = totalDuration
-        animation.calculationMode = .discrete
-        let segments = captionSegments(captions: captions, totalDuration: totalDuration)
-        animation.values = segments.map(\.text)
-        animation.keyTimes = segments.map { NSNumber(value: $0.time / totalDuration) }
-        textLayer.add(animation, forKey: "captionText")
+        let visibleDuration = max(0.01, end - start)
+        let fadeDuration = min(0.15, visibleDuration / 4)
+        let visibility = CAKeyframeAnimation(keyPath: "opacity")
+        visibility.beginTime = AVCoreAnimationBeginTimeAtZero + start
+        visibility.duration = visibleDuration
+        visibility.values = [0, 1, 1, 0]
+        visibility.keyTimes = [
+            0,
+            NSNumber(value: fadeDuration / visibleDuration),
+            NSNumber(value: 1 - fadeDuration / visibleDuration),
+            1
+        ]
+        visibility.fillMode = .both
+        visibility.isRemovedOnCompletion = false
+        textLayer.add(visibility, forKey: "captionVisibility")
+
+        if style.preset.isAnimated {
+            let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+            pop.beginTime = AVCoreAnimationBeginTimeAtZero + start
+            pop.duration = 0.25
+            pop.values = [0.82, 1.06, 1.0]
+            pop.keyTimes = [0, 0.6, 1]
+            pop.fillMode = .both
+            pop.isRemovedOnCompletion = false
+            textLayer.add(pop, forKey: "captionPop")
+        }
         return textLayer
     }
 
-    private static func captionSegments(
-        captions: [CaptionCue],
-        totalDuration: Double
-    ) -> [(time: Double, text: String)] {
-        var segments: [(time: Double, text: String)] = [(0, "")]
-        for caption in captions.sorted(by: { $0.range.start < $1.range.start }) {
-            segments.append((min(max(caption.range.start, 0), totalDuration), caption.text))
-            segments.append((min(max(caption.range.end, 0), totalDuration), ""))
+    private static func nsWeight(_ weight: CaptionFontWeight) -> NSFont.Weight {
+        switch weight {
+        case .medium: return .medium
+        case .bold: return .bold
+        case .heavy: return .heavy
         }
-        segments.append((totalDuration, ""))
-        segments.sort { $0.time < $1.time }
-
-        var deduped: [(time: Double, text: String)] = []
-        for segment in segments {
-            if deduped.last?.time == segment.time {
-                deduped[deduped.count - 1] = segment
-            } else {
-                deduped.append(segment)
-            }
-        }
-        return deduped
     }
 }

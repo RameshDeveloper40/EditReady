@@ -22,6 +22,9 @@ enum Typography {
     static func caption() -> Font { .system(size: 11) }
     static func mono() -> Font { .system(size: 12, design: .monospaced) }
     static func sectionHeader() -> Font { .system(size: 10, weight: .semibold) }
+    static func captionOverlay(size: Double, weight: Font.Weight = .semibold) -> Font {
+        .system(size: size, weight: weight)
+    }
 }
 
 struct EditorButtonStyle: ButtonStyle {

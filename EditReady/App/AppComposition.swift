@@ -12,7 +12,10 @@ struct AppComposition {
         let container = Self.makeModelContainer(inMemory: inMemory)
         let mediaLibrary = SwiftDataMediaLibraryRepository(modelContext: container.mainContext)
         let timelineRepository = SwiftDataTimelineRepository(modelContext: container.mainContext)
+        let timelineVersionRepository = SwiftDataTimelineVersionRepository(modelContext: container.mainContext)
         let settingsRepository = SwiftDataProjectSettingsRepository(modelContext: container.mainContext)
+        let shortcutSettingsRepository = UserDefaultsShortcutSettingsRepository()
+        let exportHistoryRepository = UserDefaultsExportHistoryRepository()
         let editor = EditorViewModel(
             importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
             loadProjectUseCase: LoadProjectUseCase(
@@ -24,6 +27,12 @@ struct AppComposition {
             removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
+            saveCanvasUseCase: SaveCanvasUseCase(settingsRepository: settingsRepository),
+            saveCaptionStylesUseCase: SaveCaptionStylesUseCase(settingsRepository: settingsRepository),
+            loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase(repository: shortcutSettingsRepository),
+            saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase(repository: shortcutSettingsRepository),
+            timelineVersionRepository: timelineVersionRepository,
+            exportHistoryRepository: exportHistoryRepository,
             playbackService: AVTimelinePlaybackService(mediaLibrary: mediaLibrary),
             exportService: AVTimelineExportService(mediaLibrary: mediaLibrary),
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),
@@ -44,6 +53,7 @@ struct AppComposition {
         editorViewModel = editor
         agentChatViewModel = AgentChatViewModel(
             editor: editor,
+            memoryStore: UserDefaultsAgentMemoryStore(),
             modelConfigurationStore: KeychainAgentModelConfigurationStore(),
             interpreterFactory: OpenAICompatibleInterpreterFactory(
                 httpClient: URLSessionHTTPDataClient()
@@ -75,6 +85,7 @@ struct AppComposition {
             TimelineAudioClipModel.self,
             TimelineAudioTrackModel.self,
             TimelineTitleModel.self,
+            TimelineVersionModel.self,
             ProjectSettingsModel.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)

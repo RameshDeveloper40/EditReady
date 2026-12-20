@@ -60,11 +60,24 @@ final class ProjectSettingsModel {
     var identifier: String
     var projectName: String
     var lastSpeechScript: String = ""
+    var canvasWidth: Int = 1920
+    var canvasHeight: Int = 1080
+    var captionStylesData: Data = Data()
 
-    init(identifier: String, projectName: String, lastSpeechScript: String = "") {
+    init(
+        identifier: String,
+        projectName: String,
+        lastSpeechScript: String = "",
+        canvasWidth: Int = 1920,
+        canvasHeight: Int = 1080,
+        captionStylesData: Data = Data()
+    ) {
         self.identifier = identifier
         self.projectName = projectName
         self.lastSpeechScript = lastSpeechScript
+        self.canvasWidth = canvasWidth
+        self.canvasHeight = canvasHeight
+        self.captionStylesData = captionStylesData
     }
 }
 
@@ -153,5 +166,22 @@ final class TimelineAudioClipModel {
         self.timelineStart = timelineStart
         self.trackIndex = trackIndex
         self.orderIndex = orderIndex
+    }
+}
+
+@Model
+final class TimelineVersionModel {
+    var id: UUID
+    var name: String?
+    var kind: String
+    var timelineData: Data
+    var createdAt: Date
+
+    init(id: UUID, name: String?, kind: String, timelineData: Data, createdAt: Date) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.timelineData = timelineData
+        self.createdAt = createdAt
     }
 }

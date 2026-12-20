@@ -61,6 +61,8 @@ final class StubTimelineRepository: TimelineRepository {
 final class StubProjectSettingsRepository: ProjectSettingsRepository {
     var projectName: String?
     var lastSpeechScript: String?
+    var canvasSize: CanvasSize?
+    var captionStyles: CaptionStyleSettings?
     var saveError: Error?
 
     @MainActor
@@ -84,15 +86,39 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
         if let saveError { throw saveError }
         lastSpeechScript = script
     }
+
+    @MainActor
+    func loadCanvasSize() async throws -> CanvasSize? {
+        canvasSize
+    }
+
+    @MainActor
+    func loadCaptionStyles() async throws -> CaptionStyleSettings? {
+        captionStyles
+    }
+
+    @MainActor
+    func saveCaptionStyles(_ settings: CaptionStyleSettings) async throws {
+        if let saveError { throw saveError }
+        captionStyles = settings
+    }
+
+    @MainActor
+    func saveCanvasSize(_ size: CanvasSize) async throws {
+        if let saveError { throw saveError }
+        canvasSize = size
+    }
 }
 
 @MainActor
 final class StubPlaybackService: TimelinePlaybackService {
     var error: Error?
+    var requestedCanvases: [CanvasSize] = []
 
     @MainActor
-    func makePlayerItem(for timeline: Timeline) async throws -> AVPlayerItem {
+    func makePlayerItem(for timeline: Timeline, canvas: CanvasSize) async throws -> AVPlayerItem {
         if let error { throw error }
+        requestedCanvases.append(canvas)
         return AVPlayerItem(asset: AVMutableComposition())
     }
 }
@@ -103,6 +129,8 @@ final class StubExportService: TimelineExportService {
     var exportedCaptionCounts: [Int] = []
     var exportedRanges: [TimeRange?] = []
     var exportedTargets: [ExportTarget] = []
+    var exportedCanvases: [CanvasSize] = []
+    var exportedCaptionStyles: [CaptionStyleSettings] = []
     var error: Error?
     var holdUntilCancelled = false
 
@@ -110,10 +138,16 @@ final class StubExportService: TimelineExportService {
     func export(
         timeline: Timeline,
         captions: [CaptionCue],
+        captionStyles: CaptionStyleSettings,
         range: TimeRange?,
         target: ExportTarget,
-        to url: URL
+        canvas: CanvasSize,
+        to url: URL,
+        progressHandler: (@MainActor @Sendable (Double) -> Void)?
     ) async throws -> URL {
+        exportedCaptionStyles.append(captionStyles)
+        progressHandler?(0.5)
+        progressHandler?(1)
         if holdUntilCancelled {
             while !Task.isCancelled {
                 await Task.yield()
@@ -125,6 +159,7 @@ final class StubExportService: TimelineExportService {
         exportedCaptionCounts.append(captions.count)
         exportedRanges.append(range)
         exportedTargets.append(target)
+        exportedCanvases.append(canvas)
         return url
     }
 }
@@ -262,7 +297,10 @@ private struct TestFailure: LocalizedError {
 struct TestHarness {
     let mediaLibrary = StubMediaLibrary()
     let timelineRepository = StubTimelineRepository()
+    let timelineVersionRepository = StubTimelineVersionRepository()
     let settingsRepository = StubProjectSettingsRepository()
+    let shortcutSettingsRepository = StubShortcutSettingsRepository()
+    let exportHistoryRepository = StubExportHistoryRepository()
     let playbackService = StubPlaybackService()
     let exportService = StubExportService()
     let transcriptionService = StubTranscriptionService()
@@ -286,6 +324,12 @@ struct TestHarness {
             removeMediaUseCase: RemoveMediaUseCase(mediaLibrary: mediaLibrary),
             resolveMediaURLUseCase: ResolveMediaURLUseCase(mediaLibrary: mediaLibrary),
             renameProjectUseCase: RenameProjectUseCase(settingsRepository: settingsRepository),
+            saveCanvasUseCase: SaveCanvasUseCase(settingsRepository: settingsRepository),
+            saveCaptionStylesUseCase: SaveCaptionStylesUseCase(settingsRepository: settingsRepository),
+            loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase(repository: shortcutSettingsRepository),
+            saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase(repository: shortcutSettingsRepository),
+            timelineVersionRepository: timelineVersionRepository,
+            exportHistoryRepository: exportHistoryRepository,
             playbackService: playbackService,
             exportService: exportService,
             transcriptionService: transcriptionService,

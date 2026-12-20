@@ -5,6 +5,7 @@ import QuartzCore
 enum TimelineOverlayAnimation {
     static func makeTool(
         captions: [CaptionCue],
+        captionStyles: CaptionStyleSettings,
         titles: [MotionGraphicsTemplate],
         renderSize: CGSize,
         totalDuration: Double
@@ -17,8 +18,9 @@ enum TimelineOverlayAnimation {
         videoLayer.frame = parentLayer.bounds
         parentLayer.addSublayer(videoLayer)
 
-        if let captionLayer = CaptionAnimation.makeCaptionLayer(
+        for captionLayer in CaptionAnimation.makeCaptionLayers(
             captions: captions,
+            styles: captionStyles,
             renderSize: renderSize,
             totalDuration: totalDuration
         ) {

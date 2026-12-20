@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated struct ColorCorrection: Equatable, Sendable {
+nonisolated struct ColorCorrection: Equatable, Codable, Sendable {
     static let exposureRange = -2.0...2.0
     static let contrastRange = 0.0...2.0
     static let saturationRange = 0.0...2.0

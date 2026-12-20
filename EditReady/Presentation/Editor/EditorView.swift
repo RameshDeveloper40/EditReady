@@ -8,6 +8,10 @@ struct EditorView: View {
     private let agentBridge: AgentBridge
     @State private var isImporting = false
     @State private var isGenerationPresented = false
+    @State private var isShortcutsPresented = false
+    @State private var isCaptionStylesPresented = false
+    @State private var isExportQueuePresented = false
+    @State private var isVersionsPresented = false
     @State private var isTranscriptVisible = true
 
     init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel, agentBridge: AgentBridge) {
@@ -79,6 +83,18 @@ struct EditorView: View {
         .sheet(isPresented: $isGenerationPresented) {
             GenerationPanelView(viewModel: viewModel)
         }
+        .sheet(isPresented: $isVersionsPresented) {
+            VersionsPanelView(viewModel: viewModel)
+        }
+        .sheet(isPresented: $isShortcutsPresented) {
+            ShortcutEditorView(viewModel: viewModel)
+        }
+        .sheet(isPresented: $isCaptionStylesPresented) {
+            CaptionStyleGalleryView(viewModel: viewModel)
+        }
+        .sheet(isPresented: $isExportQueuePresented) {
+            ExportQueueView(viewModel: viewModel)
+        }
         .task { await viewModel.load() }
         .task { await agentBridge.run() }
         .onDisappear { viewModel.tearDown() }
@@ -101,23 +117,38 @@ struct EditorView: View {
             Spacer()
             HStack(spacing: 8) {
                 Button("Import Media", systemImage: "square.and.arrow.down") { isImporting = true }
-                    .keyboardShortcut("i", modifiers: [.command])
+                    .keyboardShortcut(for: .importMedia, in: viewModel)
                     .help("Import media (⌘I)")
                     .accessibilityIdentifier("toolbar.import")
                 Button("Undo", systemImage: "arrow.uturn.backward") {
                     Task { await viewModel.undo() }
                 }
                 .disabled(!viewModel.canUndo)
-                .keyboardShortcut("z", modifiers: [.command])
-                .help("Undo (⌘Z)")
+                .keyboardShortcut(for: .undo, in: viewModel)
+                .help("Undo (\(viewModel.shortcutBinding(for: .undo).displayName))")
                 .accessibilityIdentifier("toolbar.undo")
                 Button("Redo", systemImage: "arrow.uturn.forward") {
                     Task { await viewModel.redo() }
                 }
                 .disabled(!viewModel.canRedo)
-                .keyboardShortcut("z", modifiers: [.command, .shift])
-                .help("Redo (⇧⌘Z)")
+                .keyboardShortcut(for: .redo, in: viewModel)
+                .help("Redo (\(viewModel.shortcutBinding(for: .redo).displayName))")
                 .accessibilityIdentifier("toolbar.redo")
+                Button("Versions", systemImage: "clock.arrow.circlepath") {
+                    isVersionsPresented = true
+                }
+                .help("Named versions and checkpoints")
+                .accessibilityIdentifier("toolbar.versions")
+                Button("Shortcuts", systemImage: "keyboard") {
+                    isShortcutsPresented = true
+                }
+                .help("Keyboard shortcuts")
+                .accessibilityIdentifier("toolbar.shortcuts")
+                Button("Caption Styles", systemImage: "character.bubble") {
+                    isCaptionStylesPresented = true
+                }
+                .help("Caption styles")
+                .accessibilityIdentifier("toolbar.captionStyles")
                 Button("Transcript", systemImage: "text.bubble") {
                     isTranscriptVisible.toggle()
                 }
@@ -126,11 +157,47 @@ struct EditorView: View {
             }
             .labelStyle(.iconOnly)
             .buttonStyle(EditorButtonStyle())
+            canvasMenu
             exportMenu
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(ColorPalette.sidebarBackground)
+    }
+
+    private var canvasMenu: some View {
+        Menu {
+            ForEach(CanvasPreset.allCases) { preset in
+                Button {
+                    Task { await viewModel.setCanvas(preset) }
+                } label: {
+                    if viewModel.canvas == preset.canvasSize {
+                        Label(preset.title, systemImage: "checkmark")
+                    } else {
+                        Text(preset.title)
+                    }
+                }
+            }
+        } label: {
+            Label("Canvas", systemImage: "rectangle.dashed")
+                .font(Typography.caption())
+                .labelStyle(.iconOnly)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(ColorPalette.surfaceRaised)
+                .foregroundStyle(ColorPalette.textPrimary)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7)
+                        .strokeBorder(ColorPalette.border)
+                )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Canvas aspect ratio")
+        .accessibilityLabel("Canvas aspect ratio")
+        .accessibilityIdentifier("toolbar.canvas")
     }
 
     private var exportMenu: some View {
@@ -145,6 +212,9 @@ struct EditorView: View {
                 .disabled(viewModel.timeline.isEmpty)
             Button("Export FCPXML…") { exportFCPXML() }
                 .disabled(viewModel.timeline.isEmpty)
+            Divider()
+            Button("Export Queue…") { isExportQueuePresented = true }
+                .accessibilityIdentifier("export.queue")
             Divider()
             Picker("Export Size", selection: $viewModel.exportTargetMegabytes) {
                 Text("Best Quality").tag(0.0)
@@ -164,7 +234,7 @@ struct EditorView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .keyboardShortcut("e", modifiers: [.command])
+        .keyboardShortcut(for: .export, in: viewModel)
         .accessibilityIdentifier("toolbar.export")
         .accessibilityLabel("Export")
     }
@@ -184,6 +254,7 @@ struct EditorView: View {
         ZStack {
             Color.black
             PlayerView(player: viewModel.player)
+                .aspectRatio(viewModel.canvas.aspectRatio, contentMode: .fit)
                 .accessibilityLabel("Video preview")
             if viewModel.timeline.isEmpty {
                 VStack(spacing: 8) {
@@ -204,19 +275,8 @@ struct EditorView: View {
                 MotionGraphicsPreviewView(template: activeTitle)
                     .allowsHitTesting(false)
             }
-            if let caption = viewModel.currentCaption {
-                VStack {
-                    Spacer()
-                    Text(caption)
-                        .font(Typography.body())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.black.opacity(0.7))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .padding(.bottom, 16)
-                }
-                .allowsHitTesting(false)
+            if let cue = viewModel.currentCaptionCue {
+                CaptionPreviewView(cue: cue, style: viewModel.captionStyle(for: cue.sourceAssetID))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -238,8 +298,8 @@ struct EditorView: View {
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(.space, modifiers: [])
-                .help("Play or pause (Space)")
+                .keyboardShortcut(for: .playPause, in: viewModel)
+                .help("Play or pause (\(viewModel.shortcutBinding(for: .playPause).displayName))")
                 .accessibilityLabel(viewModel.isPlaying ? "Pause" : "Play")
                 .accessibilityIdentifier("transport.play")
                 Button("Forward 5 seconds", systemImage: "goforward.5") { viewModel.skip(by: 5) }
@@ -324,7 +384,7 @@ struct EditorView: View {
 
     private func exportVideo(includeCaptions: Bool) {
         guard let url = NSSavePanel.present(contentType: .mpeg4Movie, defaultName: "Edit.mp4") else { return }
-        viewModel.startExport(to: url, includeCaptions: includeCaptions)
+        Task { await viewModel.enqueueExport(to: url, includeCaptions: includeCaptions) }
     }
 
     private func exportCaptions() {

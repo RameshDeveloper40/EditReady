@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-nonisolated struct RGBAColor: Equatable, Sendable {
+nonisolated struct RGBAColor: Equatable, Codable, Sendable {
     var red: Double
     var green: Double
     var blue: Double
@@ -23,7 +23,7 @@ nonisolated struct RGBAColor: Equatable, Sendable {
     static let ink = RGBAColor(red: 0.078, green: 0.082, blue: 0.094)
 }
 
-nonisolated enum MotionGraphicsStyle: String, CaseIterable, Identifiable, Sendable {
+nonisolated enum MotionGraphicsStyle: String, CaseIterable, Identifiable, Codable, Sendable {
     case lowerThird
     case title
     case dataCard
@@ -55,7 +55,7 @@ nonisolated enum MotionGraphicsStyle: String, CaseIterable, Identifiable, Sendab
     }
 }
 
-nonisolated struct MotionGraphicsTemplate: Identifiable, Equatable, Sendable {
+nonisolated struct MotionGraphicsTemplate: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     var style: MotionGraphicsStyle
     var headline: String

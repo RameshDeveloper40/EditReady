@@ -9,10 +9,15 @@ final class EditorViewModel {
     private(set) var assets: [MediaAsset] = []
     private(set) var timeline: Timeline = .empty
     private(set) var projectName = RenameProjectUseCase.defaultName
+    private(set) var canvas: CanvasSize = .defaultCanvas
+    private(set) var captionStyleSettings = CaptionStyleSettings()
+    private(set) var shortcutSettings: ShortcutSettings = .default
+    private(set) var shortcutConflicts: [ShortcutConflict] = []
     private(set) var player = AVPlayer()
     private(set) var playheadSeconds: Double = 0
     private(set) var isPlaying = false
     private(set) var exportState: ExportState = .idle
+    private(set) var exportQueue = ExportQueue()
     private(set) var errorMessage: String?
     private(set) var transcripts: [UUID: [TranscriptWord]] = [:]
     private(set) var transcriptAssetID: UUID?
@@ -20,6 +25,7 @@ final class EditorViewModel {
     private(set) var isShowingCaptions = false
     private(set) var thumbnails: [UUID: NSImage] = [:]
     private(set) var waveforms: [UUID: [Float]] = [:]
+    private(set) var versions: [TimelineVersion] = []
     var selectedClipID: UUID?
     var selectedAudioClipID: UUID?
     var selectedTitleID: UUID?
@@ -36,8 +42,14 @@ final class EditorViewModel {
     private let removeMediaUseCase: RemoveMediaUseCase
     let resolveMediaURLUseCase: ResolveMediaURLUseCase
     private let renameProjectUseCase: RenameProjectUseCase
+    private let saveCanvasUseCase: SaveCanvasUseCase
+    let saveCaptionStylesUseCase: SaveCaptionStylesUseCase
+    let loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase
+    let saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase
+    let timelineVersionRepository: any TimelineVersionRepository
+    let exportHistoryRepository: any ExportHistoryRepository
     private let playbackService: any TimelinePlaybackService
-    private let exportService: any TimelineExportService
+    let exportService: any TimelineExportService
     private let transcriptionService: any TranscriptionService
     let documentExportService: any DocumentExportService
     private let thumbnailService: any MediaThumbnailService
@@ -54,7 +66,9 @@ final class EditorViewModel {
     private var timeObserver: Any?
     private var previewTask: Task<Void, Never>?
     private var exportTask: Task<Void, Never>?
+    private var exportQueueTask: Task<Void, Never>?
     private var history = TimelineHistory()
+    private var lastAutomaticSnapshot: Timeline?
     private var isTrimming = false
     var isAdjustingColor = false
     var colorPreviewTask: Task<Void, Never>?
@@ -66,6 +80,12 @@ final class EditorViewModel {
         removeMediaUseCase: RemoveMediaUseCase,
         resolveMediaURLUseCase: ResolveMediaURLUseCase,
         renameProjectUseCase: RenameProjectUseCase,
+        saveCanvasUseCase: SaveCanvasUseCase,
+        saveCaptionStylesUseCase: SaveCaptionStylesUseCase,
+        loadShortcutSettingsUseCase: LoadShortcutSettingsUseCase,
+        saveShortcutSettingsUseCase: SaveShortcutSettingsUseCase,
+        timelineVersionRepository: any TimelineVersionRepository,
+        exportHistoryRepository: any ExportHistoryRepository,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
         transcriptionService: any TranscriptionService,
@@ -85,6 +105,12 @@ final class EditorViewModel {
         self.removeMediaUseCase = removeMediaUseCase
         self.resolveMediaURLUseCase = resolveMediaURLUseCase
         self.renameProjectUseCase = renameProjectUseCase
+        self.saveCanvasUseCase = saveCanvasUseCase
+        self.saveCaptionStylesUseCase = saveCaptionStylesUseCase
+        self.loadShortcutSettingsUseCase = loadShortcutSettingsUseCase
+        self.saveShortcutSettingsUseCase = saveShortcutSettingsUseCase
+        self.timelineVersionRepository = timelineVersionRepository
+        self.exportHistoryRepository = exportHistoryRepository
         self.playbackService = playbackService
         self.exportService = exportService
         self.transcriptionService = transcriptionService
@@ -114,9 +140,21 @@ final class EditorViewModel {
         GenerateCaptionsUseCase().execute(timeline: timeline, transcripts: transcripts)
     }
 
-    var currentCaption: String? {
+    var currentCaptionCue: CaptionCue? {
         guard isShowingCaptions else { return nil }
-        return captionCues.first { $0.range.contains(playheadSeconds) }?.text
+        return captionCues.first { $0.range.contains(playheadSeconds) }
+    }
+
+    var currentCaption: String? {
+        currentCaptionCue?.text
+    }
+
+    func captionStyle(for sourceID: UUID?) -> CaptionStyle {
+        captionStyleSettings.style(for: sourceID)
+    }
+
+    func editCaptionStyleSettings(_ change: (inout CaptionStyleSettings) -> Void) {
+        change(&captionStyleSettings)
     }
 
     var canSplitAtPlayhead: Bool {
@@ -153,9 +191,14 @@ final class EditorViewModel {
         do {
             let project = try await loadProjectUseCase.execute()
             projectName = project.name
+            canvas = project.canvas
+            captionStyleSettings = project.captionStyles
             assets = project.media
             timeline = project.timeline
             installTimeObserver()
+            await loadVersions()
+            await loadShortcutSettings()
+            await loadExportHistory()
             await refreshPreview()
             await loadThumbnails(for: project.media)
             await loadWaveforms(for: project.media)
@@ -167,6 +210,15 @@ final class EditorViewModel {
     func renameProject(to proposedName: String) async {
         do {
             projectName = try await renameProjectUseCase.execute(proposedName)
+        } catch {
+            present(error)
+        }
+    }
+
+    func setCanvas(_ preset: CanvasPreset) async {
+        do {
+            canvas = try await saveCanvasUseCase.execute(preset.canvasSize)
+            await refreshPreview()
         } catch {
             present(error)
         }
@@ -548,7 +600,7 @@ final class EditorViewModel {
         }
         exportState = .exporting
         do {
-            let finishedURL = try await exportService.export(timeline: timeline, captions: captions, range: effectiveExportRange, target: exportTarget, to: url)
+            let finishedURL = try await exportService.export(timeline: timeline, captions: captions, captionStyles: captionStyleSettings, range: effectiveExportRange, target: exportTarget, canvas: canvas, to: url)
             guard !Task.isCancelled else {
                 exportState = .idle
                 return
@@ -609,6 +661,7 @@ final class EditorViewModel {
     func tearDown() {
         previewTask?.cancel()
         exportTask?.cancel()
+        exportQueueTask?.cancel()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
         }
@@ -622,6 +675,46 @@ final class EditorViewModel {
 
     func editTimeline(_ change: (inout Timeline) -> Void) {
         change(&timeline)
+    }
+
+    func editVersions(_ change: (inout [TimelineVersion]) -> Void) {
+        change(&versions)
+    }
+
+    func setExportState(_ state: ExportState) {
+        exportState = state
+    }
+
+    func editExportQueue(_ change: (inout ExportQueue) -> Void) {
+        change(&exportQueue)
+    }
+
+    func setExportQueueTask(_ task: Task<Void, Never>?) {
+        exportQueueTask = task
+    }
+
+    var runningExportQueueTask: Task<Void, Never>? {
+        exportQueueTask
+    }
+
+    func setTranscriptWords(_ words: [TranscriptWord], for assetID: UUID) {
+        transcripts[assetID] = words
+    }
+
+    func editShortcutSettings(_ change: (inout ShortcutSettings) -> Void) {
+        change(&shortcutSettings)
+    }
+
+    func setShortcutConflicts(_ conflicts: [ShortcutConflict]) {
+        shortcutConflicts = conflicts
+    }
+
+    func rememberAutomaticSnapshot(_ timeline: Timeline?) {
+        lastAutomaticSnapshot = timeline
+    }
+
+    func isTimelineAtAutomaticSnapshot() -> Bool {
+        timeline == lastAutomaticSnapshot
     }
 
     private func loadThumbnails(for assets: [MediaAsset]) async {
@@ -656,6 +749,7 @@ final class EditorViewModel {
     func persistAndRefresh() async {
         do {
             try await saveTimelineUseCase.execute(timeline)
+            await recordAutomaticVersionIfNeeded()
         } catch {
             present(error)
         }
@@ -667,7 +761,7 @@ final class EditorViewModel {
         let resumeTime = playheadSeconds
         let task = Task {
             do {
-                let item = try await self.playbackService.makePlayerItem(for: self.timeline)
+                let item = try await self.playbackService.makePlayerItem(for: self.timeline, canvas: self.canvas)
                 guard !Task.isCancelled else { return }
                 self.player.replaceCurrentItem(with: item)
                 self.seek(to: min(resumeTime, self.timeline.duration))

@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated struct TimeRange: Equatable, Sendable {
+nonisolated struct TimeRange: Equatable, Codable, Sendable {
     var start: Double
     var duration: Double
 
@@ -16,7 +16,7 @@ nonisolated struct TimeRange: Equatable, Sendable {
     }
 }
 
-nonisolated struct TimelineClip: Identifiable, Equatable, Sendable {
+nonisolated struct TimelineClip: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     let assetID: UUID
     var sourceRange: TimeRange
@@ -37,7 +37,7 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Sendable {
     var duration: Double { sourceRange.duration }
 }
 
-nonisolated struct TimelineAudioClip: Identifiable, Equatable, Sendable {
+nonisolated struct TimelineAudioClip: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     let assetID: UUID
     var sourceRange: TimeRange
@@ -62,7 +62,7 @@ nonisolated enum TimelineClipEdge: Sendable {
     case trailing
 }
 
-nonisolated struct Timeline: Equatable, Sendable {
+nonisolated struct Timeline: Equatable, Codable, Sendable {
     private static let minimumClipDuration = 0.05
 
     private(set) var clips: [TimelineClip]
@@ -77,6 +77,21 @@ nonisolated struct Timeline: Equatable, Sendable {
         self.clips = clips
         self.audioTracks = audioTracks.isEmpty ? [[]] : audioTracks
         self.titles = titles
+    }
+
+    nonisolated private enum CodingKeys: String, CodingKey {
+        case clips
+        case audioTracks
+        case titles
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            clips: try container.decode([TimelineClip].self, forKey: .clips),
+            audioTracks: try container.decode([[TimelineAudioClip]].self, forKey: .audioTracks),
+            titles: try container.decode([MotionGraphicsTemplate].self, forKey: .titles)
+        )
     }
 
     static let empty = Timeline()

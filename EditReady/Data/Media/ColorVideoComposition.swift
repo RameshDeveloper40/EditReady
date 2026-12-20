@@ -52,19 +52,53 @@ nonisolated enum ColorCorrectionRenderer {
 nonisolated enum ColorVideoComposition {
     static func makeVideoComposition(
         for composition: AVComposition,
-        timeline: Timeline
-    ) async throws -> AVMutableVideoComposition? {
-        let entries = ColorCorrectionRenderer.makeEntries(for: timeline)
-        guard entries.contains(where: { !$0.correction.isNeutral }) else { return nil }
-        return try await AVMutableVideoComposition.videoComposition(
-            with: composition
-        ) { request in
-            let correction = ColorCorrectionRenderer.correction(
-                at: request.compositionTime.seconds,
-                in: entries
+        timeline: Timeline,
+        canvas: CanvasSize,
+        animationTool: AVVideoCompositionCoreAnimationTool? = nil
+    ) async throws -> AVVideoComposition? {
+        let canvasSize = CGSize(width: canvas.width, height: canvas.height)
+        let videoTracks = try await composition.loadTracks(withMediaType: .video)
+        guard let videoTrack = videoTracks.first else { return nil }
+        var configuration = try await AVVideoComposition.Configuration(for: composition)
+        configuration.renderSize = canvasSize
+        configuration.customVideoCompositorClass = TimelineVideoCompositor.self
+        configuration.animationTool = animationTool
+        configuration.instructions = [
+            TimelineVideoInstruction(
+                timeRange: CMTimeRange(start: .zero, duration: composition.duration),
+                sourceTrackIDs: [videoTrack.trackID],
+                canvasSize: canvasSize,
+                colorEntries: ColorCorrectionRenderer.makeEntries(for: timeline)
             )
-            let output = ColorCorrectionRenderer.apply(correction, to: request.sourceImage)
-            request.finish(with: output, context: nil)
+        ]
+        return AVVideoComposition(configuration: configuration)
+    }
+
+    static func aspectFit(_ image: CIImage, in canvasSize: CGSize) -> CIImage {
+        let blackCanvas = CIImage(color: CIColor.black)
+            .cropped(to: CGRect(origin: .zero, size: canvasSize))
+        let sourceExtent = image.extent
+        guard sourceExtent.width.isFinite,
+              sourceExtent.height.isFinite,
+              sourceExtent.width > 0,
+              sourceExtent.height > 0 else {
+            return blackCanvas
         }
+        let scale = min(
+            canvasSize.width / sourceExtent.width,
+            canvasSize.height / sourceExtent.height
+        )
+        let scaledSize = CGSize(
+            width: sourceExtent.width * scale,
+            height: sourceExtent.height * scale
+        )
+        let translation = CGPoint(
+            x: (canvasSize.width - scaledSize.width) / 2 - sourceExtent.origin.x * scale,
+            y: (canvasSize.height - scaledSize.height) / 2 - sourceExtent.origin.y * scale
+        )
+        let fitted = image
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            .transformed(by: CGAffineTransform(translationX: translation.x, y: translation.y))
+        return fitted.composited(over: blackCanvas)
     }
 }
