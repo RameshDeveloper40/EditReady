@@ -7,6 +7,7 @@ struct AppComposition {
     let editorViewModel: EditorViewModel
     let agentChatViewModel: AgentChatViewModel
     let agentBridge: AgentBridge
+    let mcpService: MCPService
 
     init(inMemory: Bool = false) {
         let container = Self.makeModelContainer(inMemory: inMemory)
@@ -74,6 +75,10 @@ struct AppComposition {
         agentBridge = AgentBridge(
             locations: .standard(applicationSupport: Self.applicationSupportDirectory()),
             actions: editor
+        )
+        mcpService = MCPService(
+            editor: editor,
+            store: inMemory ? InMemoryMCPConfigurationStore() : KeychainMCPConfigurationStore()
         )
     }
 

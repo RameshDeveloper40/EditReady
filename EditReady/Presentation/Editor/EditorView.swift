@@ -6,18 +6,21 @@ struct EditorView: View {
     @State private var viewModel: EditorViewModel
     @State private var agentViewModel: AgentChatViewModel
     private let agentBridge: AgentBridge
+    private let mcpService: MCPService
     @State private var isImporting = false
     @State private var isGenerationPresented = false
     @State private var isShortcutsPresented = false
     @State private var isCaptionStylesPresented = false
     @State private var isExportQueuePresented = false
     @State private var isVersionsPresented = false
+    @State private var isMCPPresented = false
     @State private var inspectorMode: InspectorMode = .chat
 
-    init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel, agentBridge: AgentBridge) {
+    init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel, agentBridge: AgentBridge, mcpService: MCPService) {
         _viewModel = State(initialValue: viewModel)
         _agentViewModel = State(initialValue: agentViewModel)
         self.agentBridge = agentBridge
+        self.mcpService = mcpService
     }
 
     var body: some View {
@@ -110,8 +113,12 @@ struct EditorView: View {
         .sheet(isPresented: $isExportQueuePresented) {
             ExportQueueView(viewModel: viewModel)
         }
+        .sheet(isPresented: $isMCPPresented) {
+            MCPSettingsView(service: mcpService)
+        }
         .task { await viewModel.load() }
         .task { await agentBridge.run() }
+        .task { mcpService.startIfEnabled() }
         .onDisappear { viewModel.tearDown() }
         .alert("Something Went Wrong", isPresented: errorAlertBinding) {
             Button("OK", role: .cancel) { viewModel.clearError() }
@@ -169,6 +176,11 @@ struct EditorView: View {
                 }
                 .help("Show the transcript inspector")
                 .accessibilityIdentifier("toolbar.transcript")
+                Button("MCP Server", systemImage: "network") {
+                    isMCPPresented = true
+                }
+                .help("Let external agents edit this project over MCP")
+                .accessibilityIdentifier("toolbar.mcp")
             }
             .labelStyle(.iconOnly)
             .buttonStyle(EditorButtonStyle())
