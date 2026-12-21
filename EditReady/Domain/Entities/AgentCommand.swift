@@ -13,14 +13,19 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case showCaptions
     case hideCaptions
     case transcribeSelectedAsset
+    case inspectTimeline
+    case inspectMedia
+    case inspectTranscript
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
     case performed
     case skipped(String)
+    case answered(String)
 }
 
 nonisolated enum AgentActionCategory: String, CaseIterable, Identifiable, Codable, Sendable {
+    case inspection
     case editing
     case captions
     case transcription
@@ -30,6 +35,7 @@ nonisolated enum AgentActionCategory: String, CaseIterable, Identifiable, Codabl
 
     var title: String {
         switch self {
+        case .inspection: return "Project Inspection"
         case .editing: return "Editing"
         case .captions: return "Captions"
         case .transcription: return "Transcription"
@@ -41,6 +47,8 @@ nonisolated enum AgentActionCategory: String, CaseIterable, Identifiable, Codabl
 extension AgentCommand {
     nonisolated var category: AgentActionCategory {
         switch self {
+        case .inspectTimeline, .inspectMedia, .inspectTranscript:
+            return .inspection
         case .removeFillerWords, .splitAtPlayhead, .deleteSelectedClip, .moveSelectedClipLeft,
              .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing:
             return .editing
@@ -52,6 +60,26 @@ extension AgentCommand {
             return .history
         }
     }
+
+    nonisolated var toolName: String {
+        switch self {
+        case .removeFillerWords: return "removeFillerWords"
+        case .splitAtPlayhead: return "splitAtPlayhead"
+        case .deleteSelectedClip: return "deleteSelectedClip"
+        case .moveSelectedClipLeft: return "moveSelectedClipLeft"
+        case .moveSelectedClipRight: return "moveSelectedClipRight"
+        case .trimSelectedLeading: return "trimSelectedLeading"
+        case .trimSelectedTrailing: return "trimSelectedTrailing"
+        case .undo: return "undo"
+        case .redo: return "redo"
+        case .showCaptions: return "showCaptions"
+        case .hideCaptions: return "hideCaptions"
+        case .transcribeSelectedAsset: return "transcribeSelectedAsset"
+        case .inspectTimeline: return "inspectTimeline"
+        case .inspectMedia: return "inspectMedia"
+        case .inspectTranscript: return "inspectTranscript"
+        }
+    }
 }
 
 nonisolated struct AgentPlan: Equatable, Sendable {
@@ -60,7 +88,7 @@ nonisolated struct AgentPlan: Equatable, Sendable {
 }
 
 nonisolated enum AgentCapabilities {
-    static let reply = "I can't do that yet. I can: remove filler words, split at the playhead, delete, move or trim the selected clip, turn captions on or off, transcribe the selected media, undo and redo."
+    static let reply = "I can't do that yet. I can: inspect the timeline, media or transcript, remove filler words, split at the playhead, delete, move or trim the selected clip, turn captions on or off, transcribe the selected media, undo and redo."
 }
 
 nonisolated struct UnsupportedAgentRequest: LocalizedError {
@@ -76,6 +104,19 @@ nonisolated struct InterpretAgentCommandUseCase {
 
         if text.contains("filler") {
             commands.append(.removeFillerWords)
+        }
+        if text.contains("timeline"),
+           text.contains("what") || text.contains("show") || text.contains("describe")
+            || text.contains("summary") || text.contains("how long") || text.contains("read") {
+            commands.append(.inspectTimeline)
+        }
+        if text.contains("media"),
+           text.contains("list") || text.contains("what") || text.contains("show") || text.contains("read") {
+            commands.append(.inspectMedia)
+        }
+        if text.contains("transcript"),
+           text.contains("what") || text.contains("show") || text.contains("read") || text.contains("list") {
+            commands.append(.inspectTranscript)
         }
         if text.contains("split") || text.contains("cut here") {
             commands.append(.splitAtPlayhead)
@@ -142,6 +183,9 @@ nonisolated enum AgentCommandSummary {
             case .showCaptions: return "Turned captions on."
             case .hideCaptions: return "Turned captions off."
             case .transcribeSelectedAsset: return "Transcribed the selected media."
+            case .inspectTimeline: return "Read the timeline."
+            case .inspectMedia: return "Read the media pool."
+            case .inspectTranscript: return "Read the transcript."
             }
         }
         .joined(separator: " ")

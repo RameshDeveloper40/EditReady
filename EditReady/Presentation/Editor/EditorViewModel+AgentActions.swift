@@ -3,6 +3,18 @@ import Foundation
 extension EditorViewModel: AgentEditorActions {}
 
 extension EditorViewModel {
+    func timelineDescription() -> String {
+        DescribeTimelineUseCase().execute(timeline: timeline, captions: captionCues)
+    }
+
+    func mediaDescription() -> String {
+        DescribeMediaUseCase().execute(assets: assets)
+    }
+
+    func transcriptDescription() -> String {
+        DescribeTranscriptUseCase().execute(transcripts: transcripts, assets: assets)
+    }
+
     func currentAgentReferences() -> [AgentReference] {
         var references: [AgentReference] = []
         if let selectedClipID,

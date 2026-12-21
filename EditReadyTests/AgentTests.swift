@@ -35,6 +35,10 @@ private final class StubAgentEditorActions: AgentEditorActions {
     }
 
     func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
+
+    func timelineDescription() -> String { "Timeline: stub." }
+    func mediaDescription() -> String { "Media pool: stub." }
+    func transcriptDescription() -> String { "Transcript: stub." }
 }
 
 final class StubAgentMemoryStore: AgentMemoryStore {

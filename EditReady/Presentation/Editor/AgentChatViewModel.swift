@@ -12,11 +12,15 @@ protocol AgentEditorActions {
     func redo() async -> AgentActionOutcome
     func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome
     func transcribeSelectedAsset() async -> AgentActionOutcome
+    func timelineDescription() -> String
+    func mediaDescription() -> String
+    func transcriptDescription() -> String
 }
 
 private struct AgentCommandReport {
     var performedCommands: [AgentCommand] = []
     var skippedReasons: [String] = []
+    var answers: [String] = []
 
     var didPerformAnything: Bool { !performedCommands.isEmpty }
 }
@@ -107,7 +111,7 @@ final class AgentChatViewModel {
         messages = [
             AgentMessage(
                 role: .assistant,
-                text: "Tell me what to change in the edit. I can remove filler words, split, trim, move clips, toggle captions, transcribe and undo."
+                text: "Tell me what to change in the edit. I can inspect the timeline, media or transcript, remove filler words, split, trim, move clips, toggle captions, transcribe and undo."
             )
         ]
         modelConfiguration = (try? modelConfigurationStore.load()) ?? .empty
@@ -297,8 +301,12 @@ final class AgentChatViewModel {
             messages.append(AgentMessage(role: .assistant, text: "\(plan.summary) Apply?"))
             return
         }
-        let allowedCommands = plan.commands.filter { settings.autoAllowCategories.contains($0.category) }
-        let heldCommands = plan.commands.filter { !settings.autoAllowCategories.contains($0.category) }
+        let allowedCommands = plan.commands.filter {
+            $0.category == .inspection || settings.autoAllowCategories.contains($0.category)
+        }
+        let heldCommands = plan.commands.filter {
+            $0.category != .inspection && !settings.autoAllowCategories.contains($0.category)
+        }
         let allowedReport = await execute(allowedCommands)
         guard !isStopRequested else {
             messages.append(
@@ -333,12 +341,25 @@ final class AgentChatViewModel {
                 report.performedCommands.append(command)
             case .skipped(let reason):
                 report.skippedReasons.append(reason)
+            case .answered(let text):
+                report.answers.append("\(command.toolName): \(text)")
             }
         }
         return report
     }
 
     private func appendReply(for plan: AgentPlan, report: AgentCommandReport) {
+        if !report.answers.isEmpty {
+            var parts = report.answers
+            if !report.performedCommands.isEmpty {
+                parts.insert(AgentCommandSummary.make(for: report.performedCommands), at: 0)
+            }
+            if !report.skippedReasons.isEmpty {
+                parts.append("Not done: " + report.skippedReasons.joined(separator: " "))
+            }
+            messages.append(AgentMessage(role: .assistant, text: parts.joined(separator: "\n\n")))
+            return
+        }
         let summary: String
         if !report.didPerformAnything {
             let reasons = report.skippedReasons.joined(separator: " ")
