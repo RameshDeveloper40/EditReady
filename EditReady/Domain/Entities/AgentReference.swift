@@ -7,6 +7,7 @@ nonisolated enum AgentReference: Identifiable, Equatable, Sendable {
     case title(id: UUID, name: String, range: TimeRange)
     case transcriptWord(wordID: UUID, text: String, range: TimeRange)
     case playhead(seconds: Double)
+    case link(url: URL, title: String)
 
     var id: String {
         switch self {
@@ -16,6 +17,7 @@ nonisolated enum AgentReference: Identifiable, Equatable, Sendable {
         case .title(let id, _, _): return "title-\(id.uuidString)"
         case .transcriptWord(let wordID, _, _): return "word-\(wordID.uuidString)"
         case .playhead: return "playhead"
+        case .link(let url, _): return "link-\(url.absoluteString)"
         }
     }
 
@@ -33,6 +35,8 @@ nonisolated enum AgentReference: Identifiable, Equatable, Sendable {
             return "transcript word \"\(text)\" at \(rangeLabel(range))"
         case .playhead(let seconds):
             return "playhead at \(seconds.clockLabel)"
+        case .link(let url, let title):
+            return "link \"\(title)\" (\(url.host() ?? url.absoluteString))"
         }
     }
 

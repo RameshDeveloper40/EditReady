@@ -26,6 +26,7 @@ struct AgentChatPanelView: View {
                 suggestionRow
             }
             referenceRow
+            linkRow
             queueRow
             if let mentionQuery {
                 mentionList(mentionQuery)
@@ -179,6 +180,49 @@ struct AgentChatPanelView: View {
             .scrollIndicators(.hidden)
             .accessibilityIdentifier("agent.references")
         }
+    }
+
+    @ViewBuilder
+    private var linkRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "link")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(ColorPalette.textSecondary)
+                    .accessibilityHidden(true)
+                TextField("Paste a product or website link", text: $viewModel.linkDraft)
+                    .textFieldStyle(.plain)
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textPrimary)
+                    .onSubmit { Task { await viewModel.ingestLink() } }
+                    .accessibilityIdentifier("agent.linkField")
+                if viewModel.isIngestingLink {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Button("Add Link", systemImage: "plus.circle") {
+                        Task { await viewModel.ingestLink() }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(ColorPalette.textSecondary)
+                    .disabled(viewModel.linkDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("agent.ingestLink")
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(ColorPalette.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            if let linkError = viewModel.linkError {
+                Text(linkError)
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.playhead)
+                    .accessibilityIdentifier("agent.linkError")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
     }
 
     @ViewBuilder

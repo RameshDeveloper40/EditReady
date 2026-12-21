@@ -12,6 +12,7 @@ protocol AgentEditorActions {
     func redo() async -> AgentActionOutcome
     func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome
     func transcribeSelectedAsset() async -> AgentActionOutcome
+    func importMedia(from urls: [URL]) async -> [MediaAsset]
     func timelineDescription() -> String
     func mediaDescription() -> String
     func transcriptDescription() -> String
@@ -75,6 +76,9 @@ final class AgentChatViewModel {
     private(set) var queuedPrompts: [QueuedAgentPrompt] = []
     var prompt = ""
     var attachedReferences: [AgentReference] = []
+    var linkDraft = ""
+    private(set) var isIngestingLink = false
+    private(set) var linkError: String?
     var modelConfiguration = AgentModelConfiguration.empty
     var isShowingModelSettings = false
     var modelSettingsError: String?
@@ -87,6 +91,7 @@ final class AgentChatViewModel {
     private let defaults: UserDefaults
     private let modelConfigurationStore: any AgentModelConfigurationStore
     private let interpreterFactory: any AgentCommandInterpreterFactory
+    private let linkFetcher: any WebPageLinkFetcher
     private var modelInterpreter: (any AgentCommandInterpreting)?
     private var isStopRequested = false
     private var runningRequestTask: Task<Void, Never>?
@@ -96,13 +101,15 @@ final class AgentChatViewModel {
         memoryStore: any AgentMemoryStore,
         defaults: UserDefaults = .standard,
         modelConfigurationStore: any AgentModelConfigurationStore,
-        interpreterFactory: any AgentCommandInterpreterFactory
+        interpreterFactory: any AgentCommandInterpreterFactory,
+        linkFetcher: any WebPageLinkFetcher = UnavailableWebPageLinkFetcher()
     ) {
         self.editor = editor
         self.memoryStore = memoryStore
         self.defaults = defaults
         self.modelConfigurationStore = modelConfigurationStore
         self.interpreterFactory = interpreterFactory
+        self.linkFetcher = linkFetcher
         settings = AgentSettings(
             autoApplyEdits: defaults.object(forKey: Self.autoApplyKey) as? Bool ?? true,
             detailedReplies: defaults.object(forKey: Self.detailedRepliesKey) as? Bool ?? false,
@@ -279,6 +286,41 @@ final class AgentChatViewModel {
 
     func removeReference(id: String) {
         attachedReferences.removeAll { $0.id == id }
+    }
+
+    func ingestLink() async {
+        let trimmed = linkDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isIngestingLink, !trimmed.isEmpty else { return }
+        guard let url = URL(string: trimmed), url.scheme != nil else {
+            linkError = WebPageLinkError.invalidLink.errorDescription
+            return
+        }
+        isIngestingLink = true
+        linkError = nil
+        defer { isIngestingLink = false }
+        do {
+            let page = try await linkFetcher.fetchPage(from: url)
+            let importedAssets = await editor.importMedia(from: page.imageFiles)
+            attachReferences([.link(url: page.content.url, title: page.content.title)])
+
+            var parts = ["Fetched \"\(page.content.title)\" from \(page.content.url.host() ?? page.content.url.absoluteString)."]
+            if !importedAssets.isEmpty {
+                parts.append("Added \(importedAssets.count) image\(importedAssets.count == 1 ? "" : "s") to the media pool.")
+            }
+            if page.failedImageCount > 0 {
+                parts.append("\(page.failedImageCount) image\(page.failedImageCount == 1 ? "" : "s") could not be downloaded.")
+            }
+            if !page.content.brandColors.isEmpty {
+                parts.append("Brand colors: \(page.content.brandColors.joined(separator: ", ")).")
+            }
+            if !page.content.summary.isEmpty {
+                parts.append("Copy: \(page.content.summary)")
+            }
+            messages.append(AgentMessage(role: .assistant, text: parts.joined(separator: " ")))
+            linkDraft = ""
+        } catch {
+            linkError = error.localizedDescription
+        }
     }
 
     private func interpret(_ prompt: String, references: [AgentReference]) async throws -> AgentPlan {
