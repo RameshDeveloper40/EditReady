@@ -63,6 +63,7 @@ final class EditorViewModel {
     private let waveformService: any WaveformService
     let generationConfigurationStore: any GenerationConfigurationStore
     let generationProviderFactory: any GenerationProviderFactory
+    let generationApprovalRepository: any GenerationApprovalRepository
     let stillImageMaterializer: any StillImageMaterializer
     let sceneDetectionService: any SceneDetectionService
     let loadSpeechScriptUseCase: LoadSpeechScriptUseCase
@@ -107,6 +108,7 @@ final class EditorViewModel {
         waveformService: any WaveformService,
         generationConfigurationStore: any GenerationConfigurationStore,
         generationProviderFactory: any GenerationProviderFactory,
+        generationApprovalRepository: any GenerationApprovalRepository,
         stillImageMaterializer: any StillImageMaterializer,
         sceneDetectionService: any SceneDetectionService,
         loadSpeechScriptUseCase: LoadSpeechScriptUseCase,
@@ -135,6 +137,7 @@ final class EditorViewModel {
         self.waveformService = waveformService
         self.generationConfigurationStore = generationConfigurationStore
         self.generationProviderFactory = generationProviderFactory
+        self.generationApprovalRepository = generationApprovalRepository
         self.stillImageMaterializer = stillImageMaterializer
         self.sceneDetectionService = sceneDetectionService
         self.loadSpeechScriptUseCase = loadSpeechScriptUseCase

@@ -54,6 +54,7 @@ struct AppComposition {
                 httpClient: URLSessionHTTPDataClient(),
                 downloadDirectory: Self.generatedMediaDirectory()
             ),
+            generationApprovalRepository: UserDefaultsGenerationApprovalRepository(),
             stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory()),
             sceneDetectionService: AVSceneDetectionService(mediaLibrary: mediaLibrary),
             loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),

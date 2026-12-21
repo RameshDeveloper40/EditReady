@@ -25,4 +25,6 @@ final class GenerationPanelState {
     var phase: GenerationPhase = .idle
     var isShowingSettings = false
     var errorMessage: String?
+    var approvalPolicy = GenerationApprovalPolicy()
+    var pendingApproval: GenerationApprovalRequest?
 }

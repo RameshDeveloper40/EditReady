@@ -354,6 +354,7 @@ struct TestHarness {
     let waveformService = StubWaveformService()
     let generationConfigurationStore = StubGenerationConfigurationStore()
     let generationProviderFactory = StubGenerationProviderFactory()
+    let generationApprovalRepository = StubGenerationApprovalRepository()
     let stillImageMaterializer = StubStillImageMaterializer()
     let sceneDetectionService = StubSceneDetectionService()
 
@@ -386,6 +387,7 @@ struct TestHarness {
             waveformService: waveformService,
             generationConfigurationStore: generationConfigurationStore,
             generationProviderFactory: generationProviderFactory,
+            generationApprovalRepository: generationApprovalRepository,
             stillImageMaterializer: stillImageMaterializer,
             sceneDetectionService: sceneDetectionService,
             loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
