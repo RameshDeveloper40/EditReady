@@ -4,9 +4,12 @@ import XCTest
 extension XCTestCase {
     func launchApp() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTesting"]
+        // AppKit restores the previous session's saved state on launch. If the app last quit
+        // with no windows open, restoration yields no window and the UI never appears.
+        // -ApplePersistenceIgnoreState must precede any valueless flag: arguments are parsed
+        // as NSUserDefaults pairs, so a lone -uiTesting would swallow it as its value.
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-uiTesting"]
         app.launch()
-        app.activate()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15))
         return app
     }

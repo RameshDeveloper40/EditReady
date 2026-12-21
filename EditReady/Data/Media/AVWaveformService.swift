@@ -49,38 +49,39 @@ struct AVWaveformService: WaveformService {
                 AVLinearPCMIsNonInterleaved: false
             ]
         )
-        output.alwaysCopiesSampleData = false
         guard reader.canAdd(output) else { throw WaveformError.readFailed }
-        reader.add(output)
-        guard reader.startReading() else { throw reader.error ?? WaveformError.readFailed }
+        let provider = reader.outputProvider(for: output)
+        try reader.start()
 
         var peaks = [Float](repeating: 0, count: bucketCount)
         var processedSamples = 0
-        while let sampleBuffer = output.copyNextSampleBuffer() {
+        while let readyBuffer = try await provider.next() {
             if Task.isCancelled {
                 reader.cancelReading()
                 return []
             }
-            guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { continue }
-            let sampleCount = CMBlockBufferGetDataLength(blockBuffer) / MemoryLayout<Int16>.size
-            guard sampleCount > 0 else { continue }
-            var dataPointer: UnsafeMutablePointer<Int8>?
-            let pointerStatus = CMBlockBufferGetDataPointer(
-                blockBuffer,
-                atOffset: 0,
-                lengthAtOffsetOut: nil,
-                totalLengthOut: nil,
-                dataPointerOut: &dataPointer
-            )
-            guard pointerStatus == kCMBlockBufferNoErr, let dataPointer else { continue }
-            dataPointer.withMemoryRebound(to: Int16.self, capacity: sampleCount) { samples in
-                for index in 0..<sampleCount {
-                    let bucketIndex = min(bucketCount - 1, processedSamples / samplesPerBucket)
-                    let amplitude = abs(Float(samples[index]) / Float(Int16.max))
-                    if amplitude > peaks[bucketIndex] {
-                        peaks[bucketIndex] = amplitude
+            readyBuffer.withUnsafeSampleBuffer { sampleBuffer in
+                guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
+                let sampleCount = CMBlockBufferGetDataLength(blockBuffer) / MemoryLayout<Int16>.size
+                guard sampleCount > 0 else { return }
+                var dataPointer: UnsafeMutablePointer<Int8>?
+                let pointerStatus = CMBlockBufferGetDataPointer(
+                    blockBuffer,
+                    atOffset: 0,
+                    lengthAtOffsetOut: nil,
+                    totalLengthOut: nil,
+                    dataPointerOut: &dataPointer
+                )
+                guard pointerStatus == kCMBlockBufferNoErr, let dataPointer else { return }
+                dataPointer.withMemoryRebound(to: Int16.self, capacity: sampleCount) { samples in
+                    for index in 0..<sampleCount {
+                        let bucketIndex = min(bucketCount - 1, processedSamples / samplesPerBucket)
+                        let amplitude = abs(Float(samples[index]) / Float(Int16.max))
+                        if amplitude > peaks[bucketIndex] {
+                            peaks[bucketIndex] = amplitude
+                        }
+                        processedSamples += 1
                     }
-                    processedSamples += 1
                 }
             }
         }

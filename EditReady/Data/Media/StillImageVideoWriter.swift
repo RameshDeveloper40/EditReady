@@ -53,21 +53,20 @@ nonisolated struct StillImageVideoWriter: StillImageMaterializer {
                 AVVideoHeightKey: height
             ]
         )
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: input,
-            sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: width,
-                kCVPixelBufferHeightKey as String: height
-            ]
+        let receiver = writer.inputPixelBufferReceiver(
+            for: input,
+            pixelBufferAttributes: CVPixelBufferCreationAttributes(
+                pixelFormatType: CVPixelFormatType(rawValue: kCVPixelFormatType_32BGRA),
+                size: CVImageSize(width: width, height: height)
+            )
         )
-        writer.add(input)
-        guard writer.startWriting() else {
-            throw writer.error ?? StillImageError.writerSetupFailed
-        }
+        try writer.start()
         writer.startSession(atSourceTime: .zero)
         let pixelBuffer = try makePixelBuffer(from: cgImage, width: width, height: height)
-        guard adaptor.append(pixelBuffer, withPresentationTime: .zero) else {
+        guard try receiver.appendImmediately(
+            CVReadOnlyPixelBuffer(unsafeBuffer: pixelBuffer),
+            with: .zero
+        ) else {
             throw writer.error ?? StillImageError.writingFailed
         }
         input.markAsFinished()

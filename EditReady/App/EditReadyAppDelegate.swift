@@ -2,7 +2,7 @@ import AppKit
 
 final class EditReadyAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         showMainWindowIfNeeded()
     }
 
