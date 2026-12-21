@@ -495,6 +495,91 @@ struct AgentChatViewModelTests {
         #expect(actions.executedCommands == ["undo"])
     }
 
+    @Test func modelRequestFailureSurfacesModelErrorWhenOfflineParserCannotHelp() async {
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(outcome: .requestFailure)
+        let viewModel = AgentChatViewModel(
+            editor: StubAgentEditorActions(),
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.send("Make it cinematic")
+
+        #expect(viewModel.messages.last?.role == .error)
+        #expect(
+            viewModel.messages.last?.text
+                == AgentInterpretationError.requestFailed(statusCode: 500, detail: nil).localizedDescription
+        )
+    }
+
+    @Test func testingModelConnectionReportsSuccess() async {
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(
+            outcome: .plan(AgentPlan(commands: [.undo], summary: "Undid the last edit."))
+        )
+        let viewModel = AgentChatViewModel(
+            editor: StubAgentEditorActions(),
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.testModelConnection(
+            configuration: AgentModelConfiguration(
+                endpointURL: "https://api.example.com/v1/chat/completions",
+                modelName: "m",
+                apiKey: "k"
+            )
+        )
+
+        #expect(viewModel.modelConnectionResult == .success("Connected. The model replied: Undid the last edit."))
+        #expect(!viewModel.isTestingModelConnection)
+        #expect(factory.receivedConfigurations.last?.modelName == "m")
+    }
+
+    @Test func testingModelConnectionReportsServerError() async {
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(outcome: .requestFailure)
+        let viewModel = AgentChatViewModel(
+            editor: StubAgentEditorActions(),
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.testModelConnection(
+            configuration: AgentModelConfiguration(
+                endpointURL: "https://api.example.com/v1/chat/completions",
+                modelName: "m",
+                apiKey: "k"
+            )
+        )
+
+        #expect(
+            viewModel.modelConnectionResult
+                == .failure(AgentInterpretationError.requestFailed(statusCode: 500, detail: nil).localizedDescription)
+        )
+    }
+
+    @Test func testingModelConnectionWithoutInterpreterExplainsConfiguration() async {
+        let viewModel = AgentChatViewModel(
+            editor: StubAgentEditorActions(),
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: StubAgentInterpreterFactory()
+        )
+
+        await viewModel.testModelConnection(configuration: .empty)
+
+        #expect(viewModel.modelConnectionResult == .failure("Set an endpoint URL, a model and an API key first."))
+    }
+
     @Test func savingModelSettingsPersistsAndRebuildsInterpreter() {
         let store = StubAgentModelConfigurationStore()
         let factory = StubAgentInterpreterFactory()

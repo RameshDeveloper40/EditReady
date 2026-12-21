@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 @MainActor
 protocol AgentEditorActions {
@@ -30,6 +31,11 @@ struct AgentSettings: Equatable {
     var autoApplyEdits = true
     var detailedReplies = false
     var autoAllowCategories: Set<AgentActionCategory> = Set(AgentActionCategory.allCases)
+}
+
+enum AgentModelConnectionResult: Equatable {
+    case success(String)
+    case failure(String)
 }
 
 struct QueuedAgentPrompt: Identifiable, Equatable, Sendable {
@@ -82,10 +88,13 @@ final class AgentChatViewModel {
     var modelConfiguration = AgentModelConfiguration.empty
     var isShowingModelSettings = false
     var modelSettingsError: String?
+    private(set) var modelConnectionResult: AgentModelConnectionResult?
+    private(set) var isTestingModelConnection = false
     var settings: AgentSettings {
         didSet { saveSettings() }
     }
 
+    private let logger = Logger(subsystem: "EditReady", category: "AgentChat")
     private let editor: any AgentEditorActions
     private let memoryStore: any AgentMemoryStore
     private let defaults: UserDefaults
@@ -223,9 +232,27 @@ final class AgentChatViewModel {
             try modelConfigurationStore.save(modelConfiguration)
             modelInterpreter = interpreterFactory.makeInterpreter(configuration: modelConfiguration)
             modelSettingsError = nil
+            modelConnectionResult = nil
             isShowingModelSettings = false
         } catch {
             modelSettingsError = error.localizedDescription
+        }
+    }
+
+    func testModelConnection(configuration: AgentModelConfiguration) async {
+        guard !isTestingModelConnection else { return }
+        guard let interpreter = interpreterFactory.makeInterpreter(configuration: configuration) else {
+            modelConnectionResult = .failure("Set an endpoint URL, a model and an API key first.")
+            return
+        }
+        isTestingModelConnection = true
+        modelConnectionResult = nil
+        defer { isTestingModelConnection = false }
+        do {
+            let plan = try await interpreter.interpret(prompt: "undo")
+            modelConnectionResult = .success("Connected. The model replied: \(plan.summary)")
+        } catch {
+            modelConnectionResult = .failure(error.localizedDescription)
         }
     }
 
@@ -332,8 +359,15 @@ final class AgentChatViewModel {
             return try await modelInterpreter.interpret(prompt: modelPrompt).naming(references)
         } catch let error as InvalidAgentPlanError {
             throw error
-        } catch {
-            return try InterpretAgentCommandUseCase().execute(prompt: prompt).naming(references)
+        } catch let modelError {
+            logger.error(
+                "Model interpretation failed, falling back to the offline parser: \(modelError.localizedDescription, privacy: .public)"
+            )
+            do {
+                return try InterpretAgentCommandUseCase().execute(prompt: prompt).naming(references)
+            } catch {
+                throw modelError
+            }
         }
     }
 
