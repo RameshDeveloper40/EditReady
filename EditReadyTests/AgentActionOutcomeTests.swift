@@ -315,6 +315,32 @@ struct AgentActionReportTests {
         viewModel.tearDown()
     }
 
+    @Test func realEditorMatchesColorToReferenceClip() async {
+        let harness = TestHarness()
+        let reference = MediaAsset(name: "Ref", duration: 2, kind: .video)
+        let target = MediaAsset(name: "Target", duration: 2, kind: .video)
+        harness.mediaLibrary.assets = [reference, target]
+        harness.frameColorStatisticsProvider.statisticsByAssetID = [
+            reference.id: ColorStatistics(meanRed: 0.9, meanGreen: 0.9, meanBlue: 0.9),
+            target.id: ColorStatistics(meanRed: 0.2, meanGreen: 0.2, meanBlue: 0.2)
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(target)
+        await viewModel.addAssetToTimeline(reference)
+        viewModel.selectClip(id: viewModel.timeline.clips[0].id)
+
+        let sameClip = await viewModel.matchColorToClip(index: 1)
+        let missing = await viewModel.matchColorToClip(index: 9)
+        let matched = await viewModel.matchColorToClip(index: 2)
+
+        #expect(sameClip == .skipped("The reference clip is the selected clip."))
+        #expect(missing == .skipped("There is no clip at position 9."))
+        #expect(matched == .performed)
+        #expect(viewModel.timeline.clips[0].colorCorrection.exposure > 1)
+        viewModel.tearDown()
+    }
+
     @Test func realEditorAddsTitleWithText() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()

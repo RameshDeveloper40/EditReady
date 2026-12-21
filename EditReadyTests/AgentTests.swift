@@ -58,6 +58,7 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func createAudioTrack() async -> AgentActionOutcome { record("createAudioTrack") }
     func deleteAudioTrack(index: Int) async -> AgentActionOutcome { record("deleteAudioTrack-\(index)") }
     func detectScenes() async -> AgentActionOutcome { record("detectScenes") }
+    func matchColorToClip(index: Int) async -> AgentActionOutcome { record("matchColor-\(index)") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -311,6 +312,12 @@ struct ModelAgentPlanParserTests {
         #expect(throws: InvalidAgentPlanError.unknownEdge("middle")) {
             try parser.execute(#"{"commands":[{"type":"trimSelectedAudioClip","edge":"middle","seconds":1}]}"#)
         }
+    }
+
+    @Test func parsesColorMatch() throws {
+        let plan = try parser.execute(#"{"commands":[{"type":"matchColorToClip","index":2}]}"#)
+
+        #expect(plan.commands == [.matchColorToClip(index: 2)])
     }
 
     @Test func rejectsPlayheadCommandWithoutSeconds() {

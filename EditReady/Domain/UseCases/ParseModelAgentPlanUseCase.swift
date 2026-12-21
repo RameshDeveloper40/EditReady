@@ -134,6 +134,8 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "deleteAudioTrack":
             return .deleteAudioTrack(index: try positiveInt(from: raw, key: "index"))
         case "detectScenes": return .detectScenes
+        case "matchColorToClip":
+            return .matchColorToClip(index: try positiveInt(from: raw, key: "index"))
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }

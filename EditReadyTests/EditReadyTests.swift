@@ -318,6 +318,17 @@ final class StubSceneDetectionService: SceneDetectionService {
     }
 }
 
+final class StubFrameColorStatisticsProvider: FrameColorStatisticsProviding {
+    var statisticsByAssetID: [UUID: ColorStatistics] = [:]
+    var defaultStatistics = ColorStatistics(meanRed: 0.5, meanGreen: 0.5, meanBlue: 0.5)
+    var error: Error?
+
+    func statistics(for assetID: UUID, at seconds: Double) async throws -> ColorStatistics {
+        if let error { throw error }
+        return statisticsByAssetID[assetID] ?? defaultStatistics
+    }
+}
+
 final class StubStillImageMaterializer: StillImageMaterializer {
     var materializedURL = URL(fileURLWithPath: "/tmp/materialized-still.mov")
     var materializedImageURLs: [URL] = []
@@ -357,6 +368,7 @@ struct TestHarness {
     let generationApprovalRepository = StubGenerationApprovalRepository()
     let stillImageMaterializer = StubStillImageMaterializer()
     let sceneDetectionService = StubSceneDetectionService()
+    let frameColorStatisticsProvider = StubFrameColorStatisticsProvider()
 
     func makeViewModel() -> EditorViewModel {
         EditorViewModel(
@@ -390,6 +402,7 @@ struct TestHarness {
             generationApprovalRepository: generationApprovalRepository,
             stillImageMaterializer: stillImageMaterializer,
             sceneDetectionService: sceneDetectionService,
+            frameColorStatisticsProvider: frameColorStatisticsProvider,
             loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
             saveSpeechScriptUseCase: SaveSpeechScriptUseCase(settingsRepository: settingsRepository)
         )

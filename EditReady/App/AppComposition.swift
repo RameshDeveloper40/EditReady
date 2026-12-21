@@ -58,6 +58,7 @@ struct AppComposition {
             generationApprovalRepository: UserDefaultsGenerationApprovalRepository(),
             stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory()),
             sceneDetectionService: AVSceneDetectionService(mediaLibrary: mediaLibrary),
+            frameColorStatisticsProvider: AVFrameColorStatisticsProvider(mediaLibrary: mediaLibrary),
             loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
             saveSpeechScriptUseCase: SaveSpeechScriptUseCase(settingsRepository: settingsRepository)
         )

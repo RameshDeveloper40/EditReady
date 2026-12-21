@@ -39,6 +39,7 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case createAudioTrack
     case deleteAudioTrack(index: Int)
     case detectScenes
+    case matchColorToClip(index: Int)
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -79,7 +80,7 @@ extension AgentCommand {
              .setClipExposure, .setClipContrast, .setClipSaturation, .setClipTemperature,
              .resetClipColor, .markIn, .markOut, .clearRange,
              .selectAudioClip, .moveSelectedAudioClip, .trimSelectedAudioClip,
-             .createAudioTrack, .deleteAudioTrack, .detectScenes:
+             .createAudioTrack, .deleteAudioTrack, .detectScenes, .matchColorToClip:
             return .editing
         case .showCaptions, .hideCaptions:
             return .captions
@@ -130,6 +131,7 @@ extension AgentCommand {
         case .createAudioTrack: return "createAudioTrack"
         case .deleteAudioTrack: return "deleteAudioTrack"
         case .detectScenes: return "detectScenes"
+        case .matchColorToClip: return "matchColorToClip"
         }
     }
 }
@@ -268,6 +270,7 @@ nonisolated enum AgentCommandSummary {
             case .createAudioTrack: return "Added an audio track."
             case .deleteAudioTrack(let index): return "Deleted audio track \(index)."
             case .detectScenes: return "Detected scenes and split the clip."
+            case .matchColorToClip(let index): return "Matched the color to clip \(index)."
             }
         }
         .joined(separator: " ")

@@ -273,6 +273,11 @@ struct MCPToolRouter {
             return describe(await editor.deleteAudioTrack(index: index), tool: name)
         case "detect_scenes":
             return describe(await editor.detectScenes(), tool: name)
+        case "match_color_to_clip":
+            guard let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The index argument must be 1 or more.", isError: true)
+            }
+            return describe(await editor.matchColorToClip(index: index), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -647,6 +652,19 @@ struct MCPToolRouter {
                 name: "detect_scenes",
                 description: "Detect scene changes in the selected clip and split it.",
                 inputSchema: schema()
+            ),
+            MCPTool(
+                name: "match_color_to_clip",
+                description: "Recolor the selected clip to match the look of another clip.",
+                inputSchema: schema(
+                    properties: [
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based position of the reference clip.")
+                        ])
+                    ],
+                    required: ["index"]
+                )
             )
         ]
     }

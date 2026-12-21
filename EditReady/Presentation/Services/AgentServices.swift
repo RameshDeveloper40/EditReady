@@ -89,6 +89,8 @@ enum AgentCommandRunner {
             return await editor.deleteAudioTrack(index: index)
         case .detectScenes:
             return await editor.detectScenes()
+        case .matchColorToClip(let index):
+            return await editor.matchColorToClip(index: index)
         }
     }
 }

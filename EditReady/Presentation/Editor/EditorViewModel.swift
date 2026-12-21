@@ -66,6 +66,7 @@ final class EditorViewModel {
     let generationApprovalRepository: any GenerationApprovalRepository
     let stillImageMaterializer: any StillImageMaterializer
     let sceneDetectionService: any SceneDetectionService
+    let frameColorStatisticsProvider: any FrameColorStatisticsProviding
     let loadSpeechScriptUseCase: LoadSpeechScriptUseCase
     let saveSpeechScriptUseCase: SaveSpeechScriptUseCase
     private let logger = Logger(subsystem: "EditReady", category: "Editor")
@@ -111,6 +112,7 @@ final class EditorViewModel {
         generationApprovalRepository: any GenerationApprovalRepository,
         stillImageMaterializer: any StillImageMaterializer,
         sceneDetectionService: any SceneDetectionService,
+        frameColorStatisticsProvider: any FrameColorStatisticsProviding,
         loadSpeechScriptUseCase: LoadSpeechScriptUseCase,
         saveSpeechScriptUseCase: SaveSpeechScriptUseCase
     ) {
@@ -140,6 +142,7 @@ final class EditorViewModel {
         self.generationApprovalRepository = generationApprovalRepository
         self.stillImageMaterializer = stillImageMaterializer
         self.sceneDetectionService = sceneDetectionService
+        self.frameColorStatisticsProvider = frameColorStatisticsProvider
         self.loadSpeechScriptUseCase = loadSpeechScriptUseCase
         self.saveSpeechScriptUseCase = saveSpeechScriptUseCase
     }
