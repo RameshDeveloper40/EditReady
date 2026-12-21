@@ -1,0 +1,354 @@
+import Foundation
+import Testing
+@testable import EditReady
+
+final class StubMCPEditorActions: AgentEditorActions {
+    var executedCommands: [String] = []
+
+    func importMedia(from urls: [URL]) async -> [MediaAsset] { [] }
+
+    private func record(_ name: String) -> AgentActionOutcome {
+        executedCommands.append(name)
+        return .performed
+    }
+
+    func removeFillerWordsFromTranscript() async -> AgentActionOutcome { record("fillers") }
+
+    func splitAtPlayhead() async -> AgentActionOutcome { record("split") }
+
+    func deleteSelectedClip() async -> AgentActionOutcome { record("delete") }
+
+    func moveSelectedClip(offset: Int) async -> AgentActionOutcome {
+        record(offset < 0 ? "moveLeft" : "moveRight")
+    }
+
+    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async -> AgentActionOutcome {
+        record("trim-\(edge)-\(seconds)")
+    }
+
+    func undo() async -> AgentActionOutcome { record("undo") }
+
+    func redo() async -> AgentActionOutcome { record("redo") }
+
+    func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome {
+        record(visible ? "captionsOn" : "captionsOff")
+    }
+
+    func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
+
+    func timelineDescription() -> String { "Timeline: stub." }
+
+    func mediaDescription() -> String { "Media pool: stub." }
+
+    func transcriptDescription() -> String { "Transcript: stub." }
+}
+
+@Suite("MCP protocol")
+struct MCPProtocolTests {
+    @Test func jsonValueRoundTripsEveryCase() throws {
+        let value = JSONValue.object([
+            "string": .string("hello"),
+            "number": .number(2.5),
+            "bool": .bool(true),
+            "array": .array([.string("a"), .null]),
+            "null": .null
+        ])
+
+        let data = try JSONEncoder().encode(value)
+        let decoded = try JSONDecoder().decode(JSONValue.self, from: data)
+
+        #expect(decoded == value)
+        #expect(decoded.objectValue?["number"]?.doubleValue == 2.5)
+        #expect(decoded.objectValue?["string"]?.stringValue == "hello")
+    }
+
+    @Test func jsonRPCRequestDecodesNotificationsAndCalls() throws {
+        let notification = try JSONDecoder().decode(
+            JSONRPCRequest.self,
+            from: Data(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.utf8)
+        )
+        let call = try JSONDecoder().decode(
+            JSONRPCRequest.self,
+            from: Data(#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"undo"}}"#.utf8)
+        )
+
+        #expect(notification.isNotification)
+        #expect(!call.isNotification)
+        #expect(call.id == .number(7))
+        #expect(call.params?.objectValue?["name"]?.stringValue == "undo")
+    }
+
+    @Test func jsonRPCResponseOmitsTheUnusedField() throws {
+        let response = JSONRPCResponse.failure(id: .number(3), error: .methodNotFound)
+        let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(response)) as? [String: Any] ?? [:]
+
+        #expect(object["error"] != nil)
+        #expect(object["result"] == nil)
+        #expect(object["id"] as? Int == 3)
+    }
+
+    @Test func toolResultEncodesTextContent() throws {
+        let result = MCPToolResult.text("Not done: nothing selected.", isError: true)
+        let decoded = try JSONDecoder().decode(
+            MCPToolResult.self,
+            from: JSONEncoder().encode(result)
+        )
+
+        #expect(decoded.isError)
+        #expect(decoded.content == [.init(type: "text", text: "Not done: nothing selected.")])
+    }
+}
+
+@Suite("MCP tool router")
+@MainActor
+struct MCPToolRouterTests {
+    private let editor = StubMCPEditorActions()
+    private var router: MCPToolRouter { MCPToolRouter(editor: editor, token: "secret-token") }
+
+    private func jsonRPCRequest(
+        method: String,
+        id: JSONValue? = .number(1),
+        params: JSONValue? = nil
+    ) -> JSONRPCRequest {
+        JSONRPCRequest(jsonrpc: "2.0", id: id, method: method, params: params)
+    }
+
+    private func call(_ name: String, _ arguments: [String: JSONValue] = [:]) async throws -> MCPToolResult {
+        let response = await router.jsonRPCResponse(
+            for: jsonRPCRequest(
+                method: "tools/call",
+                params: .object(["name": .string(name), "arguments": .object(arguments)])
+            )
+        )
+        let result = try #require(response?.result)
+        return try JSONDecoder().decode(MCPToolResult.self, from: JSONEncoder().encode(result))
+    }
+
+    @Test func initializeEchoesSupportedProtocolVersion() async {
+        let response = await router.jsonRPCResponse(
+            for: jsonRPCRequest(
+                method: "initialize",
+                params: .object(["protocolVersion": .string("2024-11-05")])
+            )
+        )
+        let result = response?.result?.objectValue
+
+        #expect(result?["protocolVersion"]?.stringValue == "2024-11-05")
+        #expect(result?["serverInfo"]?.objectValue?["name"]?.stringValue == "EditReady")
+        #expect(result?["capabilities"]?.objectValue?["tools"] != nil)
+    }
+
+    @Test func initializeFallsBackForUnknownProtocolVersion() async {
+        let response = await router.jsonRPCResponse(
+            for: jsonRPCRequest(
+                method: "initialize",
+                params: .object(["protocolVersion": .string("1999-01-01")])
+            )
+        )
+
+        #expect(
+            response?.result?.objectValue?["protocolVersion"]?.stringValue
+                == MCPToolRouter.defaultProtocolVersion
+        )
+    }
+
+    @Test func listsEveryToolWithSchema() async throws {
+        let response = await router.jsonRPCResponse(for: jsonRPCRequest(method: "tools/list"))
+        let tools = try #require(response?.result?.objectValue?["tools"]?.arrayValueForTests)
+
+        let names = tools.compactMap { $0.objectValue?["name"]?.stringValue }
+        #expect(names == [
+            "inspect_timeline", "inspect_media", "inspect_transcript",
+            "split_at_playhead", "delete_selected_clip", "move_selected_clip",
+            "trim_selected_clip", "remove_filler_words", "show_captions",
+            "hide_captions", "transcribe_selected_asset", "undo", "redo"
+        ])
+        for tool in tools {
+            #expect(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue == "object")
+        }
+    }
+
+    @Test func inspectToolsAnswerWithEditorDescriptions() async throws {
+        #expect(try await call("inspect_timeline").content.first?.text == "Timeline: stub.")
+        #expect(try await call("inspect_media").content.first?.text == "Media pool: stub.")
+        #expect(try await call("inspect_transcript").content.first?.text == "Transcript: stub.")
+    }
+
+    @Test func editToolsRunOnTheEditor() async throws {
+        _ = try await call("split_at_playhead")
+        _ = try await call("delete_selected_clip")
+        _ = try await call("move_selected_clip", ["offset": .number(-1)])
+        _ = try await call("trim_selected_clip", ["edge": .string("trailing"), "seconds": .number(2)])
+        _ = try await call("remove_filler_words")
+        _ = try await call("show_captions")
+        _ = try await call("hide_captions")
+        _ = try await call("transcribe_selected_asset")
+        _ = try await call("undo")
+        _ = try await call("redo")
+
+        #expect(editor.executedCommands == [
+            "split", "delete", "moveLeft", "trim-trailing--2.0",
+            "fillers", "captionsOn", "captionsOff", "transcribe", "undo", "redo"
+        ])
+    }
+
+    @Test func trimRejectsOutOfRangeSecondsWithoutEditing() async throws {
+        let result = try await call(
+            "trim_selected_clip",
+            ["edge": .string("leading"), "seconds": .number(40)]
+        )
+
+        #expect(result.isError)
+        #expect(editor.executedCommands.isEmpty)
+    }
+
+    @Test func trimRejectsUnknownEdgeWithoutEditing() async throws {
+        let result = try await call(
+            "trim_selected_clip",
+            ["edge": .string("middle"), "seconds": .number(2)]
+        )
+
+        #expect(result.isError)
+        #expect(editor.executedCommands.isEmpty)
+    }
+
+    @Test func moveRejectsNonIntegerOffsetWithoutEditing() async throws {
+        let result = try await call("move_selected_clip", ["offset": .string("left")])
+
+        #expect(result.isError)
+        #expect(editor.executedCommands.isEmpty)
+    }
+
+    @Test func unknownToolIsAProtocolError() async {
+        let response = await router.jsonRPCResponse(
+            for: jsonRPCRequest(
+                method: "tools/call",
+                params: .object(["name": .string("drop_database")])
+            )
+        )
+
+        #expect(response?.error?.code == -32602)
+        #expect(response?.result == nil)
+    }
+
+    @Test func notificationsGetNoResponse() async {
+        let response = await router.jsonRPCResponse(
+            for: jsonRPCRequest(method: "notifications/initialized", id: nil)
+        )
+
+        #expect(response == nil)
+    }
+
+    @Test func pingAnswersEmptyResult() async {
+        let response = await router.jsonRPCResponse(for: jsonRPCRequest(method: "ping"))
+
+        #expect(response?.result == .object([:]))
+    }
+
+    @Test func unknownMethodIsAMethodNotFoundError() async {
+        let response = await router.jsonRPCResponse(for: jsonRPCRequest(method: "resources/list"))
+
+        #expect(response?.error?.code == -32601)
+    }
+
+    @Test func httpRejectsMissingOrWrongToken() async {
+        let missing = await router.httpReply(for: httpRequest())
+        let wrong = await router.httpReply(for: httpRequest(headers: ["authorization": "Bearer nope"]))
+
+        #expect(missing.status == 401)
+        #expect(wrong.status == 401)
+    }
+
+    @Test func httpRejectsForeignOrigin() async {
+        let reply = await router.httpReply(
+            for: httpRequest(headers: [
+                "authorization": "Bearer secret-token",
+                "origin": "https://evil.example.com"
+            ])
+        )
+
+        #expect(reply.status == 403)
+    }
+
+    @Test func httpAcceptsLocalOrigin() async {
+        let reply = await router.httpReply(
+            for: httpRequest(headers: [
+                "authorization": "Bearer secret-token",
+                "origin": "http://localhost:3000",
+                "content-type": "application/json"
+            ], body: initializeBody)
+        )
+
+        #expect(reply.status == 200)
+    }
+
+    @Test func httpRejectsWrongMethodsAndPaths() async {
+        let getReply = await router.httpReply(
+            for: httpRequest(method: "GET", headers: authorizedHeaders)
+        )
+        let pathReply = await router.httpReply(
+            for: httpRequest(path: "/other", headers: authorizedHeaders)
+        )
+        let deleteReply = await router.httpReply(
+            for: httpRequest(method: "DELETE", headers: authorizedHeaders)
+        )
+
+        #expect(getReply.status == 405)
+        #expect(pathReply.status == 404)
+        #expect(deleteReply.status == 200)
+    }
+
+    @Test func httpRejectsNonJSONContentType() async {
+        let reply = await router.httpReply(
+            for: httpRequest(headers: ["authorization": "Bearer secret-token"])
+        )
+
+        #expect(reply.status == 415)
+    }
+
+    @Test func httpAnswersNotificationsWithAccepted() async {
+        let reply = await router.httpReply(
+            for: httpRequest(
+                headers: authorizedHeaders,
+                body: Data(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.utf8)
+            )
+        )
+
+        #expect(reply.status == 202)
+        #expect(reply.body.isEmpty)
+    }
+
+    @Test func httpReportsParseErrors() async {
+        let reply = await router.httpReply(
+            for: httpRequest(headers: authorizedHeaders, body: Data("not json".utf8))
+        )
+        let decoded = try? JSONDecoder().decode(JSONRPCResponse.self, from: reply.body)
+
+        #expect(reply.status == 200)
+        #expect(decoded?.error?.code == -32700)
+    }
+
+    private var authorizedHeaders: [String: String] {
+        ["authorization": "Bearer secret-token", "content-type": "application/json"]
+    }
+
+    private var initializeBody: Data {
+        Data(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#.utf8)
+    }
+
+    private func httpRequest(
+        method: String = "POST",
+        path: String = "/mcp",
+        headers: [String: String] = [:],
+        body: Data = Data()
+    ) -> MCPHTTPRequest {
+        MCPHTTPRequest(method: method, path: path, headers: headers, body: body)
+    }
+}
+
+private extension JSONValue {
+    var arrayValueForTests: [JSONValue]? {
+        if case .array(let value) = self { return value }
+        return nil
+    }
+}
