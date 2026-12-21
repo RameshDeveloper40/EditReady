@@ -44,6 +44,10 @@ final class StubMCPEditorActions: AgentEditorActions {
 
     func selectClip(at index: Int) -> AgentActionOutcome { record("select-\(index)") }
 
+    func addClip(named name: String) async -> AgentActionOutcome { record("clip-\(name)") }
+
+    func addAudio(named name: String) async -> AgentActionOutcome { record("audio-\(name)") }
+
     func timelineDescription() -> String { "Timeline: stub." }
 
     func mediaDescription() -> String { "Media pool: stub." }
@@ -190,7 +194,8 @@ struct MCPToolRouterTests {
             "split_at_playhead", "delete_selected_clip", "move_selected_clip",
             "trim_selected_clip", "remove_filler_words", "show_captions",
             "hide_captions", "transcribe_selected_asset", "undo", "redo",
-            "seek_playhead", "split_at_time", "add_title", "select_clip"
+            "seek_playhead", "split_at_time", "add_title", "select_clip",
+            "add_clip", "add_audio"
         ])
         for tool in tools {
             #expect(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue == "object")
@@ -218,11 +223,13 @@ struct MCPToolRouterTests {
         _ = try await call("split_at_time", ["seconds": .number(4)])
         _ = try await call("add_title", ["text": .string("Hello")])
         _ = try await call("select_clip", ["index": .number(1)])
+        _ = try await call("add_clip", ["name": .string("Beach")])
+        _ = try await call("add_audio", ["name": .string("Music")])
 
         #expect(editor.executedCommands == [
             "split", "delete", "moveLeft", "trim-trailing--2.0",
             "fillers", "captionsOn", "captionsOff", "transcribe", "undo", "redo",
-            "seek-3.0", "splitAt-4.0", "title-Hello", "select-1"
+            "seek-3.0", "splitAt-4.0", "title-Hello", "select-1", "clip-Beach", "audio-Music"
         ])
     }
 

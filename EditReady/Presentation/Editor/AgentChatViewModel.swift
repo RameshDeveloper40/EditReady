@@ -17,6 +17,8 @@ protocol AgentEditorActions {
     func splitAt(seconds: Double) async -> AgentActionOutcome
     func addTitle(text: String) async -> AgentActionOutcome
     func selectClip(at index: Int) -> AgentActionOutcome
+    func addClip(named name: String) async -> AgentActionOutcome
+    func addAudio(named name: String) async -> AgentActionOutcome
     func importMedia(from urls: [URL]) async -> [MediaAsset]
     func timelineDescription() -> String
     func mediaDescription() -> String
@@ -195,37 +197,71 @@ final class AgentChatViewModel {
         }
     }
 
+    private static let maximumAgentRounds = 3
+
     private func run(_ trimmed: String) async {
         defer {
             archiveCurrentConversation()
             persistConversations()
         }
         messages.append(AgentMessage(role: .user, text: trimmed))
-        do {
-            let plan = try await interpret(trimmed, references: attachedReferences)
-            attachedReferences.removeAll()
-            recordMemory(prompt: trimmed, summary: plan.reply ?? plan.summary)
-            guard !isStopRequested else {
-                messages.append(
-                    AgentMessage(role: .assistant, text: "Stopped before applying: \(plan.summary)")
-                )
-                return
-            }
-            guard !plan.commands.isEmpty else {
-                if let reply = plan.reply {
-                    messages.append(AgentMessage(role: .assistant, text: reply))
+        let references = attachedReferences
+        attachedReferences.removeAll()
+        var roundPrompt = trimmed
+        var isFirstRound = true
+        for round in 0..<Self.maximumAgentRounds {
+            do {
+                let plan = try await interpret(roundPrompt, references: isFirstRound ? references : [])
+                if isFirstRound {
+                    recordMemory(prompt: trimmed, summary: plan.reply ?? plan.summary)
+                }
+                isFirstRound = false
+                guard !isStopRequested else {
+                    messages.append(
+                        AgentMessage(role: .assistant, text: "Stopped before applying: \(plan.summary)")
+                    )
+                    return
+                }
+                guard !plan.commands.isEmpty else {
+                    if let reply = plan.reply {
+                        messages.append(AgentMessage(role: .assistant, text: reply))
+                    }
+                    return
+                }
+                let report = await handle(plan)
+                guard canContinueAfter(plan, report: report, round: round) else { return }
+                roundPrompt = followUpPrompt(original: trimmed, report: report)
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError) else { return }
+                if error is UnsupportedAgentRequest || isUnknownCommand(error) {
+                    messages.append(AgentMessage(role: .assistant, text: AgentCapabilities.reply))
+                } else {
+                    messages.append(AgentMessage(role: .error, text: error.localizedDescription))
                 }
                 return
             }
-            await handle(plan)
-        } catch {
-            guard !Task.isCancelled, !(error is CancellationError) else { return }
-            if error is UnsupportedAgentRequest || isUnknownCommand(error) {
-                messages.append(AgentMessage(role: .assistant, text: AgentCapabilities.reply))
-            } else {
-                messages.append(AgentMessage(role: .error, text: error.localizedDescription))
-            }
         }
+    }
+
+    private func canContinueAfter(_ plan: AgentPlan, report: AgentCommandReport, round: Int) -> Bool {
+        guard modelInterpreter != nil,
+              settings.autoApplyEdits,
+              round < Self.maximumAgentRounds - 1,
+              !isStopRequested else { return false }
+        let isInspectionOnly = plan.commands.allSatisfy { $0.category == .inspection }
+        return isInspectionOnly && (!report.answers.isEmpty || !report.skippedReasons.isEmpty)
+    }
+
+    private func followUpPrompt(original: String, report: AgentCommandReport) -> String {
+        let results = (report.answers + report.skippedReasons).joined(separator: "\n")
+        return """
+        \(original)
+
+        Tool results from the previous round:
+        \(results)
+
+        Continue the request using these results. Do not repeat inspections you already ran.
+        """
     }
 
     private func isUnknownCommand(_ error: Error) -> Bool {
@@ -442,12 +478,13 @@ final class AgentChatViewModel {
         }
     }
 
-    private func handle(_ plan: AgentPlan) async {
+    @discardableResult
+    private func handle(_ plan: AgentPlan) async -> AgentCommandReport {
         guard settings.autoApplyEdits else {
             pendingPlan = plan
             let proposal = plan.reply.map { "\($0) \(plan.summary)" } ?? plan.summary
             messages.append(AgentMessage(role: .assistant, text: "\(proposal) Apply?"))
-            return
+            return AgentCommandReport()
         }
         let allowedCommands = plan.commands.filter {
             $0.category == .inspection || settings.autoAllowCategories.contains($0.category)
@@ -463,11 +500,11 @@ final class AgentChatViewModel {
                     text: "Stopped. Completed changes stay on the timeline and are undoable."
                 )
             )
-            return
+            return allowedReport
         }
         guard !heldCommands.isEmpty else {
             appendReply(for: plan, report: allowedReport)
-            return
+            return allowedReport
         }
         let heldPlan = AgentPlan(commands: heldCommands, summary: AgentCommandSummary.make(for: heldCommands))
         pendingPlan = heldPlan
@@ -477,6 +514,7 @@ final class AgentChatViewModel {
         messages.append(
             AgentMessage(role: .assistant, text: "\(allowedSummary)Waiting for approval: \(heldPlan.summary) Apply?")
         )
+        return allowedReport
     }
 
     private func execute(_ commands: [AgentCommand]) async -> AgentCommandReport {

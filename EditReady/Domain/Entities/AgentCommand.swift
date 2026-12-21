@@ -20,6 +20,8 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case splitAtTime(seconds: Double)
     case addTitle(text: String)
     case selectClip(index: Int)
+    case addClip(named: String)
+    case addAudio(named: String)
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -55,7 +57,7 @@ extension AgentCommand {
             return .inspection
         case .removeFillerWords, .splitAtPlayhead, .deleteSelectedClip, .moveSelectedClipLeft,
              .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing,
-             .seekPlayhead, .splitAtTime, .addTitle, .selectClip:
+             .seekPlayhead, .splitAtTime, .addTitle, .selectClip, .addClip, .addAudio:
             return .editing
         case .showCaptions, .hideCaptions:
             return .captions
@@ -87,6 +89,8 @@ extension AgentCommand {
         case .splitAtTime: return "splitAtTime"
         case .addTitle: return "addTitle"
         case .selectClip: return "selectClip"
+        case .addClip: return "addClip"
+        case .addAudio: return "addAudio"
         }
     }
 }
@@ -206,6 +210,8 @@ nonisolated enum AgentCommandSummary {
             case .splitAtTime(let seconds): return "Split at \(seconds)s."
             case .addTitle(let text): return "Added the title \"\(text)\"."
             case .selectClip(let index): return "Selected clip \(index)."
+            case .addClip(let name): return "Added the clip \(name)."
+            case .addAudio(let name): return "Added the audio \(name)."
             }
         }
         .joined(separator: " ")

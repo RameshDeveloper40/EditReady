@@ -27,6 +27,32 @@ extension EditorViewModel {
         return .performed
     }
 
+    func addClip(named name: String) async -> AgentActionOutcome {
+        guard let asset = assets.first(where: {
+            $0.kind == .video && $0.name.localizedCaseInsensitiveContains(name)
+        }) else {
+            return .skipped("No video named \"\(name)\" in the project.")
+        }
+        recordHistory()
+        let clip = TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: asset.duration))
+        editTimeline { $0.insert(clip, at: playheadSeconds) }
+        await persistAndRefresh()
+        return .performed
+    }
+
+    func addAudio(named name: String) async -> AgentActionOutcome {
+        guard let asset = assets.first(where: {
+            $0.name.localizedCaseInsensitiveContains(name)
+        }) else {
+            return .skipped("No media named \"\(name)\" in the project.")
+        }
+        guard let trackIndex = firstAvailableAudioTrackIndex(at: playheadSeconds) else {
+            return .skipped("Every audio track is occupied at the playhead.")
+        }
+        await addAudioAssetToTimeline(asset, trackIndex: trackIndex)
+        return .performed
+    }
+
     func timelineDescription() -> String {
         DescribeTimelineUseCase().execute(timeline: timeline, captions: captionCues)
     }

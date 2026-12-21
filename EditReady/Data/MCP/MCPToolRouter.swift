@@ -184,6 +184,16 @@ struct MCPToolRouter {
                 return .text("The index argument must be 1 or more.", isError: true)
             }
             return describe(editor.selectClip(at: index), tool: name)
+        case "add_clip":
+            guard let mediaName = arguments["name"]?.stringValue, !mediaName.isEmpty else {
+                return .text("The name argument is required.", isError: true)
+            }
+            return describe(await editor.addClip(named: mediaName), tool: name)
+        case "add_audio":
+            guard let mediaName = arguments["name"]?.stringValue, !mediaName.isEmpty else {
+                return .text("The name argument is required.", isError: true)
+            }
+            return describe(await editor.addAudio(named: mediaName), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -386,6 +396,32 @@ struct MCPToolRouter {
                         ])
                     ],
                     required: ["index"]
+                )
+            ),
+            MCPTool(
+                name: "add_clip",
+                description: "Add a video clip from the media pool at the playhead.",
+                inputSchema: schema(
+                    properties: [
+                        "name": .object([
+                            "type": .string("string"),
+                            "description": .string("Media item name or part of it.")
+                        ])
+                    ],
+                    required: ["name"]
+                )
+            ),
+            MCPTool(
+                name: "add_audio",
+                description: "Add an audio clip from the media pool at the playhead.",
+                inputSchema: schema(
+                    properties: [
+                        "name": .object([
+                            "type": .string("string"),
+                            "description": .string("Media item name or part of it.")
+                        ])
+                    ],
+                    required: ["name"]
                 )
             )
         ]

@@ -138,11 +138,34 @@ struct AgentActionReportTests {
 
         #expect(selected == .performed)
         #expect(seek == .performed)
-        #expect(viewModel.playheadSeconds == 2)
         #expect(split == .performed)
         #expect(viewModel.timeline.clips.count == 2)
+        #expect(abs(viewModel.timeline.clips[0].duration - 2) < 0.001)
         #expect(badSeek == .skipped("The playhead can only move between 0s and 4.0s."))
         #expect(badIndex == .skipped("There is no clip at position 5."))
+        viewModel.tearDown()
+    }
+
+    @Test func realEditorAddsMediaByName() async {
+        let harness = TestHarness()
+        let video = MediaAsset(name: "Beach B-roll", duration: 2, kind: .video)
+        let music = MediaAsset(name: "Music bed", duration: 5, kind: .audio)
+        harness.mediaLibrary.assets = [video, music]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "Main", duration: 4, kind: .video))
+        viewModel.seek(to: 1)
+
+        let clipOutcome = await viewModel.addClip(named: "beach")
+        let audioOutcome = await viewModel.addAudio(named: "music")
+        let missingOutcome = await viewModel.addAudio(named: "nope")
+
+        #expect(clipOutcome == .performed)
+        #expect(viewModel.timeline.clips.count == 3)
+        #expect(viewModel.timeline.clips[1].assetID == video.id)
+        #expect(audioOutcome == .performed)
+        #expect(viewModel.timeline.audioTracks[0].count == 1)
+        #expect(missingOutcome == .skipped("No media named \"nope\" in the project."))
         viewModel.tearDown()
     }
 

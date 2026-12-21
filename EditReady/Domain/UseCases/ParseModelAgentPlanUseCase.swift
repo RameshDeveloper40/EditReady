@@ -11,6 +11,7 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
     case unsafeTimeSeconds(Double)
     case missingTitleText
     case invalidClipIndex(Int)
+    case missingMediaName
 
     var errorDescription: String? {
         switch self {
@@ -34,6 +35,8 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
             return "The model suggested a title without text. Nothing was applied."
         case .invalidClipIndex(let index):
             return "The model suggested clip \(index), which is not a valid position. Nothing was applied."
+        case .missingMediaName:
+            return "The model suggested adding media without a name. Nothing was applied."
         }
     }
 }
@@ -86,6 +89,8 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "splitAtTime": return .splitAtTime(seconds: try timeSeconds(from: raw))
         case "addTitle": return .addTitle(text: try titleText(from: raw))
         case "selectClip": return .selectClip(index: try clipIndex(from: raw))
+        case "addClip": return .addClip(named: try mediaName(from: raw))
+        case "addAudio": return .addAudio(named: try mediaName(from: raw))
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }
@@ -143,6 +148,15 @@ nonisolated struct ParseModelAgentPlanUseCase {
             throw InvalidAgentPlanError.invalidClipIndex(index ?? 0)
         }
         return index
+    }
+
+    private func mediaName(from raw: [String: Any]) throws -> String {
+        let name = (raw["name"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !name.isEmpty else {
+            throw InvalidAgentPlanError.missingMediaName
+        }
+        return name
     }
 
     private static func extractJSONObject(from content: String) -> String? {

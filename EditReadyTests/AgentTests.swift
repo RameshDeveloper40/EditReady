@@ -39,6 +39,8 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func splitAt(seconds: Double) async -> AgentActionOutcome { record("splitAt-\(seconds)") }
     func addTitle(text: String) async -> AgentActionOutcome { record("title-\(text)") }
     func selectClip(at index: Int) -> AgentActionOutcome { record("select-\(index)") }
+    func addClip(named name: String) async -> AgentActionOutcome { record("clip-\(name)") }
+    func addAudio(named name: String) async -> AgentActionOutcome { record("audio-\(name)") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -107,6 +109,30 @@ final class StubAgentInterpreterFactory: AgentCommandInterpreterFactory {
     func makeInterpreter(configuration: AgentModelConfiguration) -> (any AgentCommandInterpreting)? {
         receivedConfigurations.append(configuration)
         return interpreter
+    }
+}
+
+actor SequenceAgentInterpreter: AgentCommandInterpreting {
+    private var outcomes: [StubAgentInterpreterOutcome]
+    private(set) var receivedPrompts: [String] = []
+
+    init(outcomes: [StubAgentInterpreterOutcome]) {
+        self.outcomes = outcomes
+    }
+
+    func interpret(prompt: String) async throws -> AgentPlan {
+        receivedPrompts.append(prompt)
+        guard !outcomes.isEmpty else {
+            throw UnsupportedAgentRequest()
+        }
+        switch outcomes.removeFirst() {
+        case .plan(let plan):
+            return plan
+        case .invalidPlan:
+            throw InvalidAgentPlanError.unknownCommand("explode")
+        case .requestFailure:
+            throw AgentInterpretationError.requestFailed(statusCode: 500, detail: nil)
+        }
     }
 }
 
@@ -183,6 +209,20 @@ struct ModelAgentPlanParserTests {
         )
 
         #expect(plan.commands == [.addTitle(text: "Ramesh gadagoju"), .selectClip(index: 2)])
+    }
+
+    @Test func parsesMediaAdditions() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"addClip","name":"Beach"},{"type":"addAudio","name":"Music"}]}"#
+        )
+
+        #expect(plan.commands == [.addClip(named: "Beach"), .addAudio(named: "Music")])
+    }
+
+    @Test func rejectsMediaAdditionWithoutName() {
+        #expect(throws: InvalidAgentPlanError.missingMediaName) {
+            try parser.execute(#"{"commands":[{"type":"addClip","name":"  "}]}"#)
+        }
     }
 
     @Test func rejectsPlayheadCommandWithoutSeconds() {
@@ -430,6 +470,42 @@ struct AgentChatViewModelTests {
         await viewModel.send("Split at playhead")
         #expect(actions.executedCommands == ["split"])
         #expect(viewModel.messages.last?.role == .assistant)
+    }
+
+    @Test func inspectionRoundFeedsResultsIntoNextRound() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        let sequence = SequenceAgentInterpreter(outcomes: [
+            .plan(AgentPlan(commands: [.inspectTimeline], summary: "Read the timeline.")),
+            .plan(AgentPlan(commands: [.splitAtTime(seconds: 2)], summary: "Split at 2s."))
+        ])
+        factory.interpreter = sequence
+        let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: factory)
+
+        await viewModel.send("split the footage into slices")
+
+        let prompts = await sequence.receivedPrompts
+        #expect(prompts.count == 2)
+        #expect(prompts[1].contains("Timeline: stub."))
+        #expect(actions.executedCommands == ["splitAt-2.0"])
+    }
+
+    @Test func inspectionRoundStopsAfterEdits() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        let sequence = SequenceAgentInterpreter(outcomes: [
+            .plan(AgentPlan(commands: [.inspectTimeline], summary: "Read the timeline.")),
+            .plan(AgentPlan(commands: [.splitAtTime(seconds: 2)], summary: "Split at 2s.")),
+            .plan(AgentPlan(commands: [.undo], summary: "Undid it."))
+        ])
+        factory.interpreter = sequence
+        let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: factory)
+
+        await viewModel.send("split the footage")
+
+        let prompts = await sequence.receivedPrompts
+        #expect(prompts.count == 2)
+        #expect(actions.executedCommands == ["splitAt-2.0"])
     }
 
     @Test func manualModeProposesUntilApplied() async {
