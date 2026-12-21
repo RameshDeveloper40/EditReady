@@ -221,6 +221,9 @@ struct EditorView: View {
                 .disabled(viewModel.timeline.isEmpty)
             Button("Export Video with Captions…") { exportVideo(includeCaptions: true) }
                 .disabled(viewModel.captionCues.isEmpty)
+            Button("Export Motion Graphics (ProRes 4444)…") { exportMotionGraphics() }
+                .disabled(viewModel.timeline.titles.isEmpty)
+                .accessibilityIdentifier("export.motionGraphics")
             Button("Export Captions (SRT)…") { exportCaptions() }
                 .disabled(viewModel.captionCues.isEmpty)
             Button("Export EDL…") { exportEDL() }
@@ -400,6 +403,11 @@ struct EditorView: View {
     private func exportVideo(includeCaptions: Bool) {
         guard let url = NSSavePanel.present(contentType: .mpeg4Movie, defaultName: "Edit.mp4") else { return }
         Task { await viewModel.enqueueExport(to: url, includeCaptions: includeCaptions) }
+    }
+
+    private func exportMotionGraphics() {
+        guard let url = NSSavePanel.present(contentType: .quickTimeMovie, defaultName: "MotionGraphics.mov") else { return }
+        Task { await viewModel.enqueueMotionGraphicsExport(to: url) }
     }
 
     private func exportCaptions() {

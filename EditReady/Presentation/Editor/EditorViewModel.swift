@@ -55,6 +55,7 @@ final class EditorViewModel {
     let transcriptRepository: any TranscriptRepository
     private let playbackService: any TimelinePlaybackService
     let exportService: any TimelineExportService
+    let motionGraphicsExportService: any MotionGraphicsExportService
     private let transcriptionService: any TranscriptionService
     let documentExportService: any DocumentExportService
     private let thumbnailService: any MediaThumbnailService
@@ -98,6 +99,7 @@ final class EditorViewModel {
         transcriptRepository: any TranscriptRepository,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
+        motionGraphicsExportService: any MotionGraphicsExportService,
         transcriptionService: any TranscriptionService,
         documentExportService: any DocumentExportService,
         thumbnailService: any MediaThumbnailService,
@@ -125,6 +127,7 @@ final class EditorViewModel {
         self.transcriptRepository = transcriptRepository
         self.playbackService = playbackService
         self.exportService = exportService
+        self.motionGraphicsExportService = motionGraphicsExportService
         self.transcriptionService = transcriptionService
         self.documentExportService = documentExportService
         self.thumbnailService = thumbnailService

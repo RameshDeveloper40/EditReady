@@ -347,6 +347,7 @@ struct TestHarness {
     let transcriptRepository = StubTranscriptRepository()
     let playbackService = StubPlaybackService()
     let exportService = StubExportService()
+    let motionGraphicsExportService = StubMotionGraphicsExportService()
     let transcriptionService = StubTranscriptionService()
     let documentExportService = StubDocumentExportService()
     let thumbnailService = StubThumbnailService()
@@ -378,6 +379,7 @@ struct TestHarness {
             transcriptRepository: transcriptRepository,
             playbackService: playbackService,
             exportService: exportService,
+            motionGraphicsExportService: motionGraphicsExportService,
             transcriptionService: transcriptionService,
             documentExportService: documentExportService,
             thumbnailService: thumbnailService,

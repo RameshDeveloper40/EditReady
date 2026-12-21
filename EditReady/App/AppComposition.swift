@@ -44,6 +44,7 @@ struct AppComposition {
             transcriptRepository: transcriptRepository,
             playbackService: AVTimelinePlaybackService(mediaLibrary: mediaLibrary),
             exportService: AVTimelineExportService(mediaLibrary: mediaLibrary),
+            motionGraphicsExportService: ProResMotionGraphicsExportService(),
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),
             documentExportService: FileDocumentExportService(),
             thumbnailService: AVMediaThumbnailService(mediaLibrary: mediaLibrary),
