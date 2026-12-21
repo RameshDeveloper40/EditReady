@@ -22,6 +22,18 @@ nonisolated enum ExportJobState: String, Codable, Sendable {
     }
 }
 
+nonisolated enum ExportKind: String, Codable, Sendable {
+    case video
+    case motionGraphicsAlpha
+
+    var title: String {
+        switch self {
+        case .video: return "Video"
+        case .motionGraphicsAlpha: return "Motion graphics (alpha)"
+        }
+    }
+}
+
 nonisolated struct ExportJob: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     let destinationURL: URL
@@ -30,6 +42,7 @@ nonisolated struct ExportJob: Identifiable, Equatable, Codable, Sendable {
     let range: TimeRange?
     let canvas: CanvasSize
     let captionStyles: CaptionStyleSettings
+    let kind: ExportKind
     let createdAt: Date
     var state: ExportJobState
     var progress: Double
@@ -44,6 +57,7 @@ nonisolated struct ExportJob: Identifiable, Equatable, Codable, Sendable {
         range: TimeRange?,
         canvas: CanvasSize,
         captionStyles: CaptionStyleSettings,
+        kind: ExportKind = .video,
         createdAt: Date = Date(),
         state: ExportJobState = .queued,
         progress: Double = 0,
@@ -57,11 +71,34 @@ nonisolated struct ExportJob: Identifiable, Equatable, Codable, Sendable {
         self.range = range
         self.canvas = canvas
         self.captionStyles = captionStyles
+        self.kind = kind
         self.createdAt = createdAt
         self.state = state
         self.progress = progress
         self.outputURL = outputURL
         self.errorMessage = errorMessage
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, destinationURL, includeCaptions, targetMegabytes, range, canvas
+        case captionStyles, kind, createdAt, state, progress, outputURL, errorMessage
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        destinationURL = try container.decode(URL.self, forKey: .destinationURL)
+        includeCaptions = try container.decode(Bool.self, forKey: .includeCaptions)
+        targetMegabytes = try container.decode(Double.self, forKey: .targetMegabytes)
+        range = try container.decodeIfPresent(TimeRange.self, forKey: .range)
+        canvas = try container.decode(CanvasSize.self, forKey: .canvas)
+        captionStyles = try container.decode(CaptionStyleSettings.self, forKey: .captionStyles)
+        kind = try container.decodeIfPresent(ExportKind.self, forKey: .kind) ?? .video
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        state = try container.decode(ExportJobState.self, forKey: .state)
+        progress = try container.decode(Double.self, forKey: .progress)
+        outputURL = try container.decodeIfPresent(URL.self, forKey: .outputURL)
+        errorMessage = try container.decodeIfPresent(String.self, forKey: .errorMessage)
     }
 
     var displayName: String {
@@ -138,6 +175,7 @@ nonisolated struct ExportQueue: Equatable, Sendable, Codable {
             range: job.range,
             canvas: job.canvas,
             captionStyles: job.captionStyles,
+            kind: job.kind,
             createdAt: date
         )
     }

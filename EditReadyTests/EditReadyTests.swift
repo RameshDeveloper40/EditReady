@@ -347,12 +347,14 @@ struct TestHarness {
     let transcriptRepository = StubTranscriptRepository()
     let playbackService = StubPlaybackService()
     let exportService = StubExportService()
+    let motionGraphicsExportService = StubMotionGraphicsExportService()
     let transcriptionService = StubTranscriptionService()
     let documentExportService = StubDocumentExportService()
     let thumbnailService = StubThumbnailService()
     let waveformService = StubWaveformService()
     let generationConfigurationStore = StubGenerationConfigurationStore()
     let generationProviderFactory = StubGenerationProviderFactory()
+    let generationApprovalRepository = StubGenerationApprovalRepository()
     let stillImageMaterializer = StubStillImageMaterializer()
     let sceneDetectionService = StubSceneDetectionService()
 
@@ -378,12 +380,14 @@ struct TestHarness {
             transcriptRepository: transcriptRepository,
             playbackService: playbackService,
             exportService: exportService,
+            motionGraphicsExportService: motionGraphicsExportService,
             transcriptionService: transcriptionService,
             documentExportService: documentExportService,
             thumbnailService: thumbnailService,
             waveformService: waveformService,
             generationConfigurationStore: generationConfigurationStore,
             generationProviderFactory: generationProviderFactory,
+            generationApprovalRepository: generationApprovalRepository,
             stillImageMaterializer: stillImageMaterializer,
             sceneDetectionService: sceneDetectionService,
             loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),

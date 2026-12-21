@@ -26,7 +26,8 @@ nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting 
     Reply with JSON only, shaped exactly like {"commands": [{"type": "<command>"}]}. \
     Allowed command types: removeFillerWords, splitAtPlayhead, deleteSelectedClip, \
     moveSelectedClipLeft, moveSelectedClipRight, trimSelectedLeading, trimSelectedTrailing, \
-    undo, redo, showCaptions, hideCaptions, transcribeSelectedAsset. \
+    undo, redo, showCaptions, hideCaptions, transcribeSelectedAsset, \
+    inspectTimeline, inspectMedia, inspectTranscript. \
     trimSelectedLeading and trimSelectedTrailing require a positive "seconds" number of at most 30. \
     Use only the listed commands and never invent fields.
     """

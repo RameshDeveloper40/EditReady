@@ -1,0 +1,171 @@
+import Foundation
+import Testing
+@testable import EditReady
+
+private func word(_ text: String, start: Double, duration: Double = 0.5) -> TranscriptWord {
+    TranscriptWord(text: text, sourceRange: TimeRange(start: start, duration: duration))
+}
+
+@Suite("Speech cleanup plan")
+struct SpeechCleanupPlanTests {
+    @Test func planListsFillerWords() {
+        let plan = PlanSpeechCleanupUseCase().execute(words: [
+            word("um", start: 0),
+            word("hello", start: 1),
+            word("uh", start: 2)
+        ])
+
+        #expect(plan.items(of: .filler).count == 2)
+        #expect(plan.items(of: .filler).map(\.label) == ["\"um\"", "\"uh\""])
+    }
+
+    @Test func planFindsLongPauses() {
+        let plan = PlanSpeechCleanupUseCase(pauseThreshold: 0.8, pausePadding: 0.1).execute(words: [
+            word("hello", start: 0, duration: 0.5),
+            word("world", start: 3, duration: 0.5)
+        ])
+
+        let pause = plan.items(of: .pause).first
+        #expect(pause?.range.start == 0.6)
+        #expect(pause?.range.duration == 2.3)
+        #expect(pause?.label == "2.5s silence")
+    }
+
+    @Test func planIgnoresShortGaps() {
+        let plan = PlanSpeechCleanupUseCase().execute(words: [
+            word("hello", start: 0, duration: 0.5),
+            word("world", start: 1.0, duration: 0.5)
+        ])
+
+        #expect(plan.items(of: .pause).isEmpty)
+    }
+
+    @Test func planFindsRetakes() {
+        let words = [
+            word("so", start: 0),
+            word("today", start: 1),
+            word("we", start: 2),
+            word("so", start: 3),
+            word("today", start: 4),
+            word("we", start: 5),
+            word("edit", start: 6)
+        ]
+
+        let plan = PlanSpeechCleanupUseCase().execute(words: words)
+
+        let retake = plan.items(of: .retake).first
+        #expect(retake?.range.start == 0)
+        #expect(retake?.range.end == 3)
+        #expect(retake?.wordIDs == [words[0].id, words[1].id, words[2].id])
+        #expect(retake?.label == "Retake: \"so today we\"")
+    }
+
+    @Test func planHasNoRetakeForDistinctSpeech() {
+        let plan = PlanSpeechCleanupUseCase().execute(words: [
+            word("the", start: 0),
+            word("quick", start: 1),
+            word("brown", start: 2),
+            word("fox", start: 3),
+            word("jumps", start: 4),
+            word("over", start: 5)
+        ])
+
+        #expect(plan.items(of: .retake).isEmpty)
+    }
+
+    @Test func planDropsOverlappingItems() {
+        let plan = PlanSpeechCleanupUseCase().execute(words: [
+            word("um", start: 0),
+            word("so", start: 1),
+            word("today", start: 2),
+            word("um", start: 3),
+            word("so", start: 4),
+            word("today", start: 5)
+        ])
+
+        #expect(plan.items.count == 2)
+        #expect(plan.items.first?.kind == .retake)
+        #expect(plan.items.last?.kind == .filler)
+    }
+}
+
+@Suite("Speech cleanup editor flow")
+@MainActor
+struct SpeechCleanupEditorFlowTests {
+    private func makeTranscribedViewModel(harness: TestHarness) async -> EditorViewModel {
+        harness.mediaLibrary.assets = [MediaAsset(name: "Clip", duration: 10, kind: .video)]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [
+                TimelineClip(
+                    assetID: harness.mediaLibrary.assets[0].id,
+                    sourceRange: TimeRange(start: 0, duration: 10)
+                )
+            ]
+        )
+        harness.transcriptionService.words = [
+            word("um", start: 1),
+            word("hello", start: 2),
+            word("there", start: 3),
+            word("um", start: 6)
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.transcribe(harness.mediaLibrary.assets[0])
+        return viewModel
+    }
+
+    @Test func applyCutsTimelineAndUndoRestoresOriginal() async {
+        let harness = TestHarness()
+        let viewModel = await makeTranscribedViewModel(harness: harness)
+        let originalTimeline = viewModel.timeline
+        let plan = viewModel.prepareSpeechCleanup()
+        #expect(plan?.items.isEmpty == false)
+
+        let outcome = await viewModel.applySpeechCleanup(itemIDs: Set(plan?.items.map(\.id) ?? []))
+
+        #expect(outcome == .performed)
+        #expect(viewModel.timeline.duration < originalTimeline.duration)
+        #expect(viewModel.timeline.clips.allSatisfy { $0.sourceRange.duration <= 10 })
+        #expect(viewModel.transcriptWords.count == 2)
+        #expect(viewModel.pendingSpeechCleanupPlan == nil)
+
+        await viewModel.undo()
+
+        #expect(viewModel.timeline == originalTimeline)
+        viewModel.tearDown()
+    }
+
+    @Test func applyWithNoSelectionIsSkipped() async {
+        let harness = TestHarness()
+        let viewModel = await makeTranscribedViewModel(harness: harness)
+        _ = viewModel.prepareSpeechCleanup()
+
+        let outcome = await viewModel.applySpeechCleanup(itemIDs: [])
+
+        #expect(outcome == .skipped("Select at least one item to clean."))
+        viewModel.tearDown()
+    }
+
+    @Test func prepareWithoutTranscriptReturnsNil() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+
+        let plan = viewModel.prepareSpeechCleanup()
+
+        #expect(plan == nil)
+        #expect(viewModel.pendingSpeechCleanupPlan == nil)
+        viewModel.tearDown()
+    }
+
+    @Test func cancelClearsPendingPlan() async {
+        let harness = TestHarness()
+        let viewModel = await makeTranscribedViewModel(harness: harness)
+        _ = viewModel.prepareSpeechCleanup()
+
+        viewModel.cancelSpeechCleanup()
+
+        #expect(viewModel.pendingSpeechCleanupPlan == nil)
+        viewModel.tearDown()
+    }
+}

@@ -37,6 +37,12 @@ enum AgentCommandRunner {
             return editor.setCaptionsVisible(false)
         case .transcribeSelectedAsset:
             return await editor.transcribeSelectedAsset()
+        case .inspectTimeline:
+            return .answered(editor.timelineDescription())
+        case .inspectMedia:
+            return .answered(editor.mediaDescription())
+        case .inspectTranscript:
+            return .answered(editor.transcriptDescription())
         }
     }
 }

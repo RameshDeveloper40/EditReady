@@ -59,6 +59,9 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "showCaptions": return .showCaptions
         case "hideCaptions": return .hideCaptions
         case "transcribeSelectedAsset": return .transcribeSelectedAsset
+        case "inspectTimeline": return .inspectTimeline
+        case "inspectMedia": return .inspectMedia
+        case "inspectTranscript": return .inspectTranscript
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }

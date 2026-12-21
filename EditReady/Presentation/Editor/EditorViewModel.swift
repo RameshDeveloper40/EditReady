@@ -35,6 +35,7 @@ final class EditorViewModel {
     let exportRange = ExportRangeState()
     var pendingFCPXMLImportURL: URL?
     var isConfirmingFCPXMLImport = false
+    var pendingSpeechCleanupPlan: SpeechCleanupPlan?
     var exportTargetMegabytes: Double = 0
     var generationProviders = GenerationProviderRegistry()
     var generationTask: Task<Void, Never>?
@@ -55,12 +56,14 @@ final class EditorViewModel {
     let transcriptRepository: any TranscriptRepository
     private let playbackService: any TimelinePlaybackService
     let exportService: any TimelineExportService
+    let motionGraphicsExportService: any MotionGraphicsExportService
     private let transcriptionService: any TranscriptionService
     let documentExportService: any DocumentExportService
     private let thumbnailService: any MediaThumbnailService
     private let waveformService: any WaveformService
     let generationConfigurationStore: any GenerationConfigurationStore
     let generationProviderFactory: any GenerationProviderFactory
+    let generationApprovalRepository: any GenerationApprovalRepository
     let stillImageMaterializer: any StillImageMaterializer
     let sceneDetectionService: any SceneDetectionService
     let loadSpeechScriptUseCase: LoadSpeechScriptUseCase
@@ -98,12 +101,14 @@ final class EditorViewModel {
         transcriptRepository: any TranscriptRepository,
         playbackService: any TimelinePlaybackService,
         exportService: any TimelineExportService,
+        motionGraphicsExportService: any MotionGraphicsExportService,
         transcriptionService: any TranscriptionService,
         documentExportService: any DocumentExportService,
         thumbnailService: any MediaThumbnailService,
         waveformService: any WaveformService,
         generationConfigurationStore: any GenerationConfigurationStore,
         generationProviderFactory: any GenerationProviderFactory,
+        generationApprovalRepository: any GenerationApprovalRepository,
         stillImageMaterializer: any StillImageMaterializer,
         sceneDetectionService: any SceneDetectionService,
         loadSpeechScriptUseCase: LoadSpeechScriptUseCase,
@@ -125,12 +130,14 @@ final class EditorViewModel {
         self.transcriptRepository = transcriptRepository
         self.playbackService = playbackService
         self.exportService = exportService
+        self.motionGraphicsExportService = motionGraphicsExportService
         self.transcriptionService = transcriptionService
         self.documentExportService = documentExportService
         self.thumbnailService = thumbnailService
         self.waveformService = waveformService
         self.generationConfigurationStore = generationConfigurationStore
         self.generationProviderFactory = generationProviderFactory
+        self.generationApprovalRepository = generationApprovalRepository
         self.stillImageMaterializer = stillImageMaterializer
         self.sceneDetectionService = sceneDetectionService
         self.loadSpeechScriptUseCase = loadSpeechScriptUseCase

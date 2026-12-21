@@ -94,6 +94,12 @@ struct GenerationEditorTests {
         }
     }
 
+    private func startAndApprove(_ viewModel: EditorViewModel, allowAlways: Bool = false) async {
+        viewModel.startGeneration()
+        await viewModel.approvePendingGeneration(allowAlways: allowAlways)
+        await waitForGenerationToFinish(viewModel)
+    }
+
     @Test func prepareLoadsConfigurationAndBuildsProviders() async {
         let harness = TestHarness()
         harness.generationConfigurationStore.configuration = GenerationConfiguration(
@@ -177,8 +183,7 @@ struct GenerationEditorTests {
         await viewModel.prepareGeneration()
         viewModel.generation.prompt = "  A mountain sunrise  "
 
-        viewModel.startGeneration()
-        await waitForGenerationToFinish(viewModel)
+        await startAndApprove(viewModel)
 
         #expect(viewModel.generation.phase == .finished("generated-video"))
         #expect(viewModel.assets.count == 1)
@@ -202,8 +207,7 @@ struct GenerationEditorTests {
         viewModel.generation.capability = .speech
         viewModel.generation.prompt = "Narration text"
 
-        viewModel.startGeneration()
-        await waitForGenerationToFinish(viewModel)
+        await startAndApprove(viewModel)
 
         #expect(viewModel.generation.phase == .finished("generated-speech"))
         #expect(viewModel.timeline.allAudioClips.count == 1)
@@ -225,8 +229,7 @@ struct GenerationEditorTests {
         viewModel.generation.capability = .music
         viewModel.generation.prompt = "Warm piano bed"
 
-        viewModel.startGeneration()
-        await waitForGenerationToFinish(viewModel)
+        await startAndApprove(viewModel)
 
         #expect(viewModel.generation.phase == .finished("generated-music"))
         #expect(viewModel.assets.map(\.kind) == [.audio])
@@ -251,8 +254,7 @@ struct GenerationEditorTests {
         viewModel.generation.capability = .image
         viewModel.generation.prompt = "A poster"
 
-        viewModel.startGeneration()
-        await waitForGenerationToFinish(viewModel)
+        await startAndApprove(viewModel)
 
         #expect(harness.stillImageMaterializer.materializedImageURLs == [URL(fileURLWithPath: "/tmp/generated-image.png")])
         #expect(harness.stillImageMaterializer.materializedDurations == [5])
@@ -276,8 +278,7 @@ struct GenerationEditorTests {
         viewModel.generation.capability = .image
         viewModel.generation.prompt = "A poster"
 
-        viewModel.startGeneration()
-        await waitForGenerationToFinish(viewModel)
+        await startAndApprove(viewModel)
 
         #expect(viewModel.generation.phase == .failed("Generation exploded"))
         #expect(viewModel.assets.isEmpty)
@@ -302,8 +303,7 @@ struct GenerationEditorTests {
         viewModel.generation.voiceIdentifier = "warm"
         viewModel.generation.prompt = "Hello world"
 
-        viewModel.startGeneration()
-        await waitForGenerationToFinish(viewModel)
+        await startAndApprove(viewModel)
 
         #expect(speechProvider.requests.first?.text == "Hello world")
         #expect(speechProvider.requests.first?.voiceIdentifier == "warm")
@@ -365,8 +365,7 @@ struct GenerationEditorTests {
         await viewModel.prepareGeneration()
         viewModel.generation.prompt = "A clip"
 
-        viewModel.startGeneration()
-        await waitForGenerationToFinish(viewModel)
+        await startAndApprove(viewModel)
 
         #expect(viewModel.generation.phase == .failed("Generation exploded"))
         #expect(viewModel.errorMessage == "Generation exploded")
@@ -388,6 +387,7 @@ struct GenerationEditorTests {
         viewModel.generation.prompt = "A clip"
 
         viewModel.startGeneration()
+        await viewModel.approvePendingGeneration(allowAlways: false)
         viewModel.cancelGeneration()
         await waitForGenerationToFinish(viewModel)
 

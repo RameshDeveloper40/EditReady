@@ -151,7 +151,13 @@ struct ExportQueueView: View {
     }
 
     private func subtitle(for job: ExportJob) -> String {
-        var parts = [job.state.title, ExportTarget(megabytes: job.targetMegabytes).label]
+        var parts = [job.state.title]
+        switch job.kind {
+        case .video:
+            parts.append(ExportTarget(megabytes: job.targetMegabytes).label)
+        case .motionGraphicsAlpha:
+            parts.append(job.kind.title)
+        }
         if let range = job.range {
             parts.append("In/Out \(range.start.shortClockLabel)-\(range.end.shortClockLabel)")
         }

@@ -44,6 +44,7 @@ struct AppComposition {
             transcriptRepository: transcriptRepository,
             playbackService: AVTimelinePlaybackService(mediaLibrary: mediaLibrary),
             exportService: AVTimelineExportService(mediaLibrary: mediaLibrary),
+            motionGraphicsExportService: ProResMotionGraphicsExportService(),
             transcriptionService: SpeechTranscriptionService(mediaLibrary: mediaLibrary),
             documentExportService: FileDocumentExportService(),
             thumbnailService: AVMediaThumbnailService(mediaLibrary: mediaLibrary),
@@ -53,6 +54,7 @@ struct AppComposition {
                 httpClient: URLSessionHTTPDataClient(),
                 downloadDirectory: Self.generatedMediaDirectory()
             ),
+            generationApprovalRepository: UserDefaultsGenerationApprovalRepository(),
             stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory()),
             sceneDetectionService: AVSceneDetectionService(mediaLibrary: mediaLibrary),
             loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
@@ -66,7 +68,8 @@ struct AppComposition {
             modelConfigurationStore: agentModelConfigurationStore,
             interpreterFactory: OpenAICompatibleInterpreterFactory(
                 httpClient: URLSessionHTTPDataClient()
-            )
+            ),
+            linkFetcher: HTTPWebPageLinkFetcher(httpClient: URLSessionHTTPDataClient())
         )
         agentBridge = AgentBridge(
             locations: .standard(applicationSupport: Self.applicationSupportDirectory()),

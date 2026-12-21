@@ -1,0 +1,163 @@
+import Foundation
+
+nonisolated enum SpeechCleanupKind: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case filler
+    case pause
+    case retake
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .filler: return "Filler words"
+        case .pause: return "Pauses"
+        case .retake: return "Retakes"
+        }
+    }
+}
+
+nonisolated struct SpeechCleanupItem: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let kind: SpeechCleanupKind
+    let range: TimeRange
+    let label: String
+    let wordIDs: [UUID]
+
+    init(
+        id: UUID = UUID(),
+        kind: SpeechCleanupKind,
+        range: TimeRange,
+        label: String,
+        wordIDs: [UUID] = []
+    ) {
+        self.id = id
+        self.kind = kind
+        self.range = range
+        self.label = label
+        self.wordIDs = wordIDs
+    }
+}
+
+nonisolated struct SpeechCleanupPlan: Equatable, Sendable {
+    var items: [SpeechCleanupItem]
+
+    var isEmpty: Bool { items.isEmpty }
+
+    var savedDuration: Double {
+        items.reduce(0) { $0 + $1.range.duration }
+    }
+
+    func items(of kind: SpeechCleanupKind) -> [SpeechCleanupItem] {
+        items.filter { $0.kind == kind }
+    }
+}
+
+nonisolated struct PlanSpeechCleanupUseCase {
+    var pauseThreshold: Double = 0.8
+    var pausePadding: Double = 0.15
+    var retakePhraseLength = 3
+    var retakeSearchWindow = 20
+
+    func execute(words: [TranscriptWord]) -> SpeechCleanupPlan {
+        let ordered = words.sorted { $0.sourceRange.start < $1.sourceRange.start }
+        var items = fillerItems(in: ordered)
+        items += pauseItems(in: ordered)
+        items += retakeItems(in: ordered)
+        return SpeechCleanupPlan(items: deduplicated(items))
+    }
+
+    private func fillerItems(in words: [TranscriptWord]) -> [SpeechCleanupItem] {
+        DetectFillerWordsUseCase().execute(words: words).map { word in
+            SpeechCleanupItem(
+                kind: .filler,
+                range: word.sourceRange,
+                label: "\"\(word.text)\"",
+                wordIDs: [word.id]
+            )
+        }
+    }
+
+    private func pauseItems(in words: [TranscriptWord]) -> [SpeechCleanupItem] {
+        guard words.count > 1 else { return [] }
+        var items: [SpeechCleanupItem] = []
+        for (previous, next) in zip(words, words.dropFirst()) {
+            let gap = next.sourceRange.start - previous.sourceRange.end
+            guard gap > pauseThreshold + 2 * pausePadding else { continue }
+            items.append(
+                SpeechCleanupItem(
+                    kind: .pause,
+                    range: TimeRange(
+                        start: previous.sourceRange.end + pausePadding,
+                        duration: gap - 2 * pausePadding
+                    ),
+                    label: String(format: "%.1fs silence", gap)
+                )
+            )
+        }
+        return items
+    }
+
+    private func retakeItems(in words: [TranscriptWord]) -> [SpeechCleanupItem] {
+        guard retakePhraseLength > 0, words.count >= retakePhraseLength * 2 else { return [] }
+        let tokens = words.map { normalized($0.text) }
+        var items: [SpeechCleanupItem] = []
+        var index = 0
+        while index + retakePhraseLength <= words.count {
+            var nextStart: Int?
+            let lastCandidate = min(words.count - retakePhraseLength, index + retakeSearchWindow)
+            var candidate = index + retakePhraseLength
+            while candidate <= lastCandidate {
+                let phrase = tokens[index..<index + retakePhraseLength]
+                if phrase.elementsEqual(tokens[candidate..<candidate + retakePhraseLength]) {
+                    nextStart = candidate
+                    break
+                }
+                candidate += 1
+            }
+            guard let nextStart else {
+                index += 1
+                continue
+            }
+            let range = TimeRange(
+                start: words[index].sourceRange.start,
+                duration: words[nextStart].sourceRange.start - words[index].sourceRange.start
+            )
+            let phrase = words[index..<index + retakePhraseLength]
+                .map(\.text)
+                .joined(separator: " ")
+            items.append(
+                SpeechCleanupItem(
+                    kind: .retake,
+                    range: range,
+                    label: "Retake: \"\(phrase)\"",
+                    wordIDs: words[index..<nextStart].map(\.id)
+                )
+            )
+            index = nextStart
+        }
+        return items
+    }
+
+    private func normalized(_ text: String) -> String {
+        text
+            .lowercased()
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+    }
+
+    private func deduplicated(_ items: [SpeechCleanupItem]) -> [SpeechCleanupItem] {
+        let ordered = items.sorted {
+            if $0.range.start == $1.range.start {
+                return $0.range.duration > $1.range.duration
+            }
+            return $0.range.start < $1.range.start
+        }
+        var kept: [SpeechCleanupItem] = []
+        var coveredEnd = -Double.infinity
+        for item in ordered {
+            guard item.range.start >= coveredEnd else { continue }
+            kept.append(item)
+            coveredEnd = item.range.end
+        }
+        return kept
+    }
+}

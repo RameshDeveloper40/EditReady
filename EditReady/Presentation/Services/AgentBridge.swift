@@ -151,6 +151,7 @@ final class AgentBridge {
         }
         var executedCommands: [String] = []
         var skippedCommands: [AgentBridgeResponse.SkippedCommand] = []
+        var answers: [String] = []
         for command in plan.commands {
             let type = Self.typeName(of: command)
             switch await AgentCommandRunner.run(command, on: actions) {
@@ -158,6 +159,9 @@ final class AgentBridge {
                 executedCommands.append(type)
             case .skipped(let reason):
                 skippedCommands.append(.init(type: type, reason: reason))
+            case .answered(let text):
+                executedCommands.append(type)
+                answers.append("\(type): \(text)")
             }
         }
         let status: AgentBridgeResponse.Status
@@ -167,8 +171,9 @@ final class AgentBridge {
             message = "No commands could run. " + Self.describe(skippedCommands)
         } else {
             status = .executed
-            message = plan.summary
-                + (skippedCommands.isEmpty ? "" : " " + Self.describe(skippedCommands))
+            message = ([plan.summary] + answers + [skippedCommands.isEmpty ? "" : Self.describe(skippedCommands)])
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
         }
         return AgentBridgeResponse(
             requestID: requestID,
@@ -221,20 +226,7 @@ final class AgentBridge {
     }
 
     private static func typeName(of command: AgentCommand) -> String {
-        switch command {
-        case .removeFillerWords: return "removeFillerWords"
-        case .splitAtPlayhead: return "splitAtPlayhead"
-        case .deleteSelectedClip: return "deleteSelectedClip"
-        case .moveSelectedClipLeft: return "moveSelectedClipLeft"
-        case .moveSelectedClipRight: return "moveSelectedClipRight"
-        case .trimSelectedLeading: return "trimSelectedLeading"
-        case .trimSelectedTrailing: return "trimSelectedTrailing"
-        case .undo: return "undo"
-        case .redo: return "redo"
-        case .showCaptions: return "showCaptions"
-        case .hideCaptions: return "hideCaptions"
-        case .transcribeSelectedAsset: return "transcribeSelectedAsset"
-        }
+        command.toolName
     }
 }
 

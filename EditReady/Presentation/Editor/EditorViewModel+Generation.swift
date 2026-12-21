@@ -13,12 +13,15 @@ extension EditorViewModel {
         !generation.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && hasGenerationProvider
             && generationTask == nil
+            && generation.pendingApproval == nil
     }
 
     func prepareGeneration() async {
         do {
             generation.configuration = try generationConfigurationStore.load()
             generation.savedSpeechScript = try await loadSpeechScriptUseCase.execute()
+            let autoAllowed = try await generationApprovalRepository.loadAutoAllowedCapabilities()
+            generation.approvalPolicy = GenerationApprovalPolicy(autoAllowedCapabilities: autoAllowed)
             rebuildGenerationProviders()
         } catch {
             generation.errorMessage = error.localizedDescription
@@ -55,7 +58,7 @@ extension EditorViewModel {
     }
 
     func startGeneration() {
-        guard generationTask == nil else { return }
+        guard generationTask == nil, generation.pendingApproval == nil else { return }
         let prompt = generation.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else {
             generation.errorMessage = "Describe what you want to generate first."
@@ -67,6 +70,63 @@ extension EditorViewModel {
         }
         let capability = generation.capability
         let providerName = generation.selectedProviderName
+        guard generation.approvalPolicy.requiresApproval(for: capability) else {
+            submitGeneration(prompt: prompt, capability: capability, providerName: providerName)
+            return
+        }
+        generation.pendingApproval = GenerationApprovalRequest(
+            capability: capability,
+            prompt: prompt,
+            providerName: providerName
+        )
+    }
+
+    func approvePendingGeneration(allowAlways: Bool) async {
+        guard let request = generation.pendingApproval, generationTask == nil else { return }
+        generation.pendingApproval = nil
+        submitGeneration(
+            prompt: request.prompt,
+            capability: request.capability,
+            providerName: request.providerName
+        )
+        if allowAlways {
+            generation.approvalPolicy.setAutoAllowed(true, for: request.capability)
+            await saveGenerationApproval()
+        }
+    }
+
+    func cancelPendingGeneration() {
+        generation.pendingApproval = nil
+    }
+
+    func setGenerationAutoAllowed(_ allowed: Bool, for capability: GenerationCapability) async {
+        applyGenerationAutoAllow(allowed, for: capability)
+        await saveGenerationApproval()
+    }
+
+    func applyGenerationAutoAllow(_ allowed: Bool, for capability: GenerationCapability) {
+        generation.approvalPolicy.setAutoAllowed(allowed, for: capability)
+    }
+
+    func saveGenerationApproval() async {
+        do {
+            try await generationApprovalRepository.saveAutoAllowedCapabilities(
+                generation.approvalPolicy.autoAllowedCapabilities
+            )
+        } catch {
+            generation.errorMessage = error.localizedDescription
+        }
+    }
+
+    func isGenerationAutoAllowed(_ capability: GenerationCapability) -> Bool {
+        generation.approvalPolicy.isAutoAllowed(capability)
+    }
+
+    private func submitGeneration(
+        prompt: String,
+        capability: GenerationCapability,
+        providerName: String?
+    ) {
         generation.phase = .running(capability)
         generation.errorMessage = nil
         generationTask = Task { [weak self] in

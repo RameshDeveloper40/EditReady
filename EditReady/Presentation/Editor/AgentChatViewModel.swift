@@ -12,11 +12,16 @@ protocol AgentEditorActions {
     func redo() async -> AgentActionOutcome
     func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome
     func transcribeSelectedAsset() async -> AgentActionOutcome
+    func importMedia(from urls: [URL]) async -> [MediaAsset]
+    func timelineDescription() -> String
+    func mediaDescription() -> String
+    func transcriptDescription() -> String
 }
 
 private struct AgentCommandReport {
     var performedCommands: [AgentCommand] = []
     var skippedReasons: [String] = []
+    var answers: [String] = []
 
     var didPerformAnything: Bool { !performedCommands.isEmpty }
 }
@@ -71,6 +76,9 @@ final class AgentChatViewModel {
     private(set) var queuedPrompts: [QueuedAgentPrompt] = []
     var prompt = ""
     var attachedReferences: [AgentReference] = []
+    var linkDraft = ""
+    private(set) var isIngestingLink = false
+    private(set) var linkError: String?
     var modelConfiguration = AgentModelConfiguration.empty
     var isShowingModelSettings = false
     var modelSettingsError: String?
@@ -83,6 +91,7 @@ final class AgentChatViewModel {
     private let defaults: UserDefaults
     private let modelConfigurationStore: any AgentModelConfigurationStore
     private let interpreterFactory: any AgentCommandInterpreterFactory
+    private let linkFetcher: any WebPageLinkFetcher
     private var modelInterpreter: (any AgentCommandInterpreting)?
     private var isStopRequested = false
     private var runningRequestTask: Task<Void, Never>?
@@ -92,13 +101,15 @@ final class AgentChatViewModel {
         memoryStore: any AgentMemoryStore,
         defaults: UserDefaults = .standard,
         modelConfigurationStore: any AgentModelConfigurationStore,
-        interpreterFactory: any AgentCommandInterpreterFactory
+        interpreterFactory: any AgentCommandInterpreterFactory,
+        linkFetcher: any WebPageLinkFetcher = UnavailableWebPageLinkFetcher()
     ) {
         self.editor = editor
         self.memoryStore = memoryStore
         self.defaults = defaults
         self.modelConfigurationStore = modelConfigurationStore
         self.interpreterFactory = interpreterFactory
+        self.linkFetcher = linkFetcher
         settings = AgentSettings(
             autoApplyEdits: defaults.object(forKey: Self.autoApplyKey) as? Bool ?? true,
             detailedReplies: defaults.object(forKey: Self.detailedRepliesKey) as? Bool ?? false,
@@ -107,7 +118,7 @@ final class AgentChatViewModel {
         messages = [
             AgentMessage(
                 role: .assistant,
-                text: "Tell me what to change in the edit. I can remove filler words, split, trim, move clips, toggle captions, transcribe and undo."
+                text: "Tell me what to change in the edit. I can inspect the timeline, media or transcript, remove filler words, split, trim, move clips, toggle captions, transcribe and undo."
             )
         ]
         modelConfiguration = (try? modelConfigurationStore.load()) ?? .empty
@@ -277,6 +288,41 @@ final class AgentChatViewModel {
         attachedReferences.removeAll { $0.id == id }
     }
 
+    func ingestLink() async {
+        let trimmed = linkDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isIngestingLink, !trimmed.isEmpty else { return }
+        guard let url = URL(string: trimmed), url.scheme != nil else {
+            linkError = WebPageLinkError.invalidLink.errorDescription
+            return
+        }
+        isIngestingLink = true
+        linkError = nil
+        defer { isIngestingLink = false }
+        do {
+            let page = try await linkFetcher.fetchPage(from: url)
+            let importedAssets = await editor.importMedia(from: page.imageFiles)
+            attachReferences([.link(url: page.content.url, title: page.content.title)])
+
+            var parts = ["Fetched \"\(page.content.title)\" from \(page.content.url.host() ?? page.content.url.absoluteString)."]
+            if !importedAssets.isEmpty {
+                parts.append("Added \(importedAssets.count) image\(importedAssets.count == 1 ? "" : "s") to the media pool.")
+            }
+            if page.failedImageCount > 0 {
+                parts.append("\(page.failedImageCount) image\(page.failedImageCount == 1 ? "" : "s") could not be downloaded.")
+            }
+            if !page.content.brandColors.isEmpty {
+                parts.append("Brand colors: \(page.content.brandColors.joined(separator: ", ")).")
+            }
+            if !page.content.summary.isEmpty {
+                parts.append("Copy: \(page.content.summary)")
+            }
+            messages.append(AgentMessage(role: .assistant, text: parts.joined(separator: " ")))
+            linkDraft = ""
+        } catch {
+            linkError = error.localizedDescription
+        }
+    }
+
     private func interpret(_ prompt: String, references: [AgentReference]) async throws -> AgentPlan {
         guard let modelInterpreter else {
             return try InterpretAgentCommandUseCase().execute(prompt: prompt).naming(references)
@@ -297,8 +343,12 @@ final class AgentChatViewModel {
             messages.append(AgentMessage(role: .assistant, text: "\(plan.summary) Apply?"))
             return
         }
-        let allowedCommands = plan.commands.filter { settings.autoAllowCategories.contains($0.category) }
-        let heldCommands = plan.commands.filter { !settings.autoAllowCategories.contains($0.category) }
+        let allowedCommands = plan.commands.filter {
+            $0.category == .inspection || settings.autoAllowCategories.contains($0.category)
+        }
+        let heldCommands = plan.commands.filter {
+            $0.category != .inspection && !settings.autoAllowCategories.contains($0.category)
+        }
         let allowedReport = await execute(allowedCommands)
         guard !isStopRequested else {
             messages.append(
@@ -333,12 +383,25 @@ final class AgentChatViewModel {
                 report.performedCommands.append(command)
             case .skipped(let reason):
                 report.skippedReasons.append(reason)
+            case .answered(let text):
+                report.answers.append("\(command.toolName): \(text)")
             }
         }
         return report
     }
 
     private func appendReply(for plan: AgentPlan, report: AgentCommandReport) {
+        if !report.answers.isEmpty {
+            var parts = report.answers
+            if !report.performedCommands.isEmpty {
+                parts.insert(AgentCommandSummary.make(for: report.performedCommands), at: 0)
+            }
+            if !report.skippedReasons.isEmpty {
+                parts.append("Not done: " + report.skippedReasons.joined(separator: " "))
+            }
+            messages.append(AgentMessage(role: .assistant, text: parts.joined(separator: "\n\n")))
+            return
+        }
         let summary: String
         if !report.didPerformAnything {
             let reasons = report.skippedReasons.joined(separator: " ")

@@ -90,23 +90,27 @@ struct GenerationPanelView: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                if generation.phase.isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Generating \(generation.capability.rawValue)…")
-                        .font(Typography.body())
-                        .foregroundStyle(ColorPalette.textSecondary)
-                    Spacer()
-                    Button("Cancel", systemImage: "xmark") { viewModel.cancelGeneration() }
-                        .buttonStyle(EditorButtonStyle())
-                        .accessibilityIdentifier("generation.cancel")
-                } else {
-                    Button("Generate") { viewModel.startGeneration() }
-                        .buttonStyle(EditorButtonStyle(prominent: true))
-                        .disabled(!viewModel.canStartGeneration)
-                        .accessibilityIdentifier("generation.start")
-                    Spacer()
+            if let request = generation.pendingApproval {
+                approvalCard(request)
+            } else {
+                HStack(spacing: 10) {
+                    if generation.phase.isRunning {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Generating \(generation.capability.rawValue)…")
+                            .font(Typography.body())
+                            .foregroundStyle(ColorPalette.textSecondary)
+                        Spacer()
+                        Button("Cancel", systemImage: "xmark") { viewModel.cancelGeneration() }
+                            .buttonStyle(EditorButtonStyle())
+                            .accessibilityIdentifier("generation.cancel")
+                    } else {
+                        Button("Generate") { viewModel.startGeneration() }
+                            .buttonStyle(EditorButtonStyle(prominent: true))
+                            .disabled(!viewModel.canStartGeneration)
+                            .accessibilityIdentifier("generation.start")
+                        Spacer()
+                    }
                 }
             }
 
@@ -119,6 +123,44 @@ struct GenerationPanelView: View {
                     .accessibilityIdentifier("generation.error")
             }
         }
+    }
+
+    private func approvalCard(_ request: GenerationApprovalRequest) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Approve \(request.capability.rawValue) generation", systemImage: "checkmark.shield")
+                .font(Typography.body())
+                .foregroundStyle(ColorPalette.textPrimary)
+            if let providerName = request.providerName {
+                Text("Provider: \(providerName)")
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+            }
+            Text("\"\(request.prompt)\"")
+                .font(Typography.caption())
+                .foregroundStyle(ColorPalette.textSecondary)
+                .lineLimit(3)
+            HStack(spacing: 8) {
+                Button("Cancel") { viewModel.cancelPendingGeneration() }
+                    .buttonStyle(EditorButtonStyle())
+                    .accessibilityIdentifier("generation.approval.cancel")
+                Spacer()
+                Button("Allow Once") {
+                    Task { await viewModel.approvePendingGeneration(allowAlways: false) }
+                }
+                .buttonStyle(EditorButtonStyle())
+                .accessibilityIdentifier("generation.approval.once")
+                Button("Always Allow \(request.capability.rawValue.capitalized)") {
+                    Task { await viewModel.approvePendingGeneration(allowAlways: true) }
+                }
+                .buttonStyle(EditorButtonStyle(prominent: true))
+                .accessibilityIdentifier("generation.approval.always")
+            }
+        }
+        .padding(10)
+        .background(ColorPalette.surfaceBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ColorPalette.border))
+        .accessibilityIdentifier("generation.approvalCard")
     }
 
     @ViewBuilder
@@ -173,6 +215,21 @@ struct GenerationPanelView: View {
                     text: modelBinding(for: capability)
                 )
                 .accessibilityIdentifier("generation.model.\(capability.rawValue)")
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("AUTO-ALLOW GENERATION")
+                    .font(Typography.sectionHeader())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                ForEach(GenerationCapability.allCases, id: \.self) { capability in
+                    Toggle(isOn: autoAllowBinding(for: capability)) {
+                        Text("\(capability.rawValue.capitalized) without asking")
+                            .font(Typography.body())
+                            .foregroundStyle(ColorPalette.textPrimary)
+                    }
+                    .toggleStyle(.checkbox)
+                    .accessibilityIdentifier("generation.autoAllow.\(capability.rawValue)")
+                }
             }
 
             if let errorMessage = generation.errorMessage {
@@ -263,6 +320,16 @@ struct GenerationPanelView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ColorPalette.border))
         }
+    }
+
+    private func autoAllowBinding(for capability: GenerationCapability) -> Binding<Bool> {
+        Binding(
+            get: { viewModel.isGenerationAutoAllowed(capability) },
+            set: { allowed in
+                viewModel.applyGenerationAutoAllow(allowed, for: capability)
+                Task { await viewModel.saveGenerationApproval() }
+            }
+        )
     }
 
     private func modelBinding(for capability: GenerationCapability) -> Binding<String> {
