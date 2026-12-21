@@ -61,6 +61,22 @@ enum AgentCommandRunner {
             return await editor.setTitleColor(named: color)
         case .setTitleStyle(let style):
             return await editor.setTitleStyle(style: style)
+        case .setClipExposure(let value):
+            return await editor.setClipExposure(value: value)
+        case .setClipContrast(let value):
+            return await editor.setClipContrast(value: value)
+        case .setClipSaturation(let value):
+            return await editor.setClipSaturation(value: value)
+        case .setClipTemperature(let value):
+            return await editor.setClipTemperature(value: value)
+        case .resetClipColor:
+            return await editor.resetClipColor()
+        case .markIn:
+            return await editor.markIn()
+        case .markOut:
+            return await editor.markOut()
+        case .clearRange:
+            return await editor.clearRange()
         }
     }
 }

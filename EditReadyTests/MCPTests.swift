@@ -54,6 +54,22 @@ final class StubMCPEditorActions: AgentEditorActions {
 
     func setTitleStyle(style: MotionGraphicsStyle) async -> AgentActionOutcome { record("titleStyle-\(style.rawValue)") }
 
+    func setClipExposure(value: Double) async -> AgentActionOutcome { record("exposure-\(value)") }
+
+    func setClipContrast(value: Double) async -> AgentActionOutcome { record("contrast-\(value)") }
+
+    func setClipSaturation(value: Double) async -> AgentActionOutcome { record("saturation-\(value)") }
+
+    func setClipTemperature(value: Double) async -> AgentActionOutcome { record("temperature-\(value)") }
+
+    func resetClipColor() async -> AgentActionOutcome { record("resetColor") }
+
+    func markIn() async -> AgentActionOutcome { record("markIn") }
+
+    func markOut() async -> AgentActionOutcome { record("markOut") }
+
+    func clearRange() async -> AgentActionOutcome { record("clearRange") }
+
     func timelineDescription() -> String { "Timeline: stub." }
 
     func mediaDescription() -> String { "Media pool: stub." }
@@ -201,7 +217,9 @@ struct MCPToolRouterTests {
             "trim_selected_clip", "remove_filler_words", "show_captions",
             "hide_captions", "transcribe_selected_asset", "undo", "redo",
             "seek_playhead", "split_at_time", "add_title", "select_clip",
-            "add_clip", "add_audio", "set_title_text", "set_title_color", "set_title_style"
+            "add_clip", "add_audio", "set_title_text", "set_title_color", "set_title_style",
+            "set_clip_exposure", "set_clip_contrast", "set_clip_saturation", "set_clip_temperature",
+            "reset_clip_color", "mark_in", "mark_out", "clear_range"
         ])
         for tool in tools {
             #expect(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue == "object")
@@ -234,12 +252,22 @@ struct MCPToolRouterTests {
         _ = try await call("set_title_text", ["text": .string("New")])
         _ = try await call("set_title_color", ["color": .string("red")])
         _ = try await call("set_title_style", ["style": .string("lowerThird")])
+        _ = try await call("set_clip_exposure", ["value": .number(0.5)])
+        _ = try await call("set_clip_contrast", ["value": .number(1.2)])
+        _ = try await call("set_clip_saturation", ["value": .number(0.8)])
+        _ = try await call("set_clip_temperature", ["value": .number(25)])
+        _ = try await call("reset_clip_color")
+        _ = try await call("mark_in")
+        _ = try await call("mark_out")
+        _ = try await call("clear_range")
 
         #expect(editor.executedCommands == [
             "split", "delete", "moveLeft", "trim-trailing--2.0",
             "fillers", "captionsOn", "captionsOff", "transcribe", "undo", "redo",
             "seek-3.0", "splitAt-4.0", "title-Hello", "select-1", "clip-Beach", "audio-Music",
-            "titleText-New", "titleColor-red", "titleStyle-lowerThird"
+            "titleText-New", "titleColor-red", "titleStyle-lowerThird",
+            "exposure-0.5", "contrast-1.2", "saturation-0.8", "temperature-25.0",
+            "resetColor", "markIn", "markOut", "clearRange"
         ])
     }
 

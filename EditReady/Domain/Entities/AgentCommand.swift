@@ -25,6 +25,14 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case setTitleText(text: String)
     case setTitleColor(color: TitleColor)
     case setTitleStyle(style: MotionGraphicsStyle)
+    case setClipExposure(value: Double)
+    case setClipContrast(value: Double)
+    case setClipSaturation(value: Double)
+    case setClipTemperature(value: Double)
+    case resetClipColor
+    case markIn
+    case markOut
+    case clearRange
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -61,7 +69,9 @@ extension AgentCommand {
         case .removeFillerWords, .splitAtPlayhead, .deleteSelectedClip, .moveSelectedClipLeft,
              .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing,
              .seekPlayhead, .splitAtTime, .addTitle, .selectClip, .addClip, .addAudio,
-             .setTitleText, .setTitleColor, .setTitleStyle:
+             .setTitleText, .setTitleColor, .setTitleStyle,
+             .setClipExposure, .setClipContrast, .setClipSaturation, .setClipTemperature,
+             .resetClipColor, .markIn, .markOut, .clearRange:
             return .editing
         case .showCaptions, .hideCaptions:
             return .captions
@@ -98,6 +108,14 @@ extension AgentCommand {
         case .setTitleText: return "setTitleText"
         case .setTitleColor: return "setTitleColor"
         case .setTitleStyle: return "setTitleStyle"
+        case .setClipExposure: return "setClipExposure"
+        case .setClipContrast: return "setClipContrast"
+        case .setClipSaturation: return "setClipSaturation"
+        case .setClipTemperature: return "setClipTemperature"
+        case .resetClipColor: return "resetClipColor"
+        case .markIn: return "markIn"
+        case .markOut: return "markOut"
+        case .clearRange: return "clearRange"
         }
     }
 }
@@ -222,6 +240,14 @@ nonisolated enum AgentCommandSummary {
             case .setTitleText(let text): return "Changed the title text to \"\(text)\"."
             case .setTitleColor(let color): return "Changed the title color to \(color.rawValue)."
             case .setTitleStyle(let style): return "Changed the title style to \(style.displayName)."
+            case .setClipExposure(let value): return "Set exposure to \(value)."
+            case .setClipContrast(let value): return "Set contrast to \(value)."
+            case .setClipSaturation(let value): return "Set saturation to \(value)."
+            case .setClipTemperature(let value): return "Set temperature to \(value)."
+            case .resetClipColor: return "Reset the clip color."
+            case .markIn: return "Marked the in point."
+            case .markOut: return "Marked the out point."
+            case .clearRange: return "Cleared the export range."
             }
         }
         .joined(separator: " ")

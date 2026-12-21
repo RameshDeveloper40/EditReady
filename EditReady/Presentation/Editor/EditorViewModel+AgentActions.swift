@@ -70,6 +70,56 @@ extension EditorViewModel {
         return .performed
     }
 
+    func setClipExposure(value: Double) async -> AgentActionOutcome {
+        await applyColorChange { $0.exposure = value }
+    }
+
+    func setClipContrast(value: Double) async -> AgentActionOutcome {
+        await applyColorChange { $0.contrast = value }
+    }
+
+    func setClipSaturation(value: Double) async -> AgentActionOutcome {
+        await applyColorChange { $0.saturation = value }
+    }
+
+    func setClipTemperature(value: Double) async -> AgentActionOutcome {
+        await applyColorChange { $0.temperature = value }
+    }
+
+    func resetClipColor() async -> AgentActionOutcome {
+        guard let selectedClipID else {
+            return .skipped("Select a clip first.")
+        }
+        await resetColorCorrection(forClipID: selectedClipID)
+        return .performed
+    }
+
+    func markIn() async -> AgentActionOutcome {
+        await markInAtPlayhead()
+        return .performed
+    }
+
+    func markOut() async -> AgentActionOutcome {
+        await markOutAtPlayhead()
+        return .performed
+    }
+
+    func clearRange() async -> AgentActionOutcome {
+        await clearExportRange()
+        return .performed
+    }
+
+    private func applyColorChange(_ change: (inout ColorCorrection) -> Void) async -> AgentActionOutcome {
+        guard let selectedClipID else {
+            return .skipped("Select a clip first.")
+        }
+        var correction = selectedClipCorrection
+        change(&correction)
+        adjustColorCorrection(correction, forClipID: selectedClipID)
+        await commitColorCorrection()
+        return .performed
+    }
+
     func timelineDescription() -> String {
         DescribeTimelineUseCase().execute(timeline: timeline, captions: captionCues)
     }

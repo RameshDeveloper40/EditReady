@@ -44,6 +44,14 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func setTitleText(text: String) async -> AgentActionOutcome { record("titleText-\(text)") }
     func setTitleColor(named color: TitleColor) async -> AgentActionOutcome { record("titleColor-\(color.rawValue)") }
     func setTitleStyle(style: MotionGraphicsStyle) async -> AgentActionOutcome { record("titleStyle-\(style.rawValue)") }
+    func setClipExposure(value: Double) async -> AgentActionOutcome { record("exposure-\(value)") }
+    func setClipContrast(value: Double) async -> AgentActionOutcome { record("contrast-\(value)") }
+    func setClipSaturation(value: Double) async -> AgentActionOutcome { record("saturation-\(value)") }
+    func setClipTemperature(value: Double) async -> AgentActionOutcome { record("temperature-\(value)") }
+    func resetClipColor() async -> AgentActionOutcome { record("resetColor") }
+    func markIn() async -> AgentActionOutcome { record("markIn") }
+    func markOut() async -> AgentActionOutcome { record("markOut") }
+    func clearRange() async -> AgentActionOutcome { record("clearRange") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -246,6 +254,32 @@ struct ModelAgentPlanParserTests {
         }
         #expect(throws: InvalidAgentPlanError.unknownTitleStyle("cinematic")) {
             try parser.execute(#"{"commands":[{"type":"setTitleStyle","style":"cinematic"}]}"#)
+        }
+    }
+
+    @Test func parsesColorAndRangeCommands() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"setClipExposure","value":0.5},{"type":"setClipContrast","value":1.2},{"type":"setClipSaturation","value":0.8},{"type":"setClipTemperature","value":25},{"type":"resetClipColor"},{"type":"markIn"},{"type":"markOut"},{"type":"clearRange"}]}"#
+        )
+
+        #expect(plan.commands == [
+            .setClipExposure(value: 0.5),
+            .setClipContrast(value: 1.2),
+            .setClipSaturation(value: 0.8),
+            .setClipTemperature(value: 25),
+            .resetClipColor,
+            .markIn,
+            .markOut,
+            .clearRange
+        ])
+    }
+
+    @Test func rejectsMissingAndOutOfRangeColorValues() {
+        #expect(throws: InvalidAgentPlanError.missingColorValue) {
+            try parser.execute(#"{"commands":[{"type":"setClipExposure"}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.outOfRangeColorValue(3)) {
+            try parser.execute(#"{"commands":[{"type":"setClipExposure","value":3}]}"#)
         }
     }
 

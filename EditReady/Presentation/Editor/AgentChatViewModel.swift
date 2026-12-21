@@ -22,6 +22,14 @@ protocol AgentEditorActions {
     func setTitleText(text: String) async -> AgentActionOutcome
     func setTitleColor(named color: TitleColor) async -> AgentActionOutcome
     func setTitleStyle(style: MotionGraphicsStyle) async -> AgentActionOutcome
+    func setClipExposure(value: Double) async -> AgentActionOutcome
+    func setClipContrast(value: Double) async -> AgentActionOutcome
+    func setClipSaturation(value: Double) async -> AgentActionOutcome
+    func setClipTemperature(value: Double) async -> AgentActionOutcome
+    func resetClipColor() async -> AgentActionOutcome
+    func markIn() async -> AgentActionOutcome
+    func markOut() async -> AgentActionOutcome
+    func clearRange() async -> AgentActionOutcome
     func importMedia(from urls: [URL]) async -> [MediaAsset]
     func timelineDescription() -> String
     func mediaDescription() -> String

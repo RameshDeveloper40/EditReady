@@ -214,6 +214,34 @@ struct MCPToolRouter {
                 return .text("The style must be one of: lowerThird, title, dataCard.", isError: true)
             }
             return describe(await editor.setTitleStyle(style: style), tool: name)
+        case "set_clip_exposure":
+            guard let value = arguments["value"]?.doubleValue else {
+                return .text("The value argument is required.", isError: true)
+            }
+            return describe(await editor.setClipExposure(value: value), tool: name)
+        case "set_clip_contrast":
+            guard let value = arguments["value"]?.doubleValue else {
+                return .text("The value argument is required.", isError: true)
+            }
+            return describe(await editor.setClipContrast(value: value), tool: name)
+        case "set_clip_saturation":
+            guard let value = arguments["value"]?.doubleValue else {
+                return .text("The value argument is required.", isError: true)
+            }
+            return describe(await editor.setClipSaturation(value: value), tool: name)
+        case "set_clip_temperature":
+            guard let value = arguments["value"]?.doubleValue else {
+                return .text("The value argument is required.", isError: true)
+            }
+            return describe(await editor.setClipTemperature(value: value), tool: name)
+        case "reset_clip_color":
+            return describe(await editor.resetClipColor(), tool: name)
+        case "mark_in":
+            return describe(await editor.markIn(), tool: name)
+        case "mark_out":
+            return describe(await editor.markOut(), tool: name)
+        case "clear_range":
+            return describe(await editor.clearRange(), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -482,7 +510,59 @@ struct MCPToolRouter {
                     ],
                     required: ["style"]
                 )
+            ),
+            colorTool(
+                name: "set_clip_exposure",
+                description: "Set the exposure of the selected clip (-2 to 2)."
+            ),
+            colorTool(
+                name: "set_clip_contrast",
+                description: "Set the contrast of the selected clip (0 to 2)."
+            ),
+            colorTool(
+                name: "set_clip_saturation",
+                description: "Set the saturation of the selected clip (0 to 2)."
+            ),
+            colorTool(
+                name: "set_clip_temperature",
+                description: "Set the temperature of the selected clip (-100 to 100)."
+            ),
+            MCPTool(
+                name: "reset_clip_color",
+                description: "Reset the color correction of the selected clip.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "mark_in",
+                description: "Mark the in point of the export range at the playhead.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "mark_out",
+                description: "Mark the out point of the export range at the playhead.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "clear_range",
+                description: "Clear the export range.",
+                inputSchema: schema()
             )
         ]
+    }
+
+    private static func colorTool(name: String, description: String) -> MCPTool {
+        MCPTool(
+            name: name,
+            description: description,
+            inputSchema: schema(
+                properties: [
+                    "value": .object([
+                        "type": .string("number"),
+                        "description": .string("The correction value.")
+                    ])
+                ],
+                required: ["value"]
+            )
+        )
     }
 }

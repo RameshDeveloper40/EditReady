@@ -228,6 +228,47 @@ struct AgentActionReportTests {
         viewModel.tearDown()
     }
 
+    @Test func realEditorAdjustsAndResetsClipColor() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+
+        let unselected = await viewModel.setClipExposure(value: 0.5)
+        viewModel.selectClip(id: viewModel.timeline.clips[0].id)
+        let exposure = await viewModel.setClipExposure(value: 0.5)
+        let temperature = await viewModel.setClipTemperature(value: 30)
+        let reset = await viewModel.resetClipColor()
+
+        #expect(unselected == .skipped("Select a clip first."))
+        #expect(exposure == .performed)
+        #expect(temperature == .performed)
+        #expect(reset == .performed)
+        #expect(viewModel.timeline.clips[0].colorCorrection == .neutral)
+        viewModel.tearDown()
+    }
+
+    @Test func realEditorMarksAndClearsRange() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 4, kind: .video))
+        viewModel.seek(to: 1)
+
+        let markIn = await viewModel.markIn()
+        viewModel.seek(to: 3)
+        let markOut = await viewModel.markOut()
+        let range = viewModel.exportRange.range
+        let clear = await viewModel.clearRange()
+
+        #expect(markIn == .performed)
+        #expect(markOut == .performed)
+        #expect(range?.start == 1)
+        #expect(clear == .performed)
+        #expect(viewModel.exportRange.range == nil)
+        viewModel.tearDown()
+    }
+
     @Test func realEditorAddsTitleWithText() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()

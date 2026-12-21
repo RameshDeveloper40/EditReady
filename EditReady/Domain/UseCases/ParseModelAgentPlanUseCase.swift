@@ -14,6 +14,8 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
     case missingMediaName
     case unknownTitleColor(String)
     case unknownTitleStyle(String)
+    case missingColorValue
+    case outOfRangeColorValue(Double)
 
     var errorDescription: String? {
         switch self {
@@ -43,6 +45,10 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
             return "The model suggested the unknown title color \(color). Nothing was applied."
         case .unknownTitleStyle(let style):
             return "The model suggested the unknown title style \(style). Nothing was applied."
+        case .missingColorValue:
+            return "The model suggested a color change without a value. Nothing was applied."
+        case .outOfRangeColorValue(let value):
+            return "The model suggested the color value \(value), outside the supported range. Nothing was applied."
         }
     }
 }
@@ -100,6 +106,18 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "setTitleText": return .setTitleText(text: try titleText(from: raw))
         case "setTitleColor": return .setTitleColor(color: try titleColor(from: raw))
         case "setTitleStyle": return .setTitleStyle(style: try titleStyle(from: raw))
+        case "setClipExposure":
+            return .setClipExposure(value: try colorValue(from: raw, in: ColorCorrection.exposureRange))
+        case "setClipContrast":
+            return .setClipContrast(value: try colorValue(from: raw, in: ColorCorrection.contrastRange))
+        case "setClipSaturation":
+            return .setClipSaturation(value: try colorValue(from: raw, in: ColorCorrection.saturationRange))
+        case "setClipTemperature":
+            return .setClipTemperature(value: try colorValue(from: raw, in: ColorCorrection.temperatureRange))
+        case "resetClipColor": return .resetClipColor
+        case "markIn": return .markIn
+        case "markOut": return .markOut
+        case "clearRange": return .clearRange
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }
@@ -184,6 +202,16 @@ nonisolated struct ParseModelAgentPlanUseCase {
             throw InvalidAgentPlanError.unknownTitleStyle(rawStyle)
         }
         return style
+    }
+
+    private func colorValue(from raw: [String: Any], in range: ClosedRange<Double>) throws -> Double {
+        guard let value = raw["value"] as? Double ?? (raw["value"] as? Int).map(Double.init) else {
+            throw InvalidAgentPlanError.missingColorValue
+        }
+        guard range.contains(value) else {
+            throw InvalidAgentPlanError.outOfRangeColorValue(value)
+        }
+        return value
     }
 
     private static func extractJSONObject(from content: String) -> String? {
