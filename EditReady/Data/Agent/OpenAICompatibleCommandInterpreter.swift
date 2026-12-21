@@ -30,11 +30,14 @@ nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting 
     moveSelectedClipLeft, moveSelectedClipRight, trimSelectedLeading, trimSelectedTrailing, \
     undo, redo, showCaptions, hideCaptions, transcribeSelectedAsset, \
     inspectTimeline, inspectMedia, inspectTranscript, \
-    seekPlayhead, splitAtTime, addTitle, selectClip, addClip, addAudio. \
+    seekPlayhead, splitAtTime, addTitle, selectClip, addClip, addAudio, \
+    setTitleText, setTitleColor, setTitleStyle. \
     trimSelectedLeading and trimSelectedTrailing require a positive "seconds" number of at most 30. \
     seekPlayhead and splitAtTime require a non-negative "seconds" number. \
     addTitle requires "text". selectClip requires a 1-based "index". \
     addClip and addAudio require "name" of a media item that exists in the project; inspectMedia first when you are unsure what media exists. \
+    setTitleText requires "text". setTitleColor requires "color" (white, black, red, orange, yellow, green, blue, purple, pink). \
+    setTitleStyle requires "style" (lowerThird, title, dataCard). The title commands edit the selected title, or the latest title when none is selected; addTitle selects the title it adds. \
     For multi-step edits, list several commands in order: seekPlayhead then splitAtTime repeats as needed. \
     Use only the listed commands and never invent fields.
     """

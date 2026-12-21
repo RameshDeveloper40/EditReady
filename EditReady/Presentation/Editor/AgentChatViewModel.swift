@@ -19,6 +19,9 @@ protocol AgentEditorActions {
     func selectClip(at index: Int) -> AgentActionOutcome
     func addClip(named name: String) async -> AgentActionOutcome
     func addAudio(named name: String) async -> AgentActionOutcome
+    func setTitleText(text: String) async -> AgentActionOutcome
+    func setTitleColor(named color: TitleColor) async -> AgentActionOutcome
+    func setTitleStyle(style: MotionGraphicsStyle) async -> AgentActionOutcome
     func importMedia(from urls: [URL]) async -> [MediaAsset]
     func timelineDescription() -> String
     func mediaDescription() -> String

@@ -22,6 +22,9 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case selectClip(index: Int)
     case addClip(named: String)
     case addAudio(named: String)
+    case setTitleText(text: String)
+    case setTitleColor(color: TitleColor)
+    case setTitleStyle(style: MotionGraphicsStyle)
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -57,7 +60,8 @@ extension AgentCommand {
             return .inspection
         case .removeFillerWords, .splitAtPlayhead, .deleteSelectedClip, .moveSelectedClipLeft,
              .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing,
-             .seekPlayhead, .splitAtTime, .addTitle, .selectClip, .addClip, .addAudio:
+             .seekPlayhead, .splitAtTime, .addTitle, .selectClip, .addClip, .addAudio,
+             .setTitleText, .setTitleColor, .setTitleStyle:
             return .editing
         case .showCaptions, .hideCaptions:
             return .captions
@@ -91,6 +95,9 @@ extension AgentCommand {
         case .selectClip: return "selectClip"
         case .addClip: return "addClip"
         case .addAudio: return "addAudio"
+        case .setTitleText: return "setTitleText"
+        case .setTitleColor: return "setTitleColor"
+        case .setTitleStyle: return "setTitleStyle"
         }
     }
 }
@@ -212,6 +219,9 @@ nonisolated enum AgentCommandSummary {
             case .selectClip(let index): return "Selected clip \(index)."
             case .addClip(let name): return "Added the clip \(name)."
             case .addAudio(let name): return "Added the audio \(name)."
+            case .setTitleText(let text): return "Changed the title text to \"\(text)\"."
+            case .setTitleColor(let color): return "Changed the title color to \(color.rawValue)."
+            case .setTitleStyle(let style): return "Changed the title style to \(style.displayName)."
             }
         }
         .joined(separator: " ")

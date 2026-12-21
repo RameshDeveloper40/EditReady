@@ -55,6 +55,12 @@ enum AgentCommandRunner {
             return await editor.addClip(named: name)
         case .addAudio(let name):
             return await editor.addAudio(named: name)
+        case .setTitleText(let text):
+            return await editor.setTitleText(text: text)
+        case .setTitleColor(let color):
+            return await editor.setTitleColor(named: color)
+        case .setTitleStyle(let style):
+            return await editor.setTitleStyle(style: style)
         }
     }
 }

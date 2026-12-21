@@ -41,6 +41,9 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func selectClip(at index: Int) -> AgentActionOutcome { record("select-\(index)") }
     func addClip(named name: String) async -> AgentActionOutcome { record("clip-\(name)") }
     func addAudio(named name: String) async -> AgentActionOutcome { record("audio-\(name)") }
+    func setTitleText(text: String) async -> AgentActionOutcome { record("titleText-\(text)") }
+    func setTitleColor(named color: TitleColor) async -> AgentActionOutcome { record("titleColor-\(color.rawValue)") }
+    func setTitleStyle(style: MotionGraphicsStyle) async -> AgentActionOutcome { record("titleStyle-\(style.rawValue)") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -222,6 +225,27 @@ struct ModelAgentPlanParserTests {
     @Test func rejectsMediaAdditionWithoutName() {
         #expect(throws: InvalidAgentPlanError.missingMediaName) {
             try parser.execute(#"{"commands":[{"type":"addClip","name":"  "}]}"#)
+        }
+    }
+
+    @Test func parsesTitleEdits() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"setTitleText","text":"New"},{"type":"setTitleColor","color":"Red"},{"type":"setTitleStyle","style":"lowerThird"}]}"#
+        )
+
+        #expect(plan.commands == [
+            .setTitleText(text: "New"),
+            .setTitleColor(color: .red),
+            .setTitleStyle(style: .lowerThird)
+        ])
+    }
+
+    @Test func rejectsUnknownTitleEdits() {
+        #expect(throws: InvalidAgentPlanError.unknownTitleColor("teal")) {
+            try parser.execute(#"{"commands":[{"type":"setTitleColor","color":"teal"}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.unknownTitleStyle("cinematic")) {
+            try parser.execute(#"{"commands":[{"type":"setTitleStyle","style":"cinematic"}]}"#)
         }
     }
 

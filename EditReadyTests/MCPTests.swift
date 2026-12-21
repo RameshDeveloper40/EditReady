@@ -48,6 +48,12 @@ final class StubMCPEditorActions: AgentEditorActions {
 
     func addAudio(named name: String) async -> AgentActionOutcome { record("audio-\(name)") }
 
+    func setTitleText(text: String) async -> AgentActionOutcome { record("titleText-\(text)") }
+
+    func setTitleColor(named color: TitleColor) async -> AgentActionOutcome { record("titleColor-\(color.rawValue)") }
+
+    func setTitleStyle(style: MotionGraphicsStyle) async -> AgentActionOutcome { record("titleStyle-\(style.rawValue)") }
+
     func timelineDescription() -> String { "Timeline: stub." }
 
     func mediaDescription() -> String { "Media pool: stub." }
@@ -195,7 +201,7 @@ struct MCPToolRouterTests {
             "trim_selected_clip", "remove_filler_words", "show_captions",
             "hide_captions", "transcribe_selected_asset", "undo", "redo",
             "seek_playhead", "split_at_time", "add_title", "select_clip",
-            "add_clip", "add_audio"
+            "add_clip", "add_audio", "set_title_text", "set_title_color", "set_title_style"
         ])
         for tool in tools {
             #expect(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue == "object")
@@ -225,11 +231,15 @@ struct MCPToolRouterTests {
         _ = try await call("select_clip", ["index": .number(1)])
         _ = try await call("add_clip", ["name": .string("Beach")])
         _ = try await call("add_audio", ["name": .string("Music")])
+        _ = try await call("set_title_text", ["text": .string("New")])
+        _ = try await call("set_title_color", ["color": .string("red")])
+        _ = try await call("set_title_style", ["style": .string("lowerThird")])
 
         #expect(editor.executedCommands == [
             "split", "delete", "moveLeft", "trim-trailing--2.0",
             "fillers", "captionsOn", "captionsOff", "transcribe", "undo", "redo",
-            "seek-3.0", "splitAt-4.0", "title-Hello", "select-1", "clip-Beach", "audio-Music"
+            "seek-3.0", "splitAt-4.0", "title-Hello", "select-1", "clip-Beach", "audio-Music",
+            "titleText-New", "titleColor-red", "titleStyle-lowerThird"
         ])
     }
 

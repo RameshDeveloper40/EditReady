@@ -194,6 +194,26 @@ struct MCPToolRouter {
                 return .text("The name argument is required.", isError: true)
             }
             return describe(await editor.addAudio(named: mediaName), tool: name)
+        case "set_title_text":
+            guard let text = arguments["text"]?.stringValue,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .text("The text argument is required.", isError: true)
+            }
+            return describe(await editor.setTitleText(text: text), tool: name)
+        case "set_title_color":
+            guard let rawColor = arguments["color"]?.stringValue,
+                  let color = TitleColor(rawValue: rawColor.lowercased()) else {
+                return .text("The color must be one of: white, black, red, orange, yellow, green, blue, purple, pink.", isError: true)
+            }
+            return describe(await editor.setTitleColor(named: color), tool: name)
+        case "set_title_style":
+            guard let rawStyle = arguments["style"]?.stringValue,
+                  let style = MotionGraphicsStyle.allCases.first(where: {
+                      $0.rawValue.lowercased() == rawStyle.lowercased()
+                  }) else {
+                return .text("The style must be one of: lowerThird, title, dataCard.", isError: true)
+            }
+            return describe(await editor.setTitleStyle(style: style), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -422,6 +442,45 @@ struct MCPToolRouter {
                         ])
                     ],
                     required: ["name"]
+                )
+            ),
+            MCPTool(
+                name: "set_title_text",
+                description: "Change the text of the selected or latest title.",
+                inputSchema: schema(
+                    properties: [
+                        "text": .object([
+                            "type": .string("string"),
+                            "description": .string("The new title text.")
+                        ])
+                    ],
+                    required: ["text"]
+                )
+            ),
+            MCPTool(
+                name: "set_title_color",
+                description: "Change the text color of the selected or latest title.",
+                inputSchema: schema(
+                    properties: [
+                        "color": .object([
+                            "type": .string("string"),
+                            "description": .string("white, black, red, orange, yellow, green, blue, purple or pink.")
+                        ])
+                    ],
+                    required: ["color"]
+                )
+            ),
+            MCPTool(
+                name: "set_title_style",
+                description: "Change the style of the selected or latest title.",
+                inputSchema: schema(
+                    properties: [
+                        "style": .object([
+                            "type": .string("string"),
+                            "description": .string("lowerThird, title or dataCard.")
+                        ])
+                    ],
+                    required: ["style"]
                 )
             )
         ]

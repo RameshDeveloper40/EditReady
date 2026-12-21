@@ -12,6 +12,8 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
     case missingTitleText
     case invalidClipIndex(Int)
     case missingMediaName
+    case unknownTitleColor(String)
+    case unknownTitleStyle(String)
 
     var errorDescription: String? {
         switch self {
@@ -37,6 +39,10 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
             return "The model suggested clip \(index), which is not a valid position. Nothing was applied."
         case .missingMediaName:
             return "The model suggested adding media without a name. Nothing was applied."
+        case .unknownTitleColor(let color):
+            return "The model suggested the unknown title color \(color). Nothing was applied."
+        case .unknownTitleStyle(let style):
+            return "The model suggested the unknown title style \(style). Nothing was applied."
         }
     }
 }
@@ -91,6 +97,9 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "selectClip": return .selectClip(index: try clipIndex(from: raw))
         case "addClip": return .addClip(named: try mediaName(from: raw))
         case "addAudio": return .addAudio(named: try mediaName(from: raw))
+        case "setTitleText": return .setTitleText(text: try titleText(from: raw))
+        case "setTitleColor": return .setTitleColor(color: try titleColor(from: raw))
+        case "setTitleStyle": return .setTitleStyle(style: try titleStyle(from: raw))
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }
@@ -157,6 +166,24 @@ nonisolated struct ParseModelAgentPlanUseCase {
             throw InvalidAgentPlanError.missingMediaName
         }
         return name
+    }
+
+    private func titleColor(from raw: [String: Any]) throws -> TitleColor {
+        let rawColor = (raw["color"] as? String) ?? ""
+        guard let color = TitleColor(rawValue: rawColor.lowercased()) else {
+            throw InvalidAgentPlanError.unknownTitleColor(rawColor)
+        }
+        return color
+    }
+
+    private func titleStyle(from raw: [String: Any]) throws -> MotionGraphicsStyle {
+        let rawStyle = (raw["style"] as? String) ?? ""
+        guard let style = MotionGraphicsStyle.allCases.first(where: {
+            $0.rawValue.lowercased() == rawStyle.lowercased()
+        }) else {
+            throw InvalidAgentPlanError.unknownTitleStyle(rawStyle)
+        }
+        return style
     }
 
     private static func extractJSONObject(from content: String) -> String? {

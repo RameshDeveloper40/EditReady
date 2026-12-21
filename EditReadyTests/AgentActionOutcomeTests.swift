@@ -206,6 +206,28 @@ struct AgentActionReportTests {
         viewModel.tearDown()
     }
 
+    @Test func realEditorEditsLatestTitle() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+
+        let noTitle = await viewModel.setTitleColor(named: .red)
+        await viewModel.addTitle(text: "Ramesh gadagoju")
+        let color = await viewModel.setTitleColor(named: .red)
+        let text = await viewModel.setTitleText(text: "Edited")
+        let style = await viewModel.setTitleStyle(style: .lowerThird)
+
+        let title = viewModel.timeline.titles.first
+        #expect(noTitle == .skipped("There is no title to edit."))
+        #expect(color == .performed)
+        #expect(title?.textColor == TitleColor.red.rgba)
+        #expect(text == .performed)
+        #expect(style == .performed)
+        #expect(viewModel.timeline.titles.first?.headline == "Edited")
+        #expect(viewModel.timeline.titles.first?.style == .lowerThird)
+        viewModel.tearDown()
+    }
+
     @Test func realEditorAddsTitleWithText() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()
