@@ -30,6 +30,12 @@ protocol AgentEditorActions {
     func markIn() async -> AgentActionOutcome
     func markOut() async -> AgentActionOutcome
     func clearRange() async -> AgentActionOutcome
+    func selectAudioClip(track: Int, index: Int) -> AgentActionOutcome
+    func moveSelectedAudioClip(seconds: Double) async -> AgentActionOutcome
+    func trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double) async -> AgentActionOutcome
+    func createAudioTrack() async -> AgentActionOutcome
+    func deleteAudioTrack(index: Int) async -> AgentActionOutcome
+    func detectScenes() async -> AgentActionOutcome
     func importMedia(from urls: [URL]) async -> [MediaAsset]
     func timelineDescription() -> String
     func mediaDescription() -> String

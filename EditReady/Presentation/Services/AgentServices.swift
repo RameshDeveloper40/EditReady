@@ -77,6 +77,18 @@ enum AgentCommandRunner {
             return await editor.markOut()
         case .clearRange:
             return await editor.clearRange()
+        case .selectAudioClip(let track, let index):
+            return editor.selectAudioClip(track: track, index: index)
+        case .moveSelectedAudioClip(let seconds):
+            return await editor.moveSelectedAudioClip(seconds: seconds)
+        case .trimSelectedAudioClip(let edge, let seconds):
+            return await editor.trimSelectedAudioClip(edge: edge, seconds: seconds)
+        case .createAudioTrack:
+            return await editor.createAudioTrack()
+        case .deleteAudioTrack(let index):
+            return await editor.deleteAudioTrack(index: index)
+        case .detectScenes:
+            return await editor.detectScenes()
         }
     }
 }

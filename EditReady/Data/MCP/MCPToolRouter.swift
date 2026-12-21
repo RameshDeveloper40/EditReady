@@ -242,6 +242,37 @@ struct MCPToolRouter {
             return describe(await editor.markOut(), tool: name)
         case "clear_range":
             return describe(await editor.clearRange(), tool: name)
+        case "select_audio_clip":
+            guard let track = arguments["track"]?.intValue, track >= 1,
+                  let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The track and index arguments must be 1 or more.", isError: true)
+            }
+            return describe(editor.selectAudioClip(track: track, index: index), tool: name)
+        case "move_selected_audio_clip":
+            guard let seconds = arguments["seconds"]?.doubleValue else {
+                return .text("The seconds argument is required.", isError: true)
+            }
+            return describe(await editor.moveSelectedAudioClip(seconds: seconds), tool: name)
+        case "trim_selected_audio_clip":
+            guard let rawEdge = arguments["edge"]?.stringValue,
+                  let edge = [TimelineClipEdge.leading, .trailing].first(where: {
+                      String(describing: $0) == rawEdge
+                  }) else {
+                return .text("The edge must be leading or trailing.", isError: true)
+            }
+            guard let seconds = arguments["seconds"]?.doubleValue, seconds > 0, seconds <= 30 else {
+                return .text("The seconds argument must be more than 0 and at most 30.", isError: true)
+            }
+            return describe(await editor.trimSelectedAudioClip(edge: edge, seconds: seconds), tool: name)
+        case "create_audio_track":
+            return describe(await editor.createAudioTrack(), tool: name)
+        case "delete_audio_track":
+            guard let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The index argument must be 1 or more.", isError: true)
+            }
+            return describe(await editor.deleteAudioTrack(index: index), tool: name)
+        case "detect_scenes":
+            return describe(await editor.detectScenes(), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -545,6 +576,76 @@ struct MCPToolRouter {
             MCPTool(
                 name: "clear_range",
                 description: "Clear the export range.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "select_audio_clip",
+                description: "Select an audio clip by 1-based track and position.",
+                inputSchema: schema(
+                    properties: [
+                        "track": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based audio track number.")
+                        ]),
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based clip position on the track.")
+                        ])
+                    ],
+                    required: ["track", "index"]
+                )
+            ),
+            MCPTool(
+                name: "move_selected_audio_clip",
+                description: "Move the selected audio clip by a number of seconds.",
+                inputSchema: schema(
+                    properties: [
+                        "seconds": .object([
+                            "type": .string("number"),
+                            "description": .string("Offset in seconds; may be negative.")
+                        ])
+                    ],
+                    required: ["seconds"]
+                )
+            ),
+            MCPTool(
+                name: "trim_selected_audio_clip",
+                description: "Trim the selected audio clip from an edge.",
+                inputSchema: schema(
+                    properties: [
+                        "edge": .object([
+                            "type": .string("string"),
+                            "description": .string("leading or trailing.")
+                        ]),
+                        "seconds": .object([
+                            "type": .string("number"),
+                            "description": .string("Seconds to trim, more than 0 and at most 30.")
+                        ])
+                    ],
+                    required: ["edge", "seconds"]
+                )
+            ),
+            MCPTool(
+                name: "create_audio_track",
+                description: "Add an audio track to the timeline.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "delete_audio_track",
+                description: "Delete an empty audio track by 1-based index.",
+                inputSchema: schema(
+                    properties: [
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based audio track number.")
+                        ])
+                    ],
+                    required: ["index"]
+                )
+            ),
+            MCPTool(
+                name: "detect_scenes",
+                description: "Detect scene changes in the selected clip and split it.",
                 inputSchema: schema()
             )
         ]

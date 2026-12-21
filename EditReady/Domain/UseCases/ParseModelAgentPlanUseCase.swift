@@ -16,6 +16,8 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
     case unknownTitleStyle(String)
     case missingColorValue
     case outOfRangeColorValue(Double)
+    case unknownEdge(String)
+    case invalidNumber(String)
 
     var errorDescription: String? {
         switch self {
@@ -49,6 +51,10 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
             return "The model suggested a color change without a value. Nothing was applied."
         case .outOfRangeColorValue(let value):
             return "The model suggested the color value \(value), outside the supported range. Nothing was applied."
+        case .unknownEdge(let edge):
+            return "The model suggested the unknown clip edge \(edge). Nothing was applied."
+        case .invalidNumber(let key):
+            return "The model suggested an invalid \(key) value. Nothing was applied."
         }
     }
 }
@@ -118,6 +124,16 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "markIn": return .markIn
         case "markOut": return .markOut
         case "clearRange": return .clearRange
+        case "selectAudioClip":
+            return .selectAudioClip(track: try positiveInt(from: raw, key: "track"), index: try positiveInt(from: raw, key: "index"))
+        case "moveSelectedAudioClip":
+            return .moveSelectedAudioClip(seconds: try offsetSeconds(from: raw))
+        case "trimSelectedAudioClip":
+            return .trimSelectedAudioClip(edge: try clipEdge(from: raw), seconds: try trimSeconds(from: raw))
+        case "createAudioTrack": return .createAudioTrack
+        case "deleteAudioTrack":
+            return .deleteAudioTrack(index: try positiveInt(from: raw, key: "index"))
+        case "detectScenes": return .detectScenes
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }
@@ -212,6 +228,37 @@ nonisolated struct ParseModelAgentPlanUseCase {
             throw InvalidAgentPlanError.outOfRangeColorValue(value)
         }
         return value
+    }
+
+    private func positiveInt(from raw: [String: Any], key: String) throws -> Int {
+        let value: Int?
+        if let intValue = raw[key] as? Int {
+            value = intValue
+        } else if let doubleValue = raw[key] as? Double {
+            value = Int(doubleValue)
+        } else {
+            value = nil
+        }
+        guard let value, value >= 1 else {
+            throw InvalidAgentPlanError.invalidNumber(key)
+        }
+        return value
+    }
+
+    private func offsetSeconds(from raw: [String: Any]) throws -> Double {
+        guard let seconds = secondsValue(from: raw) else {
+            throw InvalidAgentPlanError.missingTimeSeconds
+        }
+        return seconds
+    }
+
+    private func clipEdge(from raw: [String: Any]) throws -> TimelineClipEdge {
+        let rawEdge = (raw["edge"] as? String)?.lowercased() ?? ""
+        switch rawEdge {
+        case "leading": return .leading
+        case "trailing": return .trailing
+        default: throw InvalidAgentPlanError.unknownEdge(rawEdge)
+        }
     }
 
     private static func extractJSONObject(from content: String) -> String? {

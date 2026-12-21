@@ -33,7 +33,8 @@ nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting 
     seekPlayhead, splitAtTime, addTitle, selectClip, addClip, addAudio, \
     setTitleText, setTitleColor, setTitleStyle, \
     setClipExposure, setClipContrast, setClipSaturation, setClipTemperature, resetClipColor, \
-    markIn, markOut, clearRange. \
+    markIn, markOut, clearRange, \
+    selectAudioClip, moveSelectedAudioClip, trimSelectedAudioClip, createAudioTrack, deleteAudioTrack, detectScenes. \
     trimSelectedLeading and trimSelectedTrailing require a positive "seconds" number of at most 30. \
     seekPlayhead and splitAtTime require a non-negative "seconds" number. \
     addTitle requires "text". selectClip requires a 1-based "index". \
@@ -42,6 +43,9 @@ nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting 
     setTitleStyle requires "style" (lowerThird, title, dataCard). The title commands edit the selected title, or the latest title when none is selected; addTitle selects the title it adds. \
     setClipExposure (-2 to 2), setClipContrast (0 to 2), setClipSaturation (0 to 2) and setClipTemperature (-100 to 100) require "value" and edit the selected clip; resetClipColor restores it. \
     markIn, markOut and clearRange set or clear the export range; they take no fields. \
+    selectAudioClip requires 1-based "track" and "index"; moveSelectedAudioClip requires "seconds" (may be negative); \
+    trimSelectedAudioClip requires "edge" (leading or trailing) and positive "seconds" up to 30; deleteAudioTrack requires 1-based "index"; \
+    createAudioTrack and detectScenes take no fields. \
     For multi-step edits, list several commands in order: seekPlayhead then splitAtTime repeats as needed. \
     Use only the listed commands and never invent fields.
     """

@@ -33,6 +33,12 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case markIn
     case markOut
     case clearRange
+    case selectAudioClip(track: Int, index: Int)
+    case moveSelectedAudioClip(seconds: Double)
+    case trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double)
+    case createAudioTrack
+    case deleteAudioTrack(index: Int)
+    case detectScenes
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -71,7 +77,9 @@ extension AgentCommand {
              .seekPlayhead, .splitAtTime, .addTitle, .selectClip, .addClip, .addAudio,
              .setTitleText, .setTitleColor, .setTitleStyle,
              .setClipExposure, .setClipContrast, .setClipSaturation, .setClipTemperature,
-             .resetClipColor, .markIn, .markOut, .clearRange:
+             .resetClipColor, .markIn, .markOut, .clearRange,
+             .selectAudioClip, .moveSelectedAudioClip, .trimSelectedAudioClip,
+             .createAudioTrack, .deleteAudioTrack, .detectScenes:
             return .editing
         case .showCaptions, .hideCaptions:
             return .captions
@@ -116,6 +124,12 @@ extension AgentCommand {
         case .markIn: return "markIn"
         case .markOut: return "markOut"
         case .clearRange: return "clearRange"
+        case .selectAudioClip: return "selectAudioClip"
+        case .moveSelectedAudioClip: return "moveSelectedAudioClip"
+        case .trimSelectedAudioClip: return "trimSelectedAudioClip"
+        case .createAudioTrack: return "createAudioTrack"
+        case .deleteAudioTrack: return "deleteAudioTrack"
+        case .detectScenes: return "detectScenes"
         }
     }
 }
@@ -248,6 +262,12 @@ nonisolated enum AgentCommandSummary {
             case .markIn: return "Marked the in point."
             case .markOut: return "Marked the out point."
             case .clearRange: return "Cleared the export range."
+            case .selectAudioClip(let track, let index): return "Selected audio clip \(index) on track \(track)."
+            case .moveSelectedAudioClip(let seconds): return "Moved the audio clip by \(seconds)s."
+            case .trimSelectedAudioClip(let edge, let seconds): return "Trimmed \(seconds)s from the \(edge) of the audio clip."
+            case .createAudioTrack: return "Added an audio track."
+            case .deleteAudioTrack(let index): return "Deleted audio track \(index)."
+            case .detectScenes: return "Detected scenes and split the clip."
             }
         }
         .joined(separator: " ")

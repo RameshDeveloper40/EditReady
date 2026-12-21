@@ -20,6 +20,12 @@ extension AgentEditorActions {
     func markIn() async -> AgentActionOutcome { .skipped("Not stubbed.") }
     func markOut() async -> AgentActionOutcome { .skipped("Not stubbed.") }
     func clearRange() async -> AgentActionOutcome { .skipped("Not stubbed.") }
+    func selectAudioClip(track: Int, index: Int) -> AgentActionOutcome { .skipped("Not stubbed.") }
+    func moveSelectedAudioClip(seconds: Double) async -> AgentActionOutcome { .skipped("Not stubbed.") }
+    func trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double) async -> AgentActionOutcome { .skipped("Not stubbed.") }
+    func createAudioTrack() async -> AgentActionOutcome { .skipped("Not stubbed.") }
+    func deleteAudioTrack(index: Int) async -> AgentActionOutcome { .skipped("Not stubbed.") }
+    func detectScenes() async -> AgentActionOutcome { .skipped("Not stubbed.") }
     func timelineDescription() -> String { "Timeline: not stubbed." }
     func mediaDescription() -> String { "Media pool: not stubbed." }
     func transcriptDescription() -> String { "Transcript: not stubbed." }

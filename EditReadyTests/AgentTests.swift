@@ -52,6 +52,12 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func markIn() async -> AgentActionOutcome { record("markIn") }
     func markOut() async -> AgentActionOutcome { record("markOut") }
     func clearRange() async -> AgentActionOutcome { record("clearRange") }
+    func selectAudioClip(track: Int, index: Int) -> AgentActionOutcome { record("selectAudio-\(track)-\(index)") }
+    func moveSelectedAudioClip(seconds: Double) async -> AgentActionOutcome { record("moveAudio-\(seconds)") }
+    func trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double) async -> AgentActionOutcome { record("trimAudio-\(edge)-\(seconds)") }
+    func createAudioTrack() async -> AgentActionOutcome { record("createAudioTrack") }
+    func deleteAudioTrack(index: Int) async -> AgentActionOutcome { record("deleteAudioTrack-\(index)") }
+    func detectScenes() async -> AgentActionOutcome { record("detectScenes") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -280,6 +286,30 @@ struct ModelAgentPlanParserTests {
         }
         #expect(throws: InvalidAgentPlanError.outOfRangeColorValue(3)) {
             try parser.execute(#"{"commands":[{"type":"setClipExposure","value":3}]}"#)
+        }
+    }
+
+    @Test func parsesAudioAndSceneCommands() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"selectAudioClip","track":1,"index":2},{"type":"moveSelectedAudioClip","seconds":-1.5},{"type":"trimSelectedAudioClip","edge":"trailing","seconds":2},{"type":"createAudioTrack"},{"type":"deleteAudioTrack","index":2},{"type":"detectScenes"}]}"#
+        )
+
+        #expect(plan.commands == [
+            .selectAudioClip(track: 1, index: 2),
+            .moveSelectedAudioClip(seconds: -1.5),
+            .trimSelectedAudioClip(edge: .trailing, seconds: 2),
+            .createAudioTrack,
+            .deleteAudioTrack(index: 2),
+            .detectScenes
+        ])
+    }
+
+    @Test func rejectsBadAudioClipFields() {
+        #expect(throws: InvalidAgentPlanError.invalidNumber("track")) {
+            try parser.execute(#"{"commands":[{"type":"selectAudioClip","track":0,"index":1}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.unknownEdge("middle")) {
+            try parser.execute(#"{"commands":[{"type":"trimSelectedAudioClip","edge":"middle","seconds":1}]}"#)
         }
     }
 

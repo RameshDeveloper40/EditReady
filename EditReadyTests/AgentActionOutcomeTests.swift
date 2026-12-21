@@ -269,6 +269,52 @@ struct AgentActionReportTests {
         viewModel.tearDown()
     }
 
+    @Test func realEditorEditsAudioClips() async {
+        let harness = TestHarness()
+        let music = MediaAsset(name: "Music", duration: 5, kind: .audio)
+        harness.mediaLibrary.assets = [music]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "Main", duration: 4, kind: .video))
+        viewModel.seek(to: 0)
+        _ = await viewModel.addAudio(named: "Music")
+
+        let missing = viewModel.selectAudioClip(track: 9, index: 1)
+        let selected = viewModel.selectAudioClip(track: 1, index: 1)
+        let moved = await viewModel.moveSelectedAudioClip(seconds: 0.5)
+        let trimmed = await viewModel.trimSelectedAudioClip(edge: .trailing, seconds: 1)
+        let newTrack = await viewModel.createAudioTrack()
+        let deleteBusy = await viewModel.deleteAudioTrack(index: 1)
+        let deleteTrack = await viewModel.deleteAudioTrack(index: 2)
+
+        #expect(missing == .skipped("There is no audio clip at track 9, position 1."))
+        #expect(selected == .performed)
+        #expect(moved == .performed)
+        #expect(trimmed == .performed)
+        #expect(newTrack == .performed)
+        #expect(deleteBusy == .skipped("Delete the clips on this audio track first."))
+        #expect(deleteTrack == .performed)
+        #expect(viewModel.timeline.audioTracks.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func realEditorDetectsScenes() async {
+        let harness = TestHarness()
+        harness.sceneDetectionService.cuts = [1]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "A", duration: 2, kind: .video))
+
+        let unselected = await viewModel.detectScenes()
+        viewModel.selectClip(id: viewModel.timeline.clips[0].id)
+        let detected = await viewModel.detectScenes()
+
+        #expect(unselected == .skipped("Select a video clip on the timeline first."))
+        #expect(detected == .performed)
+        #expect(viewModel.timeline.clips.count == 2)
+        viewModel.tearDown()
+    }
+
     @Test func realEditorAddsTitleWithText() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()

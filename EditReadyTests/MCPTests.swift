@@ -70,6 +70,18 @@ final class StubMCPEditorActions: AgentEditorActions {
 
     func clearRange() async -> AgentActionOutcome { record("clearRange") }
 
+    func selectAudioClip(track: Int, index: Int) -> AgentActionOutcome { record("selectAudio-\(track)-\(index)") }
+
+    func moveSelectedAudioClip(seconds: Double) async -> AgentActionOutcome { record("moveAudio-\(seconds)") }
+
+    func trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double) async -> AgentActionOutcome { record("trimAudio-\(edge)-\(seconds)") }
+
+    func createAudioTrack() async -> AgentActionOutcome { record("createAudioTrack") }
+
+    func deleteAudioTrack(index: Int) async -> AgentActionOutcome { record("deleteAudioTrack-\(index)") }
+
+    func detectScenes() async -> AgentActionOutcome { record("detectScenes") }
+
     func timelineDescription() -> String { "Timeline: stub." }
 
     func mediaDescription() -> String { "Media pool: stub." }
@@ -219,7 +231,9 @@ struct MCPToolRouterTests {
             "seek_playhead", "split_at_time", "add_title", "select_clip",
             "add_clip", "add_audio", "set_title_text", "set_title_color", "set_title_style",
             "set_clip_exposure", "set_clip_contrast", "set_clip_saturation", "set_clip_temperature",
-            "reset_clip_color", "mark_in", "mark_out", "clear_range"
+            "reset_clip_color", "mark_in", "mark_out", "clear_range",
+            "select_audio_clip", "move_selected_audio_clip", "trim_selected_audio_clip",
+            "create_audio_track", "delete_audio_track", "detect_scenes"
         ])
         for tool in tools {
             #expect(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue == "object")
@@ -260,6 +274,12 @@ struct MCPToolRouterTests {
         _ = try await call("mark_in")
         _ = try await call("mark_out")
         _ = try await call("clear_range")
+        _ = try await call("select_audio_clip", ["track": .number(1), "index": .number(2)])
+        _ = try await call("move_selected_audio_clip", ["seconds": .number(-1.5)])
+        _ = try await call("trim_selected_audio_clip", ["edge": .string("trailing"), "seconds": .number(2)])
+        _ = try await call("create_audio_track")
+        _ = try await call("delete_audio_track", ["index": .number(2)])
+        _ = try await call("detect_scenes")
 
         #expect(editor.executedCommands == [
             "split", "delete", "moveLeft", "trim-trailing--2.0",
@@ -267,7 +287,9 @@ struct MCPToolRouterTests {
             "seek-3.0", "splitAt-4.0", "title-Hello", "select-1", "clip-Beach", "audio-Music",
             "titleText-New", "titleColor-red", "titleStyle-lowerThird",
             "exposure-0.5", "contrast-1.2", "saturation-0.8", "temperature-25.0",
-            "resetColor", "markIn", "markOut", "clearRange"
+            "resetColor", "markIn", "markOut", "clearRange",
+            "selectAudio-1-2", "moveAudio--1.5", "trimAudio-trailing-2.0",
+            "createAudioTrack", "deleteAudioTrack-2", "detectScenes"
         ])
     }
 
