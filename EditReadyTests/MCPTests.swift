@@ -36,6 +36,14 @@ final class StubMCPEditorActions: AgentEditorActions {
 
     func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
 
+    func seekPlayhead(seconds: Double) -> AgentActionOutcome { record("seek-\(seconds)") }
+
+    func splitAt(seconds: Double) async -> AgentActionOutcome { record("splitAt-\(seconds)") }
+
+    func addTitle(text: String) async -> AgentActionOutcome { record("title-\(text)") }
+
+    func selectClip(at index: Int) -> AgentActionOutcome { record("select-\(index)") }
+
     func timelineDescription() -> String { "Timeline: stub." }
 
     func mediaDescription() -> String { "Media pool: stub." }
@@ -96,6 +104,26 @@ struct MCPProtocolTests {
 
         #expect(decoded.isError)
         #expect(decoded.content == [.init(type: "text", text: "Not done: nothing selected.")])
+    }
+
+    @Test func configurationDefaultsToEnabledOnAFreshInstall() throws {
+        let defaults = UserDefaults(suiteName: "MCPTests.\(UUID().uuidString)")!
+        let store = KeychainMCPConfigurationStore(defaults: defaults)
+        let configuration = try store.loadConfiguration()
+
+        #expect(configuration.isEnabled)
+        #expect(configuration.port == MCPConfiguration.default.port)
+    }
+
+    @Test func savedConfigurationWinsOverTheDefault() throws {
+        let defaults = UserDefaults(suiteName: "MCPTests.\(UUID().uuidString)")!
+        let store = KeychainMCPConfigurationStore(defaults: defaults)
+        try store.saveConfiguration(MCPConfiguration(isEnabled: false, port: 9100))
+
+        let configuration = try store.loadConfiguration()
+
+        #expect(!configuration.isEnabled)
+        #expect(configuration.port == 9100)
     }
 }
 
@@ -161,7 +189,8 @@ struct MCPToolRouterTests {
             "inspect_timeline", "inspect_media", "inspect_transcript",
             "split_at_playhead", "delete_selected_clip", "move_selected_clip",
             "trim_selected_clip", "remove_filler_words", "show_captions",
-            "hide_captions", "transcribe_selected_asset", "undo", "redo"
+            "hide_captions", "transcribe_selected_asset", "undo", "redo",
+            "seek_playhead", "split_at_time", "add_title", "select_clip"
         ])
         for tool in tools {
             #expect(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue == "object")
@@ -185,10 +214,15 @@ struct MCPToolRouterTests {
         _ = try await call("transcribe_selected_asset")
         _ = try await call("undo")
         _ = try await call("redo")
+        _ = try await call("seek_playhead", ["seconds": .number(3)])
+        _ = try await call("split_at_time", ["seconds": .number(4)])
+        _ = try await call("add_title", ["text": .string("Hello")])
+        _ = try await call("select_clip", ["index": .number(1)])
 
         #expect(editor.executedCommands == [
             "split", "delete", "moveLeft", "trim-trailing--2.0",
-            "fillers", "captionsOn", "captionsOff", "transcribe", "undo", "redo"
+            "fillers", "captionsOn", "captionsOff", "transcribe", "undo", "redo",
+            "seek-3.0", "splitAt-4.0", "title-Hello", "select-1"
         ])
     }
 

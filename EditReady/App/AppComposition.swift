@@ -70,7 +70,8 @@ struct AppComposition {
             interpreterFactory: OpenAICompatibleInterpreterFactory(
                 httpClient: URLSessionHTTPDataClient()
             ),
-            linkFetcher: HTTPWebPageLinkFetcher(httpClient: URLSessionHTTPDataClient())
+            linkFetcher: HTTPWebPageLinkFetcher(httpClient: URLSessionHTTPDataClient()),
+            conversationStore: UserDefaultsAgentConversationStore()
         )
         agentBridge = AgentBridge(
             locations: .standard(applicationSupport: Self.applicationSupportDirectory()),

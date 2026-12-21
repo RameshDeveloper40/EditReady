@@ -35,6 +35,10 @@ private final class StubAgentEditorActions: AgentEditorActions {
     }
 
     func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
+    func seekPlayhead(seconds: Double) -> AgentActionOutcome { record("seek-\(seconds)") }
+    func splitAt(seconds: Double) async -> AgentActionOutcome { record("splitAt-\(seconds)") }
+    func addTitle(text: String) async -> AgentActionOutcome { record("title-\(text)") }
+    func selectClip(at index: Int) -> AgentActionOutcome { record("select-\(index)") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -156,6 +160,54 @@ struct ModelAgentPlanParserTests {
         #expect(throws: InvalidAgentPlanError.unsafeTrimSeconds(0)) {
             try parser.execute(#"{"commands":[{"type":"trimSelectedTrailing","seconds":0}]}"#)
         }
+    }
+
+    @Test func parsesReplyWithoutCommands() throws {
+        let plan = try parser.execute(#"{"commands":[],"reply":"Hi! Tell me what to edit."}"#)
+
+        #expect(plan.commands.isEmpty)
+        #expect(plan.reply == "Hi! Tell me what to edit.")
+    }
+
+    @Test func parsesPlayheadCommands() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"seekPlayhead","seconds":5},{"type":"splitAtTime","seconds":12.5}]}"#
+        )
+
+        #expect(plan.commands == [.seekPlayhead(seconds: 5), .splitAtTime(seconds: 12.5)])
+    }
+
+    @Test func parsesTitleAndClipSelection() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"addTitle","text":"Ramesh gadagoju"},{"type":"selectClip","index":2}]}"#
+        )
+
+        #expect(plan.commands == [.addTitle(text: "Ramesh gadagoju"), .selectClip(index: 2)])
+    }
+
+    @Test func rejectsPlayheadCommandWithoutSeconds() {
+        #expect(throws: InvalidAgentPlanError.missingTimeSeconds) {
+            try parser.execute(#"{"commands":[{"type":"seekPlayhead"}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.unsafeTimeSeconds(-1)) {
+            try parser.execute(#"{"commands":[{"type":"splitAtTime","seconds":-1}]}"#)
+        }
+    }
+
+    @Test func rejectsTitleWithoutTextAndBadClipIndex() {
+        #expect(throws: InvalidAgentPlanError.missingTitleText) {
+            try parser.execute(#"{"commands":[{"type":"addTitle","text":"  "}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.invalidClipIndex(0)) {
+            try parser.execute(#"{"commands":[{"type":"selectClip","index":0}]}"#)
+        }
+    }
+
+    @Test func parsesReplyAlongsideCommands() throws {
+        let plan = try parser.execute(#"{"commands":[{"type":"undo"}],"reply":"Undid it."}"#)
+
+        #expect(plan.commands == [.undo])
+        #expect(plan.reply == "Undid it.")
     }
 
     @Test func rejectsNonJSON() {
@@ -438,6 +490,51 @@ struct AgentChatViewModelTests {
         viewModel.prompt = "Undo"
         await viewModel.send()
         #expect(actions.executedCommands == ["undo"])
+    }
+
+    @Test func modelReplyWithoutCommandsIsShownWithoutEditing() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(
+            outcome: .plan(
+                AgentPlan(commands: [], summary: "", reply: "Hello! Tell me what to edit.")
+            )
+        )
+        let viewModel = AgentChatViewModel(
+            editor: actions,
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.send("Hi")
+
+        #expect(actions.executedCommands.isEmpty)
+        #expect(viewModel.messages.last?.role == .assistant)
+        #expect(viewModel.messages.last?.text == "Hello! Tell me what to edit.")
+    }
+
+    @Test func modelReplyAccompaniesExecutedCommands() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(
+            outcome: .plan(
+                AgentPlan(commands: [.undo], summary: "Undid the last edit.", reply: "That was easy.")
+            )
+        )
+        let viewModel = AgentChatViewModel(
+            editor: actions,
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.send("undo please")
+
+        #expect(actions.executedCommands == ["undo"])
+        #expect(viewModel.messages.last?.text == "That was easy.")
     }
 
     @Test func modelInterpreterPlanIsApplied() async {

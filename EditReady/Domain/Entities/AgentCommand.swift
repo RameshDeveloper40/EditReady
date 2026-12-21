@@ -16,6 +16,10 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case inspectTimeline
     case inspectMedia
     case inspectTranscript
+    case seekPlayhead(seconds: Double)
+    case splitAtTime(seconds: Double)
+    case addTitle(text: String)
+    case selectClip(index: Int)
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -50,7 +54,8 @@ extension AgentCommand {
         case .inspectTimeline, .inspectMedia, .inspectTranscript:
             return .inspection
         case .removeFillerWords, .splitAtPlayhead, .deleteSelectedClip, .moveSelectedClipLeft,
-             .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing:
+             .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing,
+             .seekPlayhead, .splitAtTime, .addTitle, .selectClip:
             return .editing
         case .showCaptions, .hideCaptions:
             return .captions
@@ -78,6 +83,10 @@ extension AgentCommand {
         case .inspectTimeline: return "inspectTimeline"
         case .inspectMedia: return "inspectMedia"
         case .inspectTranscript: return "inspectTranscript"
+        case .seekPlayhead: return "seekPlayhead"
+        case .splitAtTime: return "splitAtTime"
+        case .addTitle: return "addTitle"
+        case .selectClip: return "selectClip"
         }
     }
 }
@@ -85,10 +94,17 @@ extension AgentCommand {
 nonisolated struct AgentPlan: Equatable, Sendable {
     let commands: [AgentCommand]
     let summary: String
+    let reply: String?
+
+    init(commands: [AgentCommand], summary: String, reply: String? = nil) {
+        self.commands = commands
+        self.summary = summary
+        self.reply = reply
+    }
 }
 
 nonisolated enum AgentCapabilities {
-    static let reply = "I can't do that yet. I can: inspect the timeline, media or transcript, remove filler words, split at the playhead, delete, move or trim the selected clip, turn captions on or off, transcribe the selected media, undo and redo."
+    static let reply = "I can't do that yet. I can: inspect the timeline, media or transcript, remove filler words, split at the playhead or at a time, seek the playhead, add a title, select a clip, delete, move or trim the selected clip, turn captions on or off, transcribe the selected media, undo and redo."
 }
 
 nonisolated struct UnsupportedAgentRequest: LocalizedError {
@@ -186,6 +202,10 @@ nonisolated enum AgentCommandSummary {
             case .inspectTimeline: return "Read the timeline."
             case .inspectMedia: return "Read the media pool."
             case .inspectTranscript: return "Read the transcript."
+            case .seekPlayhead(let seconds): return "Moved the playhead to \(seconds)s."
+            case .splitAtTime(let seconds): return "Split at \(seconds)s."
+            case .addTitle(let text): return "Added the title \"\(text)\"."
+            case .selectClip(let index): return "Selected clip \(index)."
             }
         }
         .joined(separator: " ")

@@ -49,6 +49,6 @@ extension AgentPlan {
     func naming(_ references: [AgentReference]) -> AgentPlan {
         guard !references.isEmpty else { return self }
         let referenceSummary = references.map(\.label).joined(separator: ", ")
-        return AgentPlan(commands: commands, summary: "Using \(referenceSummary). \(summary)")
+        return AgentPlan(commands: commands, summary: "Using \(referenceSummary). \(summary)", reply: reply)
     }
 }

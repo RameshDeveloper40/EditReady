@@ -121,4 +121,42 @@ struct AgentActionReportTests {
         #expect(abs(viewModel.timeline.clips[0].duration - 0.8) < 0.001)
         viewModel.tearDown()
     }
+
+    @Test func realEditorSeeksSplitsAndSelects() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 4, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(asset)
+
+        let selected = viewModel.selectClip(at: 1)
+        let seek = viewModel.seekPlayhead(seconds: 2)
+        let split = await viewModel.splitAt(seconds: 2)
+        let badSeek = viewModel.seekPlayhead(seconds: 99)
+        let badIndex = viewModel.selectClip(at: 5)
+
+        #expect(selected == .performed)
+        #expect(seek == .performed)
+        #expect(viewModel.playheadSeconds == 2)
+        #expect(split == .performed)
+        #expect(viewModel.timeline.clips.count == 2)
+        #expect(badSeek == .skipped("The playhead can only move between 0s and 4.0s."))
+        #expect(badIndex == .skipped("There is no clip at position 5."))
+        viewModel.tearDown()
+    }
+
+    @Test func realEditorAddsTitleWithText() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+
+        let outcome = await viewModel.addTitle(text: "Ramesh gadagoju")
+        let empty = await viewModel.addTitle(text: "   ")
+
+        #expect(outcome == .performed)
+        #expect(viewModel.timeline.titles.first?.headline == "Ramesh gadagoju")
+        #expect(empty == .skipped("The title text is empty."))
+        viewModel.tearDown()
+    }
 }

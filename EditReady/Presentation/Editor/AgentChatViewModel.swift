@@ -13,6 +13,10 @@ protocol AgentEditorActions {
     func redo() async -> AgentActionOutcome
     func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome
     func transcribeSelectedAsset() async -> AgentActionOutcome
+    func seekPlayhead(seconds: Double) -> AgentActionOutcome
+    func splitAt(seconds: Double) async -> AgentActionOutcome
+    func addTitle(text: String) async -> AgentActionOutcome
+    func selectClip(at index: Int) -> AgentActionOutcome
     func importMedia(from urls: [URL]) async -> [MediaAsset]
     func timelineDescription() -> String
     func mediaDescription() -> String
@@ -48,8 +52,8 @@ struct QueuedAgentPrompt: Identifiable, Equatable, Sendable {
     }
 }
 
-struct AgentMessage: Identifiable, Equatable {
-    enum Role {
+nonisolated struct AgentMessage: Identifiable, Equatable, Codable, Sendable {
+    nonisolated enum Role: String, Codable, Sendable {
         case user
         case assistant
         case error
@@ -73,8 +77,16 @@ final class AgentChatViewModel {
     private static let detailedRepliesKey = "agent.detailedReplies"
     private static let autoAllowCategoriesKey = "agent.autoAllowCategories"
     private static let maximumReferenceCount = 8
+    private static let maximumConversationCount = 50
+    static let welcomeMessage = AgentMessage(
+        role: .assistant,
+        text: "Tell me what to change in the edit. I can inspect the timeline, media or transcript, remove filler words, split, trim, move clips, toggle captions, transcribe and undo."
+    )
 
     private(set) var messages: [AgentMessage]
+    private(set) var conversations: [AgentConversation] = []
+    private(set) var currentConversationID = UUID()
+    private(set) var conversationError: String?
     private(set) var pendingPlan: AgentPlan?
     private(set) var memory = AgentMemory()
     private(set) var memoryError: String?
@@ -99,6 +111,7 @@ final class AgentChatViewModel {
     private let memoryStore: any AgentMemoryStore
     private let defaults: UserDefaults
     private let modelConfigurationStore: any AgentModelConfigurationStore
+    private let conversationStore: (any AgentConversationStore)?
     private let interpreterFactory: any AgentCommandInterpreterFactory
     private let linkFetcher: any WebPageLinkFetcher
     private var modelInterpreter: (any AgentCommandInterpreting)?
@@ -111,7 +124,8 @@ final class AgentChatViewModel {
         defaults: UserDefaults = .standard,
         modelConfigurationStore: any AgentModelConfigurationStore,
         interpreterFactory: any AgentCommandInterpreterFactory,
-        linkFetcher: any WebPageLinkFetcher = UnavailableWebPageLinkFetcher()
+        linkFetcher: any WebPageLinkFetcher = UnavailableWebPageLinkFetcher(),
+        conversationStore: (any AgentConversationStore)? = nil
     ) {
         self.editor = editor
         self.memoryStore = memoryStore
@@ -119,17 +133,22 @@ final class AgentChatViewModel {
         self.modelConfigurationStore = modelConfigurationStore
         self.interpreterFactory = interpreterFactory
         self.linkFetcher = linkFetcher
+        self.conversationStore = conversationStore
         settings = AgentSettings(
             autoApplyEdits: defaults.object(forKey: Self.autoApplyKey) as? Bool ?? true,
             detailedReplies: defaults.object(forKey: Self.detailedRepliesKey) as? Bool ?? false,
             autoAllowCategories: Self.loadAutoAllowCategories(from: defaults)
         )
-        messages = [
-            AgentMessage(
-                role: .assistant,
-                text: "Tell me what to change in the edit. I can inspect the timeline, media or transcript, remove filler words, split, trim, move clips, toggle captions, transcribe and undo."
-            )
-        ]
+        let storedConversations = (try? conversationStore?.load()) ?? nil ?? []
+        conversations = storedConversations
+        messages = storedConversations.first?.messages ?? [Self.welcomeMessage]
+        if let firstConversation = storedConversations.first {
+            currentConversationID = firstConversation.id
+        } else {
+            let conversation = AgentConversation(messages: messages)
+            conversations = [conversation]
+            currentConversationID = conversation.id
+        }
         modelConfiguration = (try? modelConfigurationStore.load()) ?? .empty
         modelInterpreter = interpreterFactory.makeInterpreter(configuration: modelConfiguration)
         do {
@@ -177,15 +196,25 @@ final class AgentChatViewModel {
     }
 
     private func run(_ trimmed: String) async {
+        defer {
+            archiveCurrentConversation()
+            persistConversations()
+        }
         messages.append(AgentMessage(role: .user, text: trimmed))
         do {
             let plan = try await interpret(trimmed, references: attachedReferences)
             attachedReferences.removeAll()
-            recordMemory(prompt: trimmed, summary: plan.summary)
+            recordMemory(prompt: trimmed, summary: plan.reply ?? plan.summary)
             guard !isStopRequested else {
                 messages.append(
                     AgentMessage(role: .assistant, text: "Stopped before applying: \(plan.summary)")
                 )
+                return
+            }
+            guard !plan.commands.isEmpty else {
+                if let reply = plan.reply {
+                    messages.append(AgentMessage(role: .assistant, text: reply))
+                }
                 return
             }
             await handle(plan)
@@ -203,6 +232,48 @@ final class AgentChatViewModel {
         guard let planError = error as? InvalidAgentPlanError,
               case .unknownCommand = planError else { return false }
         return true
+    }
+
+    func newChat() {
+        archiveCurrentConversation()
+        let conversation = AgentConversation(messages: [Self.welcomeMessage])
+        conversations.insert(conversation, at: 0)
+        currentConversationID = conversation.id
+        messages = conversation.messages
+        persistConversations()
+    }
+
+    func selectConversation(id: UUID) {
+        guard id != currentConversationID,
+              let conversation = conversations.first(where: { $0.id == id }) else { return }
+        archiveCurrentConversation()
+        currentConversationID = id
+        messages = conversation.messages
+        if let index = conversations.firstIndex(where: { $0.id == id }) {
+            let selected = conversations.remove(at: index)
+            conversations.insert(selected, at: 0)
+        }
+        persistConversations()
+    }
+
+    private func archiveCurrentConversation() {
+        guard let index = conversations.firstIndex(where: { $0.id == currentConversationID }) else { return }
+        conversations[index].messages = messages
+        conversations[index].updatedAt = .now
+        if let firstUserMessage = messages.first(where: { $0.role == .user }) {
+            let trimmed = firstUserMessage.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            conversations[index].title = String(trimmed.prefix(40))
+        }
+    }
+
+    private func persistConversations() {
+        guard let conversationStore else { return }
+        do {
+            try conversationStore.save(Array(conversations.prefix(Self.maximumConversationCount)))
+            conversationError = nil
+        } catch {
+            conversationError = error.localizedDescription
+        }
     }
 
     func clearMemory() {
@@ -374,7 +445,8 @@ final class AgentChatViewModel {
     private func handle(_ plan: AgentPlan) async {
         guard settings.autoApplyEdits else {
             pendingPlan = plan
-            messages.append(AgentMessage(role: .assistant, text: "\(plan.summary) Apply?"))
+            let proposal = plan.reply.map { "\($0) \(plan.summary)" } ?? plan.summary
+            messages.append(AgentMessage(role: .assistant, text: "\(proposal) Apply?"))
             return
         }
         let allowedCommands = plan.commands.filter {
@@ -445,9 +517,16 @@ final class AgentChatViewModel {
         } else {
             summary = "\(AgentCommandSummary.make(for: report.performedCommands)) Not done: \(report.skippedReasons.joined(separator: " "))"
         }
-        let reply = settings.detailedReplies && report.didPerformAnything
-            ? "\(summary) Every change is a normal edit, so you can undo or adjust it on the timeline."
-            : summary
+        let reply: String
+        if let modelReply = plan.reply {
+            reply = report.skippedReasons.isEmpty
+                ? modelReply
+                : "\(modelReply) Not done: \(report.skippedReasons.joined(separator: " "))"
+        } else {
+            reply = settings.detailedReplies && report.didPerformAnything
+                ? "\(summary) Every change is a normal edit, so you can undo or adjust it on the timeline."
+                : summary
+        }
         messages.append(AgentMessage(role: .assistant, text: reply))
     }
 

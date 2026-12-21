@@ -7,6 +7,10 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
     case unknownCommand(String)
     case missingTrimSeconds
     case unsafeTrimSeconds(Double)
+    case missingTimeSeconds
+    case unsafeTimeSeconds(Double)
+    case missingTitleText
+    case invalidClipIndex(Int)
 
     var errorDescription: String? {
         switch self {
@@ -22,6 +26,14 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
             return "The model suggested a trim without a duration. Nothing was applied."
         case .unsafeTrimSeconds(let seconds):
             return "The model suggested trimming \(seconds)s, outside the safe range of 30s. Nothing was applied."
+        case .missingTimeSeconds:
+            return "The model suggested moving the playhead without a time. Nothing was applied."
+        case .unsafeTimeSeconds(let seconds):
+            return "The model suggested the time \(seconds)s, outside the timeline. Nothing was applied."
+        case .missingTitleText:
+            return "The model suggested a title without text. Nothing was applied."
+        case .invalidClipIndex(let index):
+            return "The model suggested clip \(index), which is not a valid position. Nothing was applied."
         }
     }
 }
@@ -35,11 +47,19 @@ nonisolated struct ParseModelAgentPlanUseCase {
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw InvalidAgentPlanError.invalidFormat
         }
-        guard let rawCommands = object["commands"] as? [[String: Any]], !rawCommands.isEmpty else {
+        let rawCommands = object["commands"] as? [[String: Any]] ?? []
+        let trimmedReply = (object["reply"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let reply = (trimmedReply?.isEmpty ?? true) ? nil : trimmedReply
+        guard !rawCommands.isEmpty || reply != nil else {
             throw InvalidAgentPlanError.emptyPlan
         }
         let commands = try rawCommands.map(command(from:))
-        return AgentPlan(commands: commands, summary: AgentCommandSummary.make(for: commands))
+        return AgentPlan(
+            commands: commands,
+            summary: AgentCommandSummary.make(for: commands),
+            reply: reply
+        )
     }
 
     private func command(from raw: [String: Any]) throws -> AgentCommand {
@@ -62,27 +82,67 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "inspectTimeline": return .inspectTimeline
         case "inspectMedia": return .inspectMedia
         case "inspectTranscript": return .inspectTranscript
+        case "seekPlayhead": return .seekPlayhead(seconds: try timeSeconds(from: raw))
+        case "splitAtTime": return .splitAtTime(seconds: try timeSeconds(from: raw))
+        case "addTitle": return .addTitle(text: try titleText(from: raw))
+        case "selectClip": return .selectClip(index: try clipIndex(from: raw))
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }
     }
 
     private func trimSeconds(from raw: [String: Any]) throws -> Double {
-        let seconds: Double?
-        if let value = raw["seconds"] as? Double {
-            seconds = value
-        } else if let value = raw["seconds"] as? Int {
-            seconds = Double(value)
-        } else {
-            seconds = nil
-        }
-        guard let seconds else {
+        guard let seconds = secondsValue(from: raw) else {
             throw InvalidAgentPlanError.missingTrimSeconds
         }
         guard seconds > 0, seconds <= Self.maximumTrimSeconds else {
             throw InvalidAgentPlanError.unsafeTrimSeconds(seconds)
         }
         return seconds
+    }
+
+    private func timeSeconds(from raw: [String: Any]) throws -> Double {
+        guard let seconds = secondsValue(from: raw) else {
+            throw InvalidAgentPlanError.missingTimeSeconds
+        }
+        guard seconds >= 0 else {
+            throw InvalidAgentPlanError.unsafeTimeSeconds(seconds)
+        }
+        return seconds
+    }
+
+    private func secondsValue(from raw: [String: Any]) -> Double? {
+        if let value = raw["seconds"] as? Double {
+            return value
+        }
+        if let value = raw["seconds"] as? Int {
+            return Double(value)
+        }
+        return nil
+    }
+
+    private func titleText(from raw: [String: Any]) throws -> String {
+        let text = (raw["text"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !text.isEmpty else {
+            throw InvalidAgentPlanError.missingTitleText
+        }
+        return text
+    }
+
+    private func clipIndex(from raw: [String: Any]) throws -> Int {
+        let index: Int?
+        if let value = raw["index"] as? Int {
+            index = value
+        } else if let value = raw["index"] as? Double {
+            index = Int(value)
+        } else {
+            index = nil
+        }
+        guard let index, index >= 1 else {
+            throw InvalidAgentPlanError.invalidClipIndex(index ?? 0)
+        }
+        return index
     }
 
     private static func extractJSONObject(from content: String) -> String? {

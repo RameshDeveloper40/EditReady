@@ -163,6 +163,27 @@ struct MCPToolRouter {
             return describe(editor.setCaptionsVisible(false), tool: name)
         case "transcribe_selected_asset":
             return describe(await editor.transcribeSelectedAsset(), tool: name)
+        case "seek_playhead":
+            guard let seconds = arguments["seconds"]?.doubleValue, seconds >= 0 else {
+                return .text("The seconds argument must be zero or more.", isError: true)
+            }
+            return describe(editor.seekPlayhead(seconds: seconds), tool: name)
+        case "split_at_time":
+            guard let seconds = arguments["seconds"]?.doubleValue, seconds >= 0 else {
+                return .text("The seconds argument must be zero or more.", isError: true)
+            }
+            return describe(await editor.splitAt(seconds: seconds), tool: name)
+        case "add_title":
+            guard let text = arguments["text"]?.stringValue,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .text("The text argument is required.", isError: true)
+            }
+            return describe(await editor.addTitle(text: text), tool: name)
+        case "select_clip":
+            guard let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The index argument must be 1 or more.", isError: true)
+            }
+            return describe(editor.selectClip(at: index), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -314,6 +335,58 @@ struct MCPToolRouter {
                 name: "redo",
                 description: "Redo the last undone edit.",
                 inputSchema: schema()
+            ),
+            MCPTool(
+                name: "seek_playhead",
+                description: "Move the playhead to a time in seconds.",
+                inputSchema: schema(
+                    properties: [
+                        "seconds": .object([
+                            "type": .string("number"),
+                            "description": .string("Seconds from the start of the timeline.")
+                        ])
+                    ],
+                    required: ["seconds"]
+                )
+            ),
+            MCPTool(
+                name: "split_at_time",
+                description: "Move the playhead to a time and split the clip there.",
+                inputSchema: schema(
+                    properties: [
+                        "seconds": .object([
+                            "type": .string("number"),
+                            "description": .string("Seconds from the start of the timeline.")
+                        ])
+                    ],
+                    required: ["seconds"]
+                )
+            ),
+            MCPTool(
+                name: "add_title",
+                description: "Add a title with the given text at the playhead.",
+                inputSchema: schema(
+                    properties: [
+                        "text": .object([
+                            "type": .string("string"),
+                            "description": .string("The title text.")
+                        ])
+                    ],
+                    required: ["text"]
+                )
+            ),
+            MCPTool(
+                name: "select_clip",
+                description: "Select a clip by its 1-based position on the timeline.",
+                inputSchema: schema(
+                    properties: [
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based clip position on the timeline.")
+                        ])
+                    ],
+                    required: ["index"]
+                )
             )
         ]
     }

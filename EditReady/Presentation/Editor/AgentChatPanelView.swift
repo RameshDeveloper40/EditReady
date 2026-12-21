@@ -46,6 +46,33 @@ struct AgentChatPanelView: View {
                 .tracking(0.8)
                 .foregroundStyle(ColorPalette.textSecondary)
             Spacer()
+            Button("New chat", systemImage: "square.and.pencil") { viewModel.newChat() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(ColorPalette.textSecondary)
+                .help("Start a new chat")
+                .accessibilityIdentifier("agent.newChat")
+            Menu {
+                ForEach(viewModel.conversations) { conversation in
+                    Button {
+                        viewModel.selectConversation(id: conversation.id)
+                    } label: {
+                        if conversation.id == viewModel.currentConversationID {
+                            Label(conversation.title, systemImage: "checkmark")
+                        } else {
+                            Text(conversation.title)
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "clock.arrow.circlepath")
+                    .foregroundStyle(ColorPalette.textSecondary)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Chat history")
+            .accessibilityIdentifier("agent.chatHistory")
             Button("Attach selection", systemImage: "paperclip") { onAttachSelection() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.plain)
@@ -80,6 +107,10 @@ struct AgentChatPanelView: View {
                         messageBubble(message)
                             .id(message.id)
                     }
+                    if viewModel.isRunning {
+                        processingBubble
+                            .id(processingBubbleID)
+                    }
                 }
                 .padding(10)
             }
@@ -88,7 +119,31 @@ struct AgentChatPanelView: View {
                     proxy.scrollTo(lastID, anchor: .bottom)
                 }
             }
+            .onChange(of: viewModel.isRunning) { _, isRunning in
+                if isRunning {
+                    proxy.scrollTo(processingBubbleID, anchor: .bottom)
+                }
+            }
         }
+    }
+
+    private var processingBubbleID: String { "agent-processing" }
+
+    private var processingBubble: some View {
+        HStack(spacing: 6) {
+            ProgressView()
+                .controlSize(.mini)
+            Text("Thinking…")
+                .font(Typography.caption())
+                .foregroundStyle(ColorPalette.textSecondary)
+        }
+        .padding(8)
+        .background(ColorPalette.surfaceRaised)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Agent is thinking")
+        .accessibilityIdentifier("agent.processing")
     }
 
     private func messageBubble(_ message: AgentMessage) -> some View {

@@ -23,12 +23,18 @@ nonisolated enum AgentInterpretationError: LocalizedError, Equatable {
 nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting {
     static let systemPrompt = """
     You turn editing requests into a strict JSON plan for a video editor. \
-    Reply with JSON only, shaped exactly like {"commands": [{"type": "<command>"}]}. \
+    Reply with JSON only, shaped exactly like {"commands": [{"type": "<command>"}], "reply": "<optional short answer>"}. \
+    Add "reply" whenever a sentence back to the user helps: greetings, questions, or a note about what you did. \
+    Always answer in the user's language, and never claim an edit happened unless its command is listed. \
     Allowed command types: removeFillerWords, splitAtPlayhead, deleteSelectedClip, \
     moveSelectedClipLeft, moveSelectedClipRight, trimSelectedLeading, trimSelectedTrailing, \
     undo, redo, showCaptions, hideCaptions, transcribeSelectedAsset, \
-    inspectTimeline, inspectMedia, inspectTranscript. \
+    inspectTimeline, inspectMedia, inspectTranscript, \
+    seekPlayhead, splitAtTime, addTitle, selectClip. \
     trimSelectedLeading and trimSelectedTrailing require a positive "seconds" number of at most 30. \
+    seekPlayhead and splitAtTime require a non-negative "seconds" number. \
+    addTitle requires "text". selectClip requires a 1-based "index". \
+    For multi-step edits, list several commands in order: seekPlayhead then splitAtTime repeats as needed. \
     Use only the listed commands and never invent fields.
     """
 

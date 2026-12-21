@@ -17,6 +17,20 @@ extension EditorViewModel {
         await persistAndRefresh()
     }
 
+    func addTitle(text: String) async -> AgentActionOutcome {
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty else {
+            return .skipped("The title text is empty.")
+        }
+        recordHistory()
+        var title = MotionGraphicsTemplate(style: .title, timelineStart: playheadSeconds)
+        title.headline = trimmedText
+        editTimeline { $0.appendTitle(title) }
+        selectTitle(id: title.id)
+        await persistAndRefresh()
+        return .performed
+    }
+
     func deleteTitle(id: UUID) async {
         recordHistory()
         editTimeline { $0.deleteTitle(id: id) }

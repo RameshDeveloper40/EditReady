@@ -3,6 +3,30 @@ import Foundation
 extension EditorViewModel: AgentEditorActions {}
 
 extension EditorViewModel {
+    func seekPlayhead(seconds: Double) -> AgentActionOutcome {
+        guard seconds >= 0, seconds <= timeline.duration else {
+            return .skipped("The playhead can only move between 0s and \(timeline.duration)s.")
+        }
+        seek(to: seconds)
+        return .performed
+    }
+
+    func splitAt(seconds: Double) async -> AgentActionOutcome {
+        guard seconds >= 0, seconds <= timeline.duration else {
+            return .skipped("There is nothing at \(seconds)s to split.")
+        }
+        seek(to: seconds)
+        return await splitAtPlayhead()
+    }
+
+    func selectClip(at index: Int) -> AgentActionOutcome {
+        guard index >= 1, index <= timeline.clips.count else {
+            return .skipped("There is no clip at position \(index).")
+        }
+        selectClip(id: timeline.clips[index - 1].id)
+        return .performed
+    }
+
     func timelineDescription() -> String {
         DescribeTimelineUseCase().execute(timeline: timeline, captions: captionCues)
     }

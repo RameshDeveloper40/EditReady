@@ -43,6 +43,14 @@ enum AgentCommandRunner {
             return .answered(editor.mediaDescription())
         case .inspectTranscript:
             return .answered(editor.transcriptDescription())
+        case .seekPlayhead(let seconds):
+            return editor.seekPlayhead(seconds: seconds)
+        case .splitAtTime(let seconds):
+            return await editor.splitAt(seconds: seconds)
+        case .addTitle(let text):
+            return await editor.addTitle(text: text)
+        case .selectClip(let index):
+            return editor.selectClip(at: index)
         }
     }
 }

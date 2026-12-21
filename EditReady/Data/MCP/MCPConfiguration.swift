@@ -4,7 +4,7 @@ nonisolated struct MCPConfiguration: Equatable, Sendable {
     var isEnabled: Bool
     var port: UInt16
 
-    static let `default` = MCPConfiguration(isEnabled: false, port: 8765)
+    static let `default` = MCPConfiguration(isEnabled: true, port: 8765)
 }
 
 nonisolated protocol MCPConfigurationStore {
@@ -34,7 +34,8 @@ nonisolated final class KeychainMCPConfigurationStore: MCPConfigurationStore {
         let port = storedPort > 0 && storedPort <= Int(UInt16.max)
             ? UInt16(storedPort)
             : MCPConfiguration.default.port
-        return MCPConfiguration(isEnabled: defaults.bool(forKey: enabledKey), port: port)
+        let isEnabled = defaults.object(forKey: enabledKey) as? Bool ?? MCPConfiguration.default.isEnabled
+        return MCPConfiguration(isEnabled: isEnabled, port: port)
     }
 
     func saveConfiguration(_ configuration: MCPConfiguration) throws {
