@@ -6,6 +6,9 @@ struct TranscriptPanelView: View {
     let viewModel: EditorViewModel
     let onAttachToAgent: (TranscriptWord) -> Void
 
+    @State private var speechCleanupPlan: SpeechCleanupPlan?
+    @State private var isSpeechCleanupPresented = false
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -15,6 +18,11 @@ struct TranscriptPanelView: View {
             footer
         }
         .background(ColorPalette.sidebarBackground)
+        .sheet(isPresented: $isSpeechCleanupPresented) {
+            if let speechCleanupPlan {
+                SpeechCleanupReviewView(viewModel: viewModel, plan: speechCleanupPlan)
+            }
+        }
     }
 
     private var header: some View {
@@ -169,10 +177,12 @@ struct TranscriptPanelView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Button("Clean Fillers", systemImage: "wand.and.stars") {
-                Task { await viewModel.removeFillerWordsFromTranscript() }
+            Button("Clean Speech", systemImage: "wand.and.stars") {
+                speechCleanupPlan = viewModel.prepareSpeechCleanup()
+                isSpeechCleanupPresented = speechCleanupPlan != nil
             }
             .disabled(viewModel.transcriptWords.isEmpty)
+            .accessibilityIdentifier("transcript.cleanSpeech")
             Button(
                 "Captions",
                 systemImage: viewModel.isShowingCaptions ? "captions.bubble.fill" : "captions.bubble"

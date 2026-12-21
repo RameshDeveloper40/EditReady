@@ -35,6 +35,7 @@ final class EditorViewModel {
     let exportRange = ExportRangeState()
     var pendingFCPXMLImportURL: URL?
     var isConfirmingFCPXMLImport = false
+    var pendingSpeechCleanupPlan: SpeechCleanupPlan?
     var exportTargetMegabytes: Double = 0
     var generationProviders = GenerationProviderRegistry()
     var generationTask: Task<Void, Never>?
