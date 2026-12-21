@@ -49,7 +49,28 @@ struct AgentModelSettingsView: View {
                     .foregroundStyle(ColorPalette.playhead)
             }
 
+            if let result = viewModel.modelConnectionResult {
+                switch result {
+                case .success(let message):
+                    Text(message)
+                        .font(Typography.caption())
+                        .foregroundStyle(ColorPalette.textPrimary)
+                        .accessibilityIdentifier("agent.modelConnectionSuccess")
+                case .failure(let message):
+                    Text(message)
+                        .font(Typography.caption())
+                        .foregroundStyle(ColorPalette.playhead)
+                        .accessibilityIdentifier("agent.modelConnectionFailure")
+                }
+            }
+
             HStack {
+                Button(viewModel.isTestingModelConnection ? "Testing" : "Test Connection") {
+                    Task { await viewModel.testModelConnection(configuration: draft) }
+                }
+                .buttonStyle(EditorButtonStyle())
+                .disabled(viewModel.isTestingModelConnection)
+                .accessibilityIdentifier("agent.testModelConnection")
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .buttonStyle(EditorButtonStyle())
