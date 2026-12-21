@@ -46,10 +46,27 @@ extension EditorViewModel {
         }) else {
             return .skipped("No media named \"\(name)\" in the project.")
         }
+        let videoEnd = timeline.clips.reduce(0.0) { $0 + $1.sourceRange.duration }
+        guard timeline.clips.isEmpty || playheadSeconds < videoEnd else {
+            return .skipped("The playhead is past the end of the video.")
+        }
         guard let trackIndex = firstAvailableAudioTrackIndex(at: playheadSeconds) else {
             return .skipped("Every audio track is occupied at the playhead.")
         }
-        await addAudioAssetToTimeline(asset, trackIndex: trackIndex)
+        let duration = timeline.clips.isEmpty
+            ? asset.duration
+            : min(asset.duration, videoEnd - playheadSeconds)
+        let audioClip = TimelineAudioClip(
+            assetID: asset.id,
+            sourceRange: TimeRange(start: 0, duration: duration),
+            timelineStart: playheadSeconds
+        )
+        guard !timeline.overlapsAudioClip(audioClip, trackIndex: trackIndex) else {
+            return .skipped("That audio track is already occupied at the playhead.")
+        }
+        recordHistory()
+        editTimeline { $0.appendAudioClip(audioClip, trackIndex: trackIndex) }
+        await persistAndRefresh()
         return .performed
     }
 

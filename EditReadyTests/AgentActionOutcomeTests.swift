@@ -169,6 +169,43 @@ struct AgentActionReportTests {
         viewModel.tearDown()
     }
 
+    @Test func additionsPastVideoEndAreSkipped() async {
+        let harness = TestHarness()
+        let music = MediaAsset(name: "Music", duration: 5, kind: .audio)
+        harness.mediaLibrary.assets = [music]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "Main", duration: 4, kind: .video))
+        await viewModel.addTitle(style: .title)
+        viewModel.seek(to: viewModel.timeline.duration)
+
+        let title = await viewModel.addTitle(text: "Outside")
+        let audio = await viewModel.addAudio(named: "Music")
+
+        #expect(title == .skipped("The playhead is past the end of the video."))
+        #expect(audio == .skipped("The playhead is past the end of the video."))
+        viewModel.tearDown()
+    }
+
+    @Test func addedOverlaysAreClampedToVideoExtent() async {
+        let harness = TestHarness()
+        let music = MediaAsset(name: "Music", duration: 5, kind: .audio)
+        harness.mediaLibrary.assets = [music]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "Main", duration: 4, kind: .video))
+        viewModel.seek(to: 3)
+
+        _ = await viewModel.addTitle(text: "Inside")
+        _ = await viewModel.addAudio(named: "Music")
+
+        let titleEnd = viewModel.timeline.titles.map(\.timelineRange.end).max() ?? 0
+        let audioEnd = viewModel.timeline.audioTracks.flatMap { $0 }.map(\.timelineRange.end).max() ?? 0
+        #expect(titleEnd <= 4)
+        #expect(audioEnd <= 4)
+        viewModel.tearDown()
+    }
+
     @Test func realEditorAddsTitleWithText() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()

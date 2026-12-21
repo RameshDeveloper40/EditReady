@@ -22,9 +22,16 @@ extension EditorViewModel {
         guard !trimmedText.isEmpty else {
             return .skipped("The title text is empty.")
         }
+        let videoEnd = timeline.clips.reduce(0.0) { $0 + $1.sourceRange.duration }
+        guard timeline.clips.isEmpty || playheadSeconds < videoEnd else {
+            return .skipped("The playhead is past the end of the video.")
+        }
         recordHistory()
         var title = MotionGraphicsTemplate(style: .title, timelineStart: playheadSeconds)
         title.headline = trimmedText
+        if !timeline.clips.isEmpty {
+            title.duration = min(title.duration, videoEnd - playheadSeconds)
+        }
         editTimeline { $0.appendTitle(title) }
         selectTitle(id: title.id)
         await persistAndRefresh()
