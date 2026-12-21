@@ -326,7 +326,8 @@ struct GenerationPanelView: View {
         Binding(
             get: { viewModel.isGenerationAutoAllowed(capability) },
             set: { allowed in
-                Task { await viewModel.setGenerationAutoAllowed(allowed, for: capability) }
+                viewModel.applyGenerationAutoAllow(allowed, for: capability)
+                Task { await viewModel.saveGenerationApproval() }
             }
         )
     }

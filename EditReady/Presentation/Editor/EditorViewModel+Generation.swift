@@ -91,7 +91,7 @@ extension EditorViewModel {
         )
         if allowAlways {
             generation.approvalPolicy.setAutoAllowed(true, for: request.capability)
-            await persistGenerationApprovalPolicy()
+            await saveGenerationApproval()
         }
     }
 
@@ -100,15 +100,15 @@ extension EditorViewModel {
     }
 
     func setGenerationAutoAllowed(_ allowed: Bool, for capability: GenerationCapability) async {
+        applyGenerationAutoAllow(allowed, for: capability)
+        await saveGenerationApproval()
+    }
+
+    func applyGenerationAutoAllow(_ allowed: Bool, for capability: GenerationCapability) {
         generation.approvalPolicy.setAutoAllowed(allowed, for: capability)
-        await persistGenerationApprovalPolicy()
     }
 
-    func isGenerationAutoAllowed(_ capability: GenerationCapability) -> Bool {
-        generation.approvalPolicy.isAutoAllowed(capability)
-    }
-
-    private func persistGenerationApprovalPolicy() async {
+    func saveGenerationApproval() async {
         do {
             try await generationApprovalRepository.saveAutoAllowedCapabilities(
                 generation.approvalPolicy.autoAllowedCapabilities
@@ -116,6 +116,10 @@ extension EditorViewModel {
         } catch {
             generation.errorMessage = error.localizedDescription
         }
+    }
+
+    func isGenerationAutoAllowed(_ capability: GenerationCapability) -> Bool {
+        generation.approvalPolicy.isAutoAllowed(capability)
     }
 
     private func submitGeneration(
