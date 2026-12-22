@@ -6,7 +6,7 @@ struct TimelineClipView: View {
     let waveform: [Float]?
     let pixelsPerSecond: Double
     let isSelected: Bool
-    let onSelect: () -> Void
+    let onSelect: (Bool) -> Void
     let onTrim: (TimelineClipEdge, Double) -> Void
     let onTrimEnded: () -> Void
     let onDelete: () -> Void
@@ -48,7 +48,10 @@ struct TimelineClipView: View {
                 .strokeBorder(isSelected ? ColorPalette.accent : ColorPalette.border, lineWidth: isSelected ? 2 : 1)
         )
         .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
+        .onTapGesture {
+            let flags = NSEvent.modifierFlags
+            onSelect(flags.contains(.command) || flags.contains(.shift))
+        }
         .contextMenu {
             Button("Move Left") { onMove(-1) }
                 .disabled(!canMoveLeft)

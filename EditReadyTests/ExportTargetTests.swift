@@ -85,7 +85,7 @@ struct ExportTargetEditorFlowTests {
 
         await viewModel.exportVideo(to: url)
 
-        #expect(viewModel.errorMessage?.contains("larger than the 1 MB maximum") == true)
+        #expect(viewModel.noticeMessage?.contains("larger than the 1 MB maximum") == true)
         viewModel.tearDown()
     }
 

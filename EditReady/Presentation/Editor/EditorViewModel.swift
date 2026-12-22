@@ -25,6 +25,7 @@ final class EditorViewModel {
     private(set) var exportState: ExportState = .idle
     private(set) var exportQueue = ExportQueue()
     private(set) var errorMessage: String?
+    private(set) var noticeMessage: String?
     private(set) var transcripts: [UUID: [TranscriptWord]] = [:]
     private(set) var transcriptAssetID: UUID?
     private(set) var isTranscribing = false
@@ -32,7 +33,11 @@ final class EditorViewModel {
     private(set) var thumbnails: [UUID: NSImage] = [:]
     private(set) var waveforms: [UUID: [Float]] = [:]
     private(set) var versions: [TimelineVersion] = []
-    var selectedClipID: UUID?
+    var selectedClipIDs: Set<UUID> = []
+    var selectedClipID: UUID? {
+        get { selectedClipIDs.count == 1 ? selectedClipIDs.first : nil }
+        set { selectedClipIDs = newValue.map { [$0] } ?? [] }
+    }
     var selectedAudioClipID: UUID?
     var selectedTitleID: UUID?
     var selectedAssetID: UUID?
@@ -83,6 +88,7 @@ final class EditorViewModel {
     private var exportQueueTask: Task<Void, Never>?
     private var exportQueueRunID: UUID?
     private var exportStateResetTask: Task<Void, Never>?
+    private var noticeResetTask: Task<Void, Never>?
     var exportFinishedResetDelay: Duration = .seconds(8)
     private var history = TimelineHistory()
     private var lastAutomaticSnapshot: Timeline?
@@ -207,9 +213,25 @@ final class EditorViewModel {
     }
 
     func selectClip(id: UUID) {
-        selectedClipID = id
+        selectedClipIDs = [id]
         selectedAudioClipID = nil
         selectedTitleID = nil
+    }
+
+    func toggleClipSelection(id: UUID) {
+        selectedAudioClipID = nil
+        selectedTitleID = nil
+        if selectedClipIDs.contains(id) {
+            selectedClipIDs.remove(id)
+        } else {
+            selectedClipIDs.insert(id)
+        }
+    }
+
+    func selectAllClips() {
+        selectedAudioClipID = nil
+        selectedTitleID = nil
+        selectedClipIDs = Set(timeline.clips.map(\.id))
     }
 
     func selectAudioClip(id: UUID) {
@@ -367,19 +389,27 @@ final class EditorViewModel {
             await deleteAudioClip(id: selectedAudioClipID)
             return .performed
         }
-        guard let selectedClipID else {
+        guard !selectedClipIDs.isEmpty else {
             return .skipped("Select a clip, audio clip or title first.")
         }
-        await deleteClip(id: selectedClipID)
+        await deleteClips(ids: selectedClipIDs)
         return .performed
+    }
+
+    func deleteClips(ids: Set<UUID>) async {
+        guard !ids.isEmpty else { return }
+        recordHistory()
+        for id in ids {
+            timeline.delete(clipID: id)
+        }
+        selectedClipIDs.subtract(ids)
+        await persistAndRefresh()
     }
 
     func deleteClip(id: UUID) async {
         recordHistory()
         timeline.delete(clipID: id)
-        if selectedClipID == id {
-            selectedClipID = nil
-        }
+        selectedClipIDs.remove(id)
         await persistAndRefresh()
     }
 
@@ -826,7 +856,18 @@ final class EditorViewModel {
 
     func presentNotice(_ message: String) {
         logger.notice("Presented notice: \(message, privacy: .public)")
-        errorMessage = message
+        noticeMessage = message
+        noticeResetTask?.cancel()
+        noticeResetTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            self?.noticeMessage = nil
+        }
+    }
+
+    func clearNotice() {
+        noticeResetTask?.cancel()
+        noticeMessage = nil
     }
 
     func clearError() {
@@ -838,6 +879,7 @@ final class EditorViewModel {
         exportTask?.cancel()
         exportQueueTask?.cancel()
         exportStateResetTask?.cancel()
+        noticeResetTask?.cancel()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
         }

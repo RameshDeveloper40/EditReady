@@ -141,7 +141,7 @@ struct SceneDetectionEditorFlowTests {
 
         await viewModel.detectScenesForSelectedClip()
 
-        #expect(viewModel.errorMessage == "No scene changes detected in this clip.")
+        #expect(viewModel.noticeMessage == "No scene changes detected in this clip.")
         #expect(viewModel.timeline.clips.count == 1)
         viewModel.tearDown()
     }
@@ -152,7 +152,7 @@ struct SceneDetectionEditorFlowTests {
 
         await viewModel.detectScenesForSelectedClip()
 
-        #expect(viewModel.errorMessage == "Select a video clip on the timeline first.")
+        #expect(viewModel.noticeMessage == "Select a video clip on the timeline first.")
         viewModel.tearDown()
     }
 }

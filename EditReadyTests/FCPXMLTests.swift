@@ -241,7 +241,7 @@ struct FCPXMLEditorFlowTests {
         #expect(viewModel.timeline.clips.count == 2)
         #expect(viewModel.timeline.clips[0].sourceRange == TimeRange(start: 1, duration: 2))
         #expect(viewModel.timeline.clips[1].sourceRange == TimeRange(start: 3, duration: 1))
-        #expect(viewModel.errorMessage?.contains("gap") == true)
+        #expect(viewModel.noticeMessage?.contains("gap") == true)
 
         await viewModel.undo()
         #expect(viewModel.timeline == originalTimeline)

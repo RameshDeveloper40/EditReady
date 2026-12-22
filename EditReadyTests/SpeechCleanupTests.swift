@@ -161,6 +161,47 @@ struct SpeechCleanupEditorFlowTests {
         viewModel.tearDown()
     }
 
+    @Test func applyWithNothingOnTimelineIsSkippedAsNotice() async {
+        let harness = TestHarness()
+        let viewModel = await makeTranscribedViewModel(harness: harness)
+        let plan = viewModel.prepareSpeechCleanup()
+        #expect(plan?.items.isEmpty == false)
+        viewModel.editTimeline { $0 = .empty }
+
+        let outcome = await viewModel.applySpeechCleanup(itemIDs: Set(plan?.items.map(\.id) ?? []))
+
+        #expect(outcome == .skipped("Nothing to clean on the timeline for this transcript."))
+        #expect(viewModel.errorMessage == nil)
+        #expect(viewModel.noticeMessage == "Nothing to clean on the timeline for this transcript.")
+        #expect(viewModel.pendingSpeechCleanupPlan == nil)
+        viewModel.clearNotice()
+        #expect(viewModel.noticeMessage == nil)
+        viewModel.tearDown()
+    }
+
+    @Test func applyRemovesOnlyWordsActuallyCut() async {
+        let harness = TestHarness()
+        let viewModel = await makeTranscribedViewModel(harness: harness)
+        viewModel.editTimeline {
+            $0 = Timeline(
+                clips: [
+                    TimelineClip(
+                        assetID: harness.mediaLibrary.assets[0].id,
+                        sourceRange: TimeRange(start: 0, duration: 2.2)
+                    )
+                ]
+            )
+        }
+        let plan = viewModel.prepareSpeechCleanup()
+
+        let outcome = await viewModel.applySpeechCleanup(itemIDs: Set(plan?.items.map(\.id) ?? []))
+
+        #expect(outcome == .performed)
+        #expect(viewModel.transcriptWords.count == 3)
+        #expect(viewModel.transcriptWords.contains { $0.sourceRange.start >= 5 })
+        viewModel.tearDown()
+    }
+
     @Test func applyWithNoSelectionIsSkipped() async {
         let harness = TestHarness()
         let viewModel = await makeTranscribedViewModel(harness: harness)

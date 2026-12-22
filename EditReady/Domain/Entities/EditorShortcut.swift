@@ -99,6 +99,7 @@ nonisolated enum EditorShortcutAction: String, CaseIterable, Identifiable, Codab
     case redo
     case split
     case deleteSelection
+    case selectAll
     case zoomIn
     case zoomOut
     case playPause
@@ -113,6 +114,7 @@ nonisolated enum EditorShortcutAction: String, CaseIterable, Identifiable, Codab
         case .redo: return "Redo"
         case .split: return "Split at Playhead"
         case .deleteSelection: return "Delete Selection"
+        case .selectAll: return "Select All Clips"
         case .zoomIn: return "Zoom In"
         case .zoomOut: return "Zoom Out"
         case .playPause: return "Play or Pause"
@@ -123,7 +125,7 @@ nonisolated enum EditorShortcutAction: String, CaseIterable, Identifiable, Codab
     var category: ShortcutCategory {
         switch self {
         case .importMedia: return .media
-        case .undo, .redo, .split, .deleteSelection: return .editing
+        case .undo, .redo, .split, .deleteSelection, .selectAll: return .editing
         case .playPause: return .playback
         case .zoomIn, .zoomOut: return .view
         case .export: return .export
@@ -137,6 +139,7 @@ nonisolated enum EditorShortcutAction: String, CaseIterable, Identifiable, Codab
         case .redo: return ShortcutBinding(key: .init(character: "z"), modifiers: [.command, .shift])
         case .split: return ShortcutBinding(key: .init(character: "b"), modifiers: [.command])
         case .deleteSelection: return ShortcutBinding(key: .delete, modifiers: [.command])
+        case .selectAll: return ShortcutBinding(key: .init(character: "a"), modifiers: [.command])
         case .zoomIn: return ShortcutBinding(key: .init(character: "="), modifiers: [.command])
         case .zoomOut: return ShortcutBinding(key: .init(character: "-"), modifiers: [.command])
         case .playPause: return ShortcutBinding(key: .space)

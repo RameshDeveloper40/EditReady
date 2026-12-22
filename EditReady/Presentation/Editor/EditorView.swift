@@ -69,6 +69,8 @@ struct EditorView: View {
             }
         }
         .background(ColorPalette.editorBackground)
+        .overlay(alignment: .bottom) { noticeBanner }
+        .animation(.default, value: viewModel.noticeMessage)
         .preferredColorScheme(.dark)
         .fileImporter(
             isPresented: $isImporting,
@@ -136,6 +138,33 @@ struct EditorView: View {
             Button("OK", role: .cancel) { viewModel.clearError() }
         } message: {
             Text(viewModel.errorMessage ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var noticeBanner: some View {
+        if let notice = viewModel.noticeMessage {
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle")
+                    .accessibilityHidden(true)
+                Text(notice)
+                    .font(Typography.caption())
+                Button("Dismiss notice", systemImage: "xmark") {
+                    viewModel.clearNotice()
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss notice")
+            }
+            .foregroundStyle(ColorPalette.textPrimary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(ColorPalette.surfaceRaised)
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(ColorPalette.border))
+            .padding(.bottom, 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("notice.banner")
         }
     }
 

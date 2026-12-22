@@ -35,10 +35,15 @@ extension EditorViewModel {
         }
 
         var cleaned = timeline
+        var appliedItems: [SpeechCleanupItem] = []
         for item in selected {
+            let before = cleaned
             cleaned.cutSource(assetID: assetID, range: item.range)
+            if cleaned != before {
+                appliedItems.append(item)
+            }
         }
-        guard cleaned != timeline else {
+        guard !appliedItems.isEmpty else {
             pendingSpeechCleanupPlan = nil
             presentNotice("Nothing to clean on the timeline for this transcript.")
             return .skipped("Nothing to clean on the timeline for this transcript.")
@@ -46,7 +51,7 @@ extension EditorViewModel {
 
         recordHistory()
         editTimeline { $0 = cleaned }
-        let removedWordIDs = Set(selected.flatMap(\.wordIDs))
+        let removedWordIDs = Set(appliedItems.flatMap(\.wordIDs))
         var remainingWords = transcripts[assetID] ?? []
         remainingWords.removeAll { removedWordIDs.contains($0.id) }
         setTranscriptWords(remainingWords, for: assetID)

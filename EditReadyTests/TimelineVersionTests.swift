@@ -327,7 +327,7 @@ struct EditorVersionTests {
 
         await viewModel.createCheckpoint(named: "   ")
 
-        #expect(viewModel.errorMessage == "Checkpoint name cannot be empty.")
+        #expect(viewModel.noticeMessage == "Checkpoint name cannot be empty.")
         #expect(viewModel.versions.isEmpty)
         #expect(harness.timelineVersionRepository.savedVersions.isEmpty)
         viewModel.tearDown()

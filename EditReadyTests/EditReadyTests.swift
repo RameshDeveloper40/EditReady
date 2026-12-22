@@ -618,6 +618,50 @@ struct EditorViewModelTests {
         viewModel.tearDown()
     }
 
+    @Test func selectAllAndToggleClipSelection() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        let asset = MediaAsset(name: "A", duration: 5, kind: .video)
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.addAssetToTimeline(asset)
+        #expect(viewModel.timeline.clips.count == 2)
+
+        viewModel.selectAllClips()
+        #expect(viewModel.selectedClipIDs.count == 2)
+        #expect(viewModel.selectedClipID == nil)
+
+        let firstID = viewModel.timeline.clips[0].id
+        viewModel.toggleClipSelection(id: firstID)
+        #expect(viewModel.selectedClipIDs == [viewModel.timeline.clips[1].id])
+
+        await viewModel.deleteSelectedClip()
+        #expect(viewModel.timeline.clips.count == 1)
+        #expect(viewModel.selectedClipIDs.isEmpty)
+
+        await viewModel.undo()
+        #expect(viewModel.timeline.clips.count == 2)
+        viewModel.tearDown()
+    }
+
+    @Test func deletingMultipleSelectedClipsKeepsOneHistoryEntry() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        let asset = MediaAsset(name: "A", duration: 3, kind: .video)
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.addAssetToTimeline(asset)
+        await viewModel.addAssetToTimeline(asset)
+        viewModel.selectAllClips()
+
+        await viewModel.deleteSelectedClip()
+
+        #expect(viewModel.timeline.isEmpty)
+        await viewModel.undo()
+        #expect(viewModel.timeline.clips.count == 3)
+        viewModel.tearDown()
+    }
+
     @Test func moveSelectedClipReordersTimeline() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()

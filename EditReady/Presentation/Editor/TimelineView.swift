@@ -108,9 +108,14 @@ struct TimelineView: View {
             Button("Move Right", systemImage: "arrow.right") { Task { await viewModel.moveSelectedClip(offset: 1) } }
                 .disabled(!viewModel.canMoveSelectedClip(offset: 1))
                 .help("Move selected clip right")
+            Button("Select All", systemImage: "checklist") { viewModel.selectAllClips() }
+                .disabled(viewModel.timeline.clips.isEmpty)
+                .keyboardShortcut(for: .selectAll, in: viewModel)
+                .help("Select all clips (\(viewModel.shortcutBinding(for: .selectAll).displayName))")
+                .accessibilityIdentifier("timeline.selectAll")
             Button("Delete", systemImage: "trash") { Task { await viewModel.deleteSelectedClip() } }
                 .disabled(
-                    viewModel.selectedClipID == nil
+                    viewModel.selectedClipIDs.isEmpty
                         && viewModel.selectedAudioClipID == nil
                         && viewModel.selectedTitleID == nil
                 )
@@ -198,8 +203,14 @@ struct TimelineView: View {
                     name: name(for: clip),
                     waveform: viewModel.waveform(for: clip),
                     pixelsPerSecond: pixelsPerSecond,
-                    isSelected: viewModel.selectedClipID == clip.id,
-                    onSelect: { viewModel.selectClip(id: clip.id) },
+                    isSelected: viewModel.selectedClipIDs.contains(clip.id),
+                    onSelect: { extending in
+                        if extending {
+                            viewModel.toggleClipSelection(id: clip.id)
+                        } else {
+                            viewModel.selectClip(id: clip.id)
+                        }
+                    },
                     onTrim: { edge, delta in
                         viewModel.trimClip(id: clip.id, edge: edge, by: delta)
                     },
