@@ -1,18 +1,18 @@
 import Foundation
 
-nonisolated final class KeychainGenerationConfigurationStore: GenerationConfigurationStore {
-    private let secretStore: KeychainSecretStore
+nonisolated final class LocalGenerationConfigurationStore: GenerationConfigurationStore {
+    private let secretStore: any SecretStoring
     private let defaults: UserDefaults
     private let modelIDDefaultsPrefix = "generation.model."
     private let endpointDefaultsKey = "generation.endpoint"
     private let serviceNameDefaultsKey = "generation.serviceName"
 
     init(
-        keychainService: String = "com.editready.generation",
-        apiKeyAccount: String = "generation-api-key",
-        defaults: UserDefaults = .standard
+        account: String = "generation-api-key",
+        defaults: UserDefaults = .standard,
+        secretStore: (any SecretStoring)? = nil
     ) {
-        secretStore = KeychainSecretStore(service: keychainService, account: apiKeyAccount)
+        self.secretStore = secretStore ?? FileSecretStore(account: account)
         self.defaults = defaults
     }
 

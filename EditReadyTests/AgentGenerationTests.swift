@@ -440,14 +440,17 @@ struct GenerationResponseParserTests {
 }
 
 @Suite("Generation configuration store")
-struct KeychainGenerationConfigurationStoreTests {
-    private func makeStore() throws -> (store: KeychainGenerationConfigurationStore, suiteName: String) {
+struct LocalGenerationConfigurationStoreTests {
+    private func makeStore() throws -> (store: LocalGenerationConfigurationStore, suiteName: String) {
         let suiteName = "com.editready.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
-        return (KeychainGenerationConfigurationStore(keychainService: suiteName, defaults: defaults), suiteName)
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("EditReady-secrets-\(suiteName)", isDirectory: true)
+        let secretStore = FileSecretStore(account: "generation-api-key", directory: directory)
+        return (LocalGenerationConfigurationStore(defaults: defaults, secretStore: secretStore), suiteName)
     }
 
-    @Test func savesKeyInKeychainAndSettingsInDefaults() throws {
+    @Test func savesSecretAndSettingsInDefaults() throws {
         let (store, suiteName) = try makeStore()
         defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
 

@@ -152,7 +152,7 @@ struct MCPProtocolTests {
 
     @Test func configurationDefaultsToEnabledOnAFreshInstall() throws {
         let defaults = UserDefaults(suiteName: "MCPTests.\(UUID().uuidString)")!
-        let store = KeychainMCPConfigurationStore(defaults: defaults)
+        let store = LocalMCPConfigurationStore(defaults: defaults)
         let configuration = try store.loadConfiguration()
 
         #expect(configuration.isEnabled)
@@ -161,7 +161,7 @@ struct MCPProtocolTests {
 
     @Test func savedConfigurationWinsOverTheDefault() throws {
         let defaults = UserDefaults(suiteName: "MCPTests.\(UUID().uuidString)")!
-        let store = KeychainMCPConfigurationStore(defaults: defaults)
+        let store = LocalMCPConfigurationStore(defaults: defaults)
         try store.saveConfiguration(MCPConfiguration(isEnabled: false, port: 9100))
 
         let configuration = try store.loadConfiguration()

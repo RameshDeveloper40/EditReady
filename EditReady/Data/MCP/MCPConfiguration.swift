@@ -14,19 +14,15 @@ nonisolated protocol MCPConfigurationStore {
     func saveToken(_ token: String) throws
 }
 
-nonisolated final class KeychainMCPConfigurationStore: MCPConfigurationStore {
+nonisolated final class LocalMCPConfigurationStore: MCPConfigurationStore {
     private let defaults: UserDefaults
-    private let secretStore: KeychainSecretStore
+    private let secretStore: any SecretStoring
     private let enabledKey = "mcp.server.enabled"
     private let portKey = "mcp.server.port"
 
-    init(
-        defaults: UserDefaults = .standard,
-        keychainService: String = "com.editready.mcp",
-        tokenAccount: String = "mcp-token"
-    ) {
+    init(defaults: UserDefaults = .standard, secretStore: (any SecretStoring)? = nil) {
         self.defaults = defaults
-        secretStore = KeychainSecretStore(service: keychainService, account: tokenAccount)
+        self.secretStore = secretStore ?? FileSecretStore(account: "mcp-token")
     }
 
     func loadConfiguration() throws -> MCPConfiguration {

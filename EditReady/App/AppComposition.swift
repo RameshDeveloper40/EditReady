@@ -21,10 +21,10 @@ struct AppComposition {
         let exportHistoryRepository = UserDefaultsExportHistoryRepository()
         let generationConfigurationStore: any GenerationConfigurationStore = inMemory
             ? InMemoryGenerationConfigurationStore()
-            : KeychainGenerationConfigurationStore()
+            : LocalGenerationConfigurationStore()
         let agentModelConfigurationStore: any AgentModelConfigurationStore = inMemory
             ? InMemoryAgentModelConfigurationStore()
-            : KeychainAgentModelConfigurationStore()
+            : LocalAgentModelConfigurationStore()
         let editor = EditorViewModel(
             importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
             loadProjectUseCase: LoadProjectUseCase(
@@ -81,7 +81,7 @@ struct AppComposition {
         )
         mcpService = MCPService(
             editor: editor,
-            store: inMemory ? InMemoryMCPConfigurationStore() : KeychainMCPConfigurationStore()
+            store: inMemory ? InMemoryMCPConfigurationStore() : LocalMCPConfigurationStore()
         )
         logExporting = OSLogExportService()
     }
