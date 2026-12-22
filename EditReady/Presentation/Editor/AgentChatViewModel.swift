@@ -217,7 +217,7 @@ final class AgentChatViewModel {
         }
     }
 
-    private static let maximumAgentRounds = 3
+    private static let maximumAgentRounds = 5
 
     private func run(_ trimmed: String) async {
         defer {
