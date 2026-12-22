@@ -36,6 +36,62 @@ final class StubMCPEditorActions: AgentEditorActions {
 
     func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
 
+    func seekPlayhead(seconds: Double) -> AgentActionOutcome { record("seek-\(seconds)") }
+
+    func splitAt(seconds: Double) async -> AgentActionOutcome { record("splitAt-\(seconds)") }
+
+    func addTitle(text: String) async -> AgentActionOutcome { record("title-\(text)") }
+
+    func selectClip(at index: Int) -> AgentActionOutcome { record("select-\(index)") }
+
+    func addClip(named name: String) async -> AgentActionOutcome { record("clip-\(name)") }
+
+    func addAudio(named name: String) async -> AgentActionOutcome { record("audio-\(name)") }
+
+    func setTitleText(text: String) async -> AgentActionOutcome { record("titleText-\(text)") }
+
+    func setTitleColor(named color: TitleColor) async -> AgentActionOutcome { record("titleColor-\(color.rawValue)") }
+
+    func setTitleStyle(style: MotionGraphicsStyle) async -> AgentActionOutcome { record("titleStyle-\(style.rawValue)") }
+
+    func setClipExposure(value: Double) async -> AgentActionOutcome { record("exposure-\(value)") }
+
+    func setClipContrast(value: Double) async -> AgentActionOutcome { record("contrast-\(value)") }
+
+    func setClipSaturation(value: Double) async -> AgentActionOutcome { record("saturation-\(value)") }
+
+    func setClipTemperature(value: Double) async -> AgentActionOutcome { record("temperature-\(value)") }
+
+    func resetClipColor() async -> AgentActionOutcome { record("resetColor") }
+
+    func markIn() async -> AgentActionOutcome { record("markIn") }
+
+    func markOut() async -> AgentActionOutcome { record("markOut") }
+
+    func clearRange() async -> AgentActionOutcome { record("clearRange") }
+
+    func selectAudioClip(track: Int, index: Int) -> AgentActionOutcome { record("selectAudio-\(track)-\(index)") }
+
+    func moveSelectedAudioClip(seconds: Double) async -> AgentActionOutcome { record("moveAudio-\(seconds)") }
+
+    func trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double) async -> AgentActionOutcome { record("trimAudio-\(edge)-\(seconds)") }
+
+    func createAudioTrack() async -> AgentActionOutcome { record("createAudioTrack") }
+
+    func deleteAudioTrack(index: Int) async -> AgentActionOutcome { record("deleteAudioTrack-\(index)") }
+
+    func detectScenes() async -> AgentActionOutcome { record("detectScenes") }
+
+    func matchColorToClip(index: Int) async -> AgentActionOutcome { record("matchColor-\(index)") }
+
+    func cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")-\(pacing.rawValue)") }
+
+    func selectMedia(at index: Int) -> AgentActionOutcome { record("selectMedia-\(index)") }
+
+    func removeMedia(named name: String) async -> AgentActionOutcome { record("removeMedia-\(name)") }
+
+    func deleteWordMatching(text: String) async -> AgentActionOutcome { record("deleteWord-\(text)") }
+
     func timelineDescription() -> String { "Timeline: stub." }
 
     func mediaDescription() -> String { "Media pool: stub." }
@@ -96,6 +152,26 @@ struct MCPProtocolTests {
 
         #expect(decoded.isError)
         #expect(decoded.content == [.init(type: "text", text: "Not done: nothing selected.")])
+    }
+
+    @Test func configurationDefaultsToEnabledOnAFreshInstall() throws {
+        let defaults = UserDefaults(suiteName: "MCPTests.\(UUID().uuidString)")!
+        let store = LocalMCPConfigurationStore(defaults: defaults)
+        let configuration = try store.loadConfiguration()
+
+        #expect(configuration.isEnabled)
+        #expect(configuration.port == MCPConfiguration.default.port)
+    }
+
+    @Test func savedConfigurationWinsOverTheDefault() throws {
+        let defaults = UserDefaults(suiteName: "MCPTests.\(UUID().uuidString)")!
+        let store = LocalMCPConfigurationStore(defaults: defaults)
+        try store.saveConfiguration(MCPConfiguration(isEnabled: false, port: 9100))
+
+        let configuration = try store.loadConfiguration()
+
+        #expect(!configuration.isEnabled)
+        #expect(configuration.port == 9100)
     }
 }
 
@@ -161,7 +237,14 @@ struct MCPToolRouterTests {
             "inspect_timeline", "inspect_media", "inspect_transcript",
             "split_at_playhead", "delete_selected_clip", "move_selected_clip",
             "trim_selected_clip", "remove_filler_words", "show_captions",
-            "hide_captions", "transcribe_selected_asset", "undo", "redo"
+            "hide_captions", "transcribe_selected_asset", "undo", "redo",
+            "seek_playhead", "split_at_time", "add_title", "select_clip",
+            "add_clip", "add_audio", "set_title_text", "set_title_color", "set_title_style",
+            "set_clip_exposure", "set_clip_contrast", "set_clip_saturation", "set_clip_temperature",
+            "reset_clip_color", "mark_in", "mark_out", "clear_range",
+            "select_audio_clip", "move_selected_audio_clip", "trim_selected_audio_clip",
+            "create_audio_track", "delete_audio_track", "detect_scenes", "match_color_to_clip",
+            "clean_up_speech", "select_media", "remove_media", "delete_word"
         ])
         for tool in tools {
             #expect(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue == "object")
@@ -185,10 +268,45 @@ struct MCPToolRouterTests {
         _ = try await call("transcribe_selected_asset")
         _ = try await call("undo")
         _ = try await call("redo")
+        _ = try await call("seek_playhead", ["seconds": .number(3)])
+        _ = try await call("split_at_time", ["seconds": .number(4)])
+        _ = try await call("add_title", ["text": .string("Hello")])
+        _ = try await call("select_clip", ["index": .number(1)])
+        _ = try await call("add_clip", ["name": .string("Beach")])
+        _ = try await call("add_audio", ["name": .string("Music")])
+        _ = try await call("set_title_text", ["text": .string("New")])
+        _ = try await call("set_title_color", ["color": .string("red")])
+        _ = try await call("set_title_style", ["style": .string("lowerThird")])
+        _ = try await call("set_clip_exposure", ["value": .number(0.5)])
+        _ = try await call("set_clip_contrast", ["value": .number(1.2)])
+        _ = try await call("set_clip_saturation", ["value": .number(0.8)])
+        _ = try await call("set_clip_temperature", ["value": .number(25)])
+        _ = try await call("reset_clip_color")
+        _ = try await call("mark_in")
+        _ = try await call("mark_out")
+        _ = try await call("clear_range")
+        _ = try await call("select_audio_clip", ["track": .number(1), "index": .number(2)])
+        _ = try await call("move_selected_audio_clip", ["seconds": .number(-1.5)])
+        _ = try await call("trim_selected_audio_clip", ["edge": .string("trailing"), "seconds": .number(2)])
+        _ = try await call("create_audio_track")
+        _ = try await call("delete_audio_track", ["index": .number(2)])
+        _ = try await call("detect_scenes")
+        _ = try await call("match_color_to_clip", ["index": .number(2)])
+        _ = try await call("clean_up_speech", ["kind": .string("pause")])
+        _ = try await call("select_media", ["index": .number(1)])
+        _ = try await call("remove_media", ["name": .string("Old")])
+        _ = try await call("delete_word", ["text": .string("um")])
 
         #expect(editor.executedCommands == [
             "split", "delete", "moveLeft", "trim-trailing--2.0",
-            "fillers", "captionsOn", "captionsOff", "transcribe", "undo", "redo"
+            "fillers", "captionsOn", "captionsOff", "transcribe", "undo", "redo",
+            "seek-3.0", "splitAt-4.0", "title-Hello", "select-1", "clip-Beach", "audio-Music",
+            "titleText-New", "titleColor-red", "titleStyle-lowerThird",
+            "exposure-0.5", "contrast-1.2", "saturation-0.8", "temperature-25.0",
+            "resetColor", "markIn", "markOut", "clearRange",
+            "selectAudio-1-2", "moveAudio--1.5", "trimAudio-trailing-2.0",
+            "createAudioTrack", "deleteAudioTrack-2", "detectScenes", "matchColor-2",
+            "cleanup-pause-natural", "selectMedia-1", "removeMedia-Old", "deleteWord-um"
         ])
     }
 

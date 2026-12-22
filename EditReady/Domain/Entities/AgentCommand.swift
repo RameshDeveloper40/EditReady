@@ -16,6 +16,34 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case inspectTimeline
     case inspectMedia
     case inspectTranscript
+    case seekPlayhead(seconds: Double)
+    case splitAtTime(seconds: Double)
+    case addTitle(text: String)
+    case selectClip(index: Int)
+    case addClip(named: String)
+    case addAudio(named: String)
+    case setTitleText(text: String)
+    case setTitleColor(color: TitleColor)
+    case setTitleStyle(style: MotionGraphicsStyle)
+    case setClipExposure(value: Double)
+    case setClipContrast(value: Double)
+    case setClipSaturation(value: Double)
+    case setClipTemperature(value: Double)
+    case resetClipColor
+    case markIn
+    case markOut
+    case clearRange
+    case selectAudioClip(track: Int, index: Int)
+    case moveSelectedAudioClip(seconds: Double)
+    case trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double)
+    case createAudioTrack
+    case deleteAudioTrack(index: Int)
+    case detectScenes
+    case matchColorToClip(index: Int)
+    case cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing)
+    case selectMedia(index: Int)
+    case removeMedia(named: String)
+    case deleteWord(text: String)
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -50,7 +78,14 @@ extension AgentCommand {
         case .inspectTimeline, .inspectMedia, .inspectTranscript:
             return .inspection
         case .removeFillerWords, .splitAtPlayhead, .deleteSelectedClip, .moveSelectedClipLeft,
-             .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing:
+             .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing,
+             .seekPlayhead, .splitAtTime, .addTitle, .selectClip, .addClip, .addAudio,
+             .setTitleText, .setTitleColor, .setTitleStyle,
+             .setClipExposure, .setClipContrast, .setClipSaturation, .setClipTemperature,
+             .resetClipColor, .markIn, .markOut, .clearRange,
+             .selectAudioClip, .moveSelectedAudioClip, .trimSelectedAudioClip,
+             .createAudioTrack, .deleteAudioTrack, .detectScenes, .matchColorToClip,
+             .cleanUpSpeech, .selectMedia, .removeMedia, .deleteWord:
             return .editing
         case .showCaptions, .hideCaptions:
             return .captions
@@ -78,6 +113,34 @@ extension AgentCommand {
         case .inspectTimeline: return "inspectTimeline"
         case .inspectMedia: return "inspectMedia"
         case .inspectTranscript: return "inspectTranscript"
+        case .seekPlayhead: return "seekPlayhead"
+        case .splitAtTime: return "splitAtTime"
+        case .addTitle: return "addTitle"
+        case .selectClip: return "selectClip"
+        case .addClip: return "addClip"
+        case .addAudio: return "addAudio"
+        case .setTitleText: return "setTitleText"
+        case .setTitleColor: return "setTitleColor"
+        case .setTitleStyle: return "setTitleStyle"
+        case .setClipExposure: return "setClipExposure"
+        case .setClipContrast: return "setClipContrast"
+        case .setClipSaturation: return "setClipSaturation"
+        case .setClipTemperature: return "setClipTemperature"
+        case .resetClipColor: return "resetClipColor"
+        case .markIn: return "markIn"
+        case .markOut: return "markOut"
+        case .clearRange: return "clearRange"
+        case .selectAudioClip: return "selectAudioClip"
+        case .moveSelectedAudioClip: return "moveSelectedAudioClip"
+        case .trimSelectedAudioClip: return "trimSelectedAudioClip"
+        case .createAudioTrack: return "createAudioTrack"
+        case .deleteAudioTrack: return "deleteAudioTrack"
+        case .detectScenes: return "detectScenes"
+        case .matchColorToClip: return "matchColorToClip"
+        case .cleanUpSpeech: return "cleanUpSpeech"
+        case .selectMedia: return "selectMedia"
+        case .removeMedia: return "removeMedia"
+        case .deleteWord: return "deleteWord"
         }
     }
 }
@@ -85,10 +148,17 @@ extension AgentCommand {
 nonisolated struct AgentPlan: Equatable, Sendable {
     let commands: [AgentCommand]
     let summary: String
+    let reply: String?
+
+    init(commands: [AgentCommand], summary: String, reply: String? = nil) {
+        self.commands = commands
+        self.summary = summary
+        self.reply = reply
+    }
 }
 
 nonisolated enum AgentCapabilities {
-    static let reply = "I can't do that yet. I can: inspect the timeline, media or transcript, remove filler words, split at the playhead, delete, move or trim the selected clip, turn captions on or off, transcribe the selected media, undo and redo."
+    static let reply = "I can't do that yet. I can: inspect the timeline, media or transcript, remove filler words, clean up pauses and retakes, split at the playhead or at a time, seek the playhead, add clips, audio and titles, edit titles, adjust clip color, select clips, delete, move or trim clips, turn captions on or off, transcribe the selected media, undo and redo."
 }
 
 nonisolated struct UnsupportedAgentRequest: LocalizedError {
@@ -186,6 +256,34 @@ nonisolated enum AgentCommandSummary {
             case .inspectTimeline: return "Read the timeline."
             case .inspectMedia: return "Read the media pool."
             case .inspectTranscript: return "Read the transcript."
+            case .seekPlayhead(let seconds): return "Moved the playhead to \(seconds)s."
+            case .splitAtTime(let seconds): return "Split at \(seconds)s."
+            case .addTitle(let text): return "Added the title \"\(text)\"."
+            case .selectClip(let index): return "Selected clip \(index)."
+            case .addClip(let name): return "Added the clip \(name)."
+            case .addAudio(let name): return "Added the audio \(name)."
+            case .setTitleText(let text): return "Changed the title text to \"\(text)\"."
+            case .setTitleColor(let color): return "Changed the title color to \(color.rawValue)."
+            case .setTitleStyle(let style): return "Changed the title style to \(style.displayName)."
+            case .setClipExposure(let value): return "Set exposure to \(value)."
+            case .setClipContrast(let value): return "Set contrast to \(value)."
+            case .setClipSaturation(let value): return "Set saturation to \(value)."
+            case .setClipTemperature(let value): return "Set temperature to \(value)."
+            case .resetClipColor: return "Reset the clip color."
+            case .markIn: return "Marked the in point."
+            case .markOut: return "Marked the out point."
+            case .clearRange: return "Cleared the export range."
+            case .selectAudioClip(let track, let index): return "Selected audio clip \(index) on track \(track)."
+            case .moveSelectedAudioClip(let seconds): return "Moved the audio clip by \(seconds)s."
+            case .trimSelectedAudioClip(let edge, let seconds): return "Trimmed \(seconds)s from the \(edge) of the audio clip."
+            case .createAudioTrack: return "Added an audio track."
+            case .deleteAudioTrack(let index): return "Deleted audio track \(index)."
+            case .detectScenes: return "Detected scenes and split the clip."
+            case .matchColorToClip(let index): return "Matched the color to clip \(index)."
+            case .cleanUpSpeech(let kind, let pacing): return "Cleaned up \(kind?.title.lowercased() ?? "speech") at \(pacing.rawValue) pace."
+            case .selectMedia(let index): return "Selected media \(index)."
+            case .removeMedia(let name): return "Removed the media \(name)."
+            case .deleteWord(let text): return "Cut every \"\(text)\" from the transcript."
             }
         }
         .joined(separator: " ")

@@ -101,15 +101,24 @@ nonisolated struct FormatSRTUseCase {
 
 nonisolated struct DetectFillerWordsUseCase {
     private let fillerWords: Set<String> = [
-        "um", "uh", "erm", "ah", "like", "basically", "actually", "literally"
+        "um", "uh", "erm", "ah", "like", "basically", "actually", "literally",
+        "hmm", "hm", "mm", "mhm", "uhm", "eh", "err"
     ]
 
     func execute(words: [TranscriptWord]) -> [TranscriptWord] {
-        words.filter { word in
-            let normalized = word.text
-                .lowercased()
-                .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-            return fillerWords.contains(normalized)
+        var previousNormalized: String?
+        return words.filter { word in
+            let normalized = Self.normalize(word.text)
+            defer { previousNormalized = normalized }
+            if fillerWords.contains(normalized) {
+                return true
+            }
+            return !normalized.isEmpty && normalized == previousNormalized
         }
+    }
+
+    nonisolated static func normalize(_ text: String) -> String {
+        text.lowercased()
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
     }
 }

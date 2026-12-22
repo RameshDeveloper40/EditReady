@@ -23,6 +23,32 @@ nonisolated struct RGBAColor: Equatable, Codable, Sendable {
     static let ink = RGBAColor(red: 0.078, green: 0.082, blue: 0.094)
 }
 
+nonisolated enum TitleColor: String, CaseIterable, Sendable {
+    case white
+    case black
+    case red
+    case orange
+    case yellow
+    case green
+    case blue
+    case purple
+    case pink
+
+    var rgba: RGBAColor {
+        switch self {
+        case .white: return .white
+        case .black: return RGBAColor(red: 0, green: 0, blue: 0)
+        case .red: return RGBAColor(red: 0.902, green: 0.298, blue: 0.235)
+        case .orange: return RGBAColor(red: 0.961, green: 0.62, blue: 0.043)
+        case .yellow: return RGBAColor(red: 0.98, green: 0.82, blue: 0.353)
+        case .green: return RGBAColor(red: 0.333, green: 0.655, blue: 0.404)
+        case .blue: return RGBAColor(red: 0.295, green: 0.569, blue: 0.827)
+        case .purple: return RGBAColor(red: 0.608, green: 0.459, blue: 0.792)
+        case .pink: return RGBAColor(red: 0.914, green: 0.494, blue: 0.682)
+        }
+    }
+}
+
 nonisolated enum MotionGraphicsStyle: String, CaseIterable, Identifiable, Codable, Sendable {
     case lowerThird
     case title

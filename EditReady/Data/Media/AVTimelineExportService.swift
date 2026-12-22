@@ -30,6 +30,7 @@ struct AVTimelineExportService: TimelineExportService {
             return try await runExport(
                 composition: built.composition,
                 videoComposition: videoComposition,
+                audioMix: built.audioMix,
                 range: range,
                 fileLengthLimit: target.fileLengthLimit,
                 to: url,
@@ -44,6 +45,7 @@ struct AVTimelineExportService: TimelineExportService {
             return try await runExport(
                 composition: built.composition,
                 videoComposition: videoComposition,
+                audioMix: built.audioMix,
                 range: range,
                 fileLengthLimit: nil,
                 to: url,
@@ -67,6 +69,7 @@ struct AVTimelineExportService: TimelineExportService {
     private func runExport(
         composition: AVComposition,
         videoComposition: AVVideoComposition?,
+        audioMix: AVAudioMix?,
         range: TimeRange?,
         fileLengthLimit: Int64?,
         to url: URL,
@@ -79,6 +82,7 @@ struct AVTimelineExportService: TimelineExportService {
             throw MediaCompositionError.exportUnavailable
         }
         session.videoComposition = videoComposition
+        session.audioMix = audioMix
         if let range {
             session.timeRange = CMTimeRange(
                 start: CMTime(seconds: range.start, preferredTimescale: 600),

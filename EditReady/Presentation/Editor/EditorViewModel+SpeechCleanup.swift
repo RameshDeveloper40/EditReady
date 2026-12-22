@@ -1,7 +1,7 @@
 import Foundation
 
 extension EditorViewModel {
-    func prepareSpeechCleanup() -> SpeechCleanupPlan? {
+    func prepareSpeechCleanup(pacing: SpeechPacing = .natural) -> SpeechCleanupPlan? {
         guard let transcriptAssetID else {
             presentNotice("Transcribe media first.")
             return nil
@@ -11,7 +11,7 @@ extension EditorViewModel {
             presentNotice("Transcribe media first.")
             return nil
         }
-        let plan = PlanSpeechCleanupUseCase().execute(words: words)
+        let plan = PlanSpeechCleanupUseCase().execute(words: words, pacing: pacing)
         guard !plan.isEmpty else {
             presentNotice("No filler words, long pauses or retakes found.")
             return nil
@@ -53,6 +53,56 @@ extension EditorViewModel {
         await persistTranscript(remainingWords, for: assetID)
         await persistAndRefresh()
         pendingSpeechCleanupPlan = nil
+        return .performed
+    }
+
+    func cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing) async -> AgentActionOutcome {
+        switch await transcriptAssetForCleanup() {
+        case .unavailable(let reason):
+            return .skipped(reason)
+        case .asset:
+            break
+        }
+        guard let plan = prepareSpeechCleanup(pacing: pacing) else {
+            return .skipped("No filler words, long pauses or retakes found.")
+        }
+        let items = kind.map { requestedKind in
+            plan.items.filter { $0.kind == requestedKind }
+        } ?? plan.items
+        guard !items.isEmpty else {
+            cancelSpeechCleanup()
+            return .skipped("Nothing of that kind to clean.")
+        }
+        return await applySpeechCleanup(itemIDs: Set(items.map(\.id)))
+    }
+
+    func deleteWordMatching(text: String) async -> AgentActionOutcome {
+        let target = DetectFillerWordsUseCase.normalize(text)
+        guard !target.isEmpty else {
+            return .skipped("The word is empty.")
+        }
+        guard case .asset(let assetID) = await transcriptAssetForCleanup() else {
+            return .skipped("Transcribe media first.")
+        }
+        let matches = (transcripts[assetID] ?? []).filter {
+            DetectFillerWordsUseCase.normalize($0.text) == target
+        }
+        guard !matches.isEmpty else {
+            return .skipped("No \"\(text)\" in the transcript.")
+        }
+        recordHistory()
+        let ranges = matches.map(\.sourceRange)
+        editTimeline { timeline in
+            for range in ranges {
+                timeline.cutSource(assetID: assetID, range: range)
+            }
+        }
+        let removedWordIDs = Set(matches.map(\.id))
+        var remainingWords = transcripts[assetID] ?? []
+        remainingWords.removeAll { removedWordIDs.contains($0.id) }
+        setTranscriptWords(remainingWords, for: assetID)
+        await persistTranscript(remainingWords, for: assetID)
+        await persistAndRefresh()
         return .performed
     }
 }

@@ -1,18 +1,18 @@
 import Foundation
 
-nonisolated final class KeychainAgentModelConfigurationStore: AgentModelConfigurationStore {
-    private let secretStore: KeychainSecretStore
+nonisolated final class LocalAgentModelConfigurationStore: AgentModelConfigurationStore {
+    private let secretStore: any SecretStoring
     private let defaults: UserDefaults
     private let endpointDefaultsKey = "agent.model.endpoint"
     private let modelNameDefaultsKey = "agent.model.name"
     private let temperatureDefaultsKey = "agent.model.temperature"
 
     init(
-        keychainService: String = "com.editready.agent",
-        apiKeyAccount: String = "agent-api-key",
-        defaults: UserDefaults = .standard
+        account: String = "agent-api-key",
+        defaults: UserDefaults = .standard,
+        secretStore: (any SecretStoring)? = nil
     ) {
-        secretStore = KeychainSecretStore(service: keychainService, account: apiKeyAccount)
+        self.secretStore = secretStore ?? FileSecretStore(account: account)
         self.defaults = defaults
     }
 

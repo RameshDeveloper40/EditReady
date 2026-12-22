@@ -247,6 +247,23 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         return true
     }
 
+    mutating func insert(_ clip: TimelineClip, at time: Double) {
+        let clampedTime = min(max(0, time), duration)
+        if clampedTime > 0, clampedTime < duration {
+            _ = split(at: clampedTime)
+        }
+        var offset = 0.0
+        var insertionIndex = clips.count
+        for (index, existing) in clips.enumerated() {
+            if offset >= clampedTime - 0.001 {
+                insertionIndex = index
+                break
+            }
+            offset += existing.sourceRange.duration
+        }
+        clips.insert(clip, at: insertionIndex)
+    }
+
     mutating func trim(clipID: UUID, edge: TimelineClipEdge, by delta: Double, assetDuration: Double) {
         guard let index = index(of: clipID) else { return }
         let range = clips[index].sourceRange

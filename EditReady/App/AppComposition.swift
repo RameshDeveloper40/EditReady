@@ -8,6 +8,7 @@ struct AppComposition {
     let agentChatViewModel: AgentChatViewModel
     let agentBridge: AgentBridge
     let mcpService: MCPService
+    let logExporting: any LogExporting
 
     init(inMemory: Bool = false) {
         let container = Self.makeModelContainer(inMemory: inMemory)
@@ -20,10 +21,10 @@ struct AppComposition {
         let exportHistoryRepository = UserDefaultsExportHistoryRepository()
         let generationConfigurationStore: any GenerationConfigurationStore = inMemory
             ? InMemoryGenerationConfigurationStore()
-            : KeychainGenerationConfigurationStore()
+            : LocalGenerationConfigurationStore()
         let agentModelConfigurationStore: any AgentModelConfigurationStore = inMemory
             ? InMemoryAgentModelConfigurationStore()
-            : KeychainAgentModelConfigurationStore()
+            : LocalAgentModelConfigurationStore()
         let editor = EditorViewModel(
             importMediaUseCase: ImportMediaUseCase(mediaLibrary: mediaLibrary),
             loadProjectUseCase: LoadProjectUseCase(
@@ -58,6 +59,7 @@ struct AppComposition {
             generationApprovalRepository: UserDefaultsGenerationApprovalRepository(),
             stillImageMaterializer: StillImageVideoWriter(outputDirectory: Self.generatedMediaDirectory()),
             sceneDetectionService: AVSceneDetectionService(mediaLibrary: mediaLibrary),
+            frameColorStatisticsProvider: AVFrameColorStatisticsProvider(mediaLibrary: mediaLibrary),
             loadSpeechScriptUseCase: LoadSpeechScriptUseCase(settingsRepository: settingsRepository),
             saveSpeechScriptUseCase: SaveSpeechScriptUseCase(settingsRepository: settingsRepository)
         )
@@ -70,7 +72,8 @@ struct AppComposition {
             interpreterFactory: OpenAICompatibleInterpreterFactory(
                 httpClient: URLSessionHTTPDataClient()
             ),
-            linkFetcher: HTTPWebPageLinkFetcher(httpClient: URLSessionHTTPDataClient())
+            linkFetcher: HTTPWebPageLinkFetcher(httpClient: URLSessionHTTPDataClient()),
+            conversationStore: UserDefaultsAgentConversationStore()
         )
         agentBridge = AgentBridge(
             locations: .standard(applicationSupport: Self.applicationSupportDirectory()),
@@ -78,8 +81,9 @@ struct AppComposition {
         )
         mcpService = MCPService(
             editor: editor,
-            store: inMemory ? InMemoryMCPConfigurationStore() : KeychainMCPConfigurationStore()
+            store: inMemory ? InMemoryMCPConfigurationStore() : LocalMCPConfigurationStore()
         )
+        logExporting = OSLogExportService()
     }
 
     private static func applicationSupportDirectory() -> URL {

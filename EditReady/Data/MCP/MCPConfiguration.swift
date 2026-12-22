@@ -4,7 +4,7 @@ nonisolated struct MCPConfiguration: Equatable, Sendable {
     var isEnabled: Bool
     var port: UInt16
 
-    static let `default` = MCPConfiguration(isEnabled: false, port: 8765)
+    static let `default` = MCPConfiguration(isEnabled: true, port: 8765)
 }
 
 nonisolated protocol MCPConfigurationStore {
@@ -14,19 +14,15 @@ nonisolated protocol MCPConfigurationStore {
     func saveToken(_ token: String) throws
 }
 
-nonisolated final class KeychainMCPConfigurationStore: MCPConfigurationStore {
+nonisolated final class LocalMCPConfigurationStore: MCPConfigurationStore {
     private let defaults: UserDefaults
-    private let secretStore: KeychainSecretStore
+    private let secretStore: any SecretStoring
     private let enabledKey = "mcp.server.enabled"
     private let portKey = "mcp.server.port"
 
-    init(
-        defaults: UserDefaults = .standard,
-        keychainService: String = "com.editready.mcp",
-        tokenAccount: String = "mcp-token"
-    ) {
+    init(defaults: UserDefaults = .standard, secretStore: (any SecretStoring)? = nil) {
         self.defaults = defaults
-        secretStore = KeychainSecretStore(service: keychainService, account: tokenAccount)
+        self.secretStore = secretStore ?? FileSecretStore(account: "mcp-token")
     }
 
     func loadConfiguration() throws -> MCPConfiguration {
@@ -34,7 +30,8 @@ nonisolated final class KeychainMCPConfigurationStore: MCPConfigurationStore {
         let port = storedPort > 0 && storedPort <= Int(UInt16.max)
             ? UInt16(storedPort)
             : MCPConfiguration.default.port
-        return MCPConfiguration(isEnabled: defaults.bool(forKey: enabledKey), port: port)
+        let isEnabled = defaults.object(forKey: enabledKey) as? Bool ?? MCPConfiguration.default.isEnabled
+        return MCPConfiguration(isEnabled: isEnabled, port: port)
     }
 
     func saveConfiguration(_ configuration: MCPConfiguration) throws {

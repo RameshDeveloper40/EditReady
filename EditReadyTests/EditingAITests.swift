@@ -136,6 +136,28 @@ struct FillerDetectionTests {
         let fillers = DetectFillerWordsUseCase().execute(words: words)
         #expect(fillers.map(\.text) == ["Um,", "LIKE"])
     }
+
+    @Test func detectsHesitationSounds() {
+        let words = [
+            TranscriptWord(text: "hmm", sourceRange: TimeRange(start: 0, duration: 1)),
+            TranscriptWord(text: "so", sourceRange: TimeRange(start: 1, duration: 1)),
+            TranscriptWord(text: "Mhm.", sourceRange: TimeRange(start: 2, duration: 1))
+        ]
+        let fillers = DetectFillerWordsUseCase().execute(words: words)
+        #expect(fillers.map(\.text) == ["hmm", "Mhm."])
+    }
+
+    @Test func detectsRepeatedWords() {
+        let words = [
+            TranscriptWord(text: "I", sourceRange: TimeRange(start: 0, duration: 1)),
+            TranscriptWord(text: "I", sourceRange: TimeRange(start: 1, duration: 1)),
+            TranscriptWord(text: "think", sourceRange: TimeRange(start: 2, duration: 1)),
+            TranscriptWord(text: "the", sourceRange: TimeRange(start: 3, duration: 1)),
+            TranscriptWord(text: "the", sourceRange: TimeRange(start: 4, duration: 1))
+        ]
+        let fillers = DetectFillerWordsUseCase().execute(words: words)
+        #expect(fillers.map(\.text) == ["I", "the"])
+    }
 }
 
 @Suite("EDL generation")

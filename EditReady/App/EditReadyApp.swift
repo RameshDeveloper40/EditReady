@@ -16,7 +16,8 @@ struct EditReadyApp: App {
                 viewModel: composition.editorViewModel,
                 agentViewModel: composition.agentChatViewModel,
                 agentBridge: composition.agentBridge,
-                mcpService: composition.mcpService
+                mcpService: composition.mcpService,
+                logExporting: composition.logExporting
             )
         }
         .modelContainer(composition.modelContainer)

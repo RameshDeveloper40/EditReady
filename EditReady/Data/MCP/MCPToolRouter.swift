@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 @MainActor
 struct MCPToolRouter {
@@ -6,6 +7,8 @@ struct MCPToolRouter {
     static let serverVersion = "1.0"
     static let defaultProtocolVersion = "2025-03-26"
     static let supportedProtocolVersions = ["2025-03-26", "2024-11-05"]
+
+    private static let logger = Logger(subsystem: "EditReady", category: "MCP")
 
     private let editor: any AgentEditorActions
     private let token: String
@@ -115,11 +118,13 @@ struct MCPToolRouter {
         }
         let arguments = parameters["arguments"]?.objectValue ?? [:]
         guard let result = await perform(tool: toolName, arguments: arguments) else {
+            Self.logger.error("Unknown MCP tool: \(toolName, privacy: .public)")
             return .failure(
                 id: request.id,
                 error: JSONRPCError(code: -32602, message: "Unknown tool: \(toolName)")
             )
         }
+        Self.logger.info("MCP tool \(toolName, privacy: .public) ran, error: \(result.isError)")
         guard let encoded = try? jsonValue(of: result) else {
             return .failure(id: request.id, error: .invalidParams)
         }
@@ -163,6 +168,157 @@ struct MCPToolRouter {
             return describe(editor.setCaptionsVisible(false), tool: name)
         case "transcribe_selected_asset":
             return describe(await editor.transcribeSelectedAsset(), tool: name)
+        case "seek_playhead":
+            guard let seconds = arguments["seconds"]?.doubleValue, seconds >= 0 else {
+                return .text("The seconds argument must be zero or more.", isError: true)
+            }
+            return describe(editor.seekPlayhead(seconds: seconds), tool: name)
+        case "split_at_time":
+            guard let seconds = arguments["seconds"]?.doubleValue, seconds >= 0 else {
+                return .text("The seconds argument must be zero or more.", isError: true)
+            }
+            return describe(await editor.splitAt(seconds: seconds), tool: name)
+        case "add_title":
+            guard let text = arguments["text"]?.stringValue,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .text("The text argument is required.", isError: true)
+            }
+            return describe(await editor.addTitle(text: text), tool: name)
+        case "select_clip":
+            guard let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The index argument must be 1 or more.", isError: true)
+            }
+            return describe(editor.selectClip(at: index), tool: name)
+        case "add_clip":
+            guard let mediaName = arguments["name"]?.stringValue, !mediaName.isEmpty else {
+                return .text("The name argument is required.", isError: true)
+            }
+            return describe(await editor.addClip(named: mediaName), tool: name)
+        case "add_audio":
+            guard let mediaName = arguments["name"]?.stringValue, !mediaName.isEmpty else {
+                return .text("The name argument is required.", isError: true)
+            }
+            return describe(await editor.addAudio(named: mediaName), tool: name)
+        case "set_title_text":
+            guard let text = arguments["text"]?.stringValue,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .text("The text argument is required.", isError: true)
+            }
+            return describe(await editor.setTitleText(text: text), tool: name)
+        case "set_title_color":
+            guard let rawColor = arguments["color"]?.stringValue,
+                  let color = TitleColor(rawValue: rawColor.lowercased()) else {
+                return .text("The color must be one of: white, black, red, orange, yellow, green, blue, purple, pink.", isError: true)
+            }
+            return describe(await editor.setTitleColor(named: color), tool: name)
+        case "set_title_style":
+            guard let rawStyle = arguments["style"]?.stringValue,
+                  let style = MotionGraphicsStyle.allCases.first(where: {
+                      $0.rawValue.lowercased() == rawStyle.lowercased()
+                  }) else {
+                return .text("The style must be one of: lowerThird, title, dataCard.", isError: true)
+            }
+            return describe(await editor.setTitleStyle(style: style), tool: name)
+        case "set_clip_exposure":
+            guard let value = arguments["value"]?.doubleValue else {
+                return .text("The value argument is required.", isError: true)
+            }
+            return describe(await editor.setClipExposure(value: value), tool: name)
+        case "set_clip_contrast":
+            guard let value = arguments["value"]?.doubleValue else {
+                return .text("The value argument is required.", isError: true)
+            }
+            return describe(await editor.setClipContrast(value: value), tool: name)
+        case "set_clip_saturation":
+            guard let value = arguments["value"]?.doubleValue else {
+                return .text("The value argument is required.", isError: true)
+            }
+            return describe(await editor.setClipSaturation(value: value), tool: name)
+        case "set_clip_temperature":
+            guard let value = arguments["value"]?.doubleValue else {
+                return .text("The value argument is required.", isError: true)
+            }
+            return describe(await editor.setClipTemperature(value: value), tool: name)
+        case "reset_clip_color":
+            return describe(await editor.resetClipColor(), tool: name)
+        case "mark_in":
+            return describe(await editor.markIn(), tool: name)
+        case "mark_out":
+            return describe(await editor.markOut(), tool: name)
+        case "clear_range":
+            return describe(await editor.clearRange(), tool: name)
+        case "select_audio_clip":
+            guard let track = arguments["track"]?.intValue, track >= 1,
+                  let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The track and index arguments must be 1 or more.", isError: true)
+            }
+            return describe(editor.selectAudioClip(track: track, index: index), tool: name)
+        case "move_selected_audio_clip":
+            guard let seconds = arguments["seconds"]?.doubleValue else {
+                return .text("The seconds argument is required.", isError: true)
+            }
+            return describe(await editor.moveSelectedAudioClip(seconds: seconds), tool: name)
+        case "trim_selected_audio_clip":
+            guard let rawEdge = arguments["edge"]?.stringValue,
+                  let edge = [TimelineClipEdge.leading, .trailing].first(where: {
+                      String(describing: $0) == rawEdge
+                  }) else {
+                return .text("The edge must be leading or trailing.", isError: true)
+            }
+            guard let seconds = arguments["seconds"]?.doubleValue, seconds > 0, seconds <= 30 else {
+                return .text("The seconds argument must be more than 0 and at most 30.", isError: true)
+            }
+            return describe(await editor.trimSelectedAudioClip(edge: edge, seconds: seconds), tool: name)
+        case "create_audio_track":
+            return describe(await editor.createAudioTrack(), tool: name)
+        case "delete_audio_track":
+            guard let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The index argument must be 1 or more.", isError: true)
+            }
+            return describe(await editor.deleteAudioTrack(index: index), tool: name)
+        case "detect_scenes":
+            return describe(await editor.detectScenes(), tool: name)
+        case "match_color_to_clip":
+            guard let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The index argument must be 1 or more.", isError: true)
+            }
+            return describe(await editor.matchColorToClip(index: index), tool: name)
+        case "clean_up_speech":
+            let kind: SpeechCleanupKind?
+            if let rawKind = arguments["kind"]?.stringValue, rawKind.lowercased() != "all" {
+                guard let parsedKind = SpeechCleanupKind(rawValue: rawKind.lowercased()) else {
+                    return .text("The kind must be filler, pause, retake or all.", isError: true)
+                }
+                kind = parsedKind
+            } else {
+                kind = nil
+            }
+            let pacing: SpeechPacing
+            if let rawPace = arguments["pace"]?.stringValue {
+                guard let parsedPace = SpeechPacing(rawValue: rawPace.lowercased()) else {
+                    return .text("The pace must be natural, tight or relaxed.", isError: true)
+                }
+                pacing = parsedPace
+            } else {
+                pacing = .natural
+            }
+            return describe(await editor.cleanUpSpeech(kind: kind, pacing: pacing), tool: name)
+        case "select_media":
+            guard let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The index argument must be 1 or more.", isError: true)
+            }
+            return describe(editor.selectMedia(at: index), tool: name)
+        case "remove_media":
+            guard let mediaName = arguments["name"]?.stringValue, !mediaName.isEmpty else {
+                return .text("The name argument is required.", isError: true)
+            }
+            return describe(await editor.removeMedia(named: mediaName), tool: name)
+        case "delete_word":
+            guard let text = arguments["text"]?.stringValue,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .text("The text argument is required.", isError: true)
+            }
+            return describe(await editor.deleteWordMatching(text: text), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -314,7 +470,314 @@ struct MCPToolRouter {
                 name: "redo",
                 description: "Redo the last undone edit.",
                 inputSchema: schema()
+            ),
+            MCPTool(
+                name: "seek_playhead",
+                description: "Move the playhead to a time in seconds.",
+                inputSchema: schema(
+                    properties: [
+                        "seconds": .object([
+                            "type": .string("number"),
+                            "description": .string("Seconds from the start of the timeline.")
+                        ])
+                    ],
+                    required: ["seconds"]
+                )
+            ),
+            MCPTool(
+                name: "split_at_time",
+                description: "Move the playhead to a time and split the clip there.",
+                inputSchema: schema(
+                    properties: [
+                        "seconds": .object([
+                            "type": .string("number"),
+                            "description": .string("Seconds from the start of the timeline.")
+                        ])
+                    ],
+                    required: ["seconds"]
+                )
+            ),
+            MCPTool(
+                name: "add_title",
+                description: "Add a title with the given text at the playhead.",
+                inputSchema: schema(
+                    properties: [
+                        "text": .object([
+                            "type": .string("string"),
+                            "description": .string("The title text.")
+                        ])
+                    ],
+                    required: ["text"]
+                )
+            ),
+            MCPTool(
+                name: "select_clip",
+                description: "Select a clip by its 1-based position on the timeline.",
+                inputSchema: schema(
+                    properties: [
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based clip position on the timeline.")
+                        ])
+                    ],
+                    required: ["index"]
+                )
+            ),
+            MCPTool(
+                name: "add_clip",
+                description: "Add a video clip from the media pool at the playhead.",
+                inputSchema: schema(
+                    properties: [
+                        "name": .object([
+                            "type": .string("string"),
+                            "description": .string("Media item name or part of it.")
+                        ])
+                    ],
+                    required: ["name"]
+                )
+            ),
+            MCPTool(
+                name: "add_audio",
+                description: "Add an audio clip from the media pool at the playhead.",
+                inputSchema: schema(
+                    properties: [
+                        "name": .object([
+                            "type": .string("string"),
+                            "description": .string("Media item name or part of it.")
+                        ])
+                    ],
+                    required: ["name"]
+                )
+            ),
+            MCPTool(
+                name: "set_title_text",
+                description: "Change the text of the selected or latest title.",
+                inputSchema: schema(
+                    properties: [
+                        "text": .object([
+                            "type": .string("string"),
+                            "description": .string("The new title text.")
+                        ])
+                    ],
+                    required: ["text"]
+                )
+            ),
+            MCPTool(
+                name: "set_title_color",
+                description: "Change the text color of the selected or latest title.",
+                inputSchema: schema(
+                    properties: [
+                        "color": .object([
+                            "type": .string("string"),
+                            "description": .string("white, black, red, orange, yellow, green, blue, purple or pink.")
+                        ])
+                    ],
+                    required: ["color"]
+                )
+            ),
+            MCPTool(
+                name: "set_title_style",
+                description: "Change the style of the selected or latest title.",
+                inputSchema: schema(
+                    properties: [
+                        "style": .object([
+                            "type": .string("string"),
+                            "description": .string("lowerThird, title or dataCard.")
+                        ])
+                    ],
+                    required: ["style"]
+                )
+            ),
+            colorTool(
+                name: "set_clip_exposure",
+                description: "Set the exposure of the selected clip (-2 to 2)."
+            ),
+            colorTool(
+                name: "set_clip_contrast",
+                description: "Set the contrast of the selected clip (0 to 2)."
+            ),
+            colorTool(
+                name: "set_clip_saturation",
+                description: "Set the saturation of the selected clip (0 to 2)."
+            ),
+            colorTool(
+                name: "set_clip_temperature",
+                description: "Set the temperature of the selected clip (-100 to 100)."
+            ),
+            MCPTool(
+                name: "reset_clip_color",
+                description: "Reset the color correction of the selected clip.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "mark_in",
+                description: "Mark the in point of the export range at the playhead.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "mark_out",
+                description: "Mark the out point of the export range at the playhead.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "clear_range",
+                description: "Clear the export range.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "select_audio_clip",
+                description: "Select an audio clip by 1-based track and position.",
+                inputSchema: schema(
+                    properties: [
+                        "track": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based audio track number.")
+                        ]),
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based clip position on the track.")
+                        ])
+                    ],
+                    required: ["track", "index"]
+                )
+            ),
+            MCPTool(
+                name: "move_selected_audio_clip",
+                description: "Move the selected audio clip by a number of seconds.",
+                inputSchema: schema(
+                    properties: [
+                        "seconds": .object([
+                            "type": .string("number"),
+                            "description": .string("Offset in seconds; may be negative.")
+                        ])
+                    ],
+                    required: ["seconds"]
+                )
+            ),
+            MCPTool(
+                name: "trim_selected_audio_clip",
+                description: "Trim the selected audio clip from an edge.",
+                inputSchema: schema(
+                    properties: [
+                        "edge": .object([
+                            "type": .string("string"),
+                            "description": .string("leading or trailing.")
+                        ]),
+                        "seconds": .object([
+                            "type": .string("number"),
+                            "description": .string("Seconds to trim, more than 0 and at most 30.")
+                        ])
+                    ],
+                    required: ["edge", "seconds"]
+                )
+            ),
+            MCPTool(
+                name: "create_audio_track",
+                description: "Add an audio track to the timeline.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "delete_audio_track",
+                description: "Delete an empty audio track by 1-based index.",
+                inputSchema: schema(
+                    properties: [
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based audio track number.")
+                        ])
+                    ],
+                    required: ["index"]
+                )
+            ),
+            MCPTool(
+                name: "detect_scenes",
+                description: "Detect scene changes in the selected clip and split it.",
+                inputSchema: schema()
+            ),
+            MCPTool(
+                name: "match_color_to_clip",
+                description: "Recolor the selected clip to match the look of another clip.",
+                inputSchema: schema(
+                    properties: [
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based position of the reference clip.")
+                        ])
+                    ],
+                    required: ["index"]
+                )
+            ),
+            MCPTool(
+                name: "clean_up_speech",
+                description: "Cut fillers, long pauses or retakes using the transcript.",
+                inputSchema: schema(
+                    properties: [
+                        "kind": .object([
+                            "type": .string("string"),
+                            "description": .string("filler, pause, retake or all. Defaults to all.")
+                        ]),
+                        "pace": .object([
+                            "type": .string("string"),
+                            "description": .string("natural, tight or relaxed. Defaults to natural.")
+                        ])
+                    ]
+                )
+            ),
+            MCPTool(
+                name: "select_media",
+                description: "Select a media pool item by 1-based index.",
+                inputSchema: schema(
+                    properties: [
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based media pool position.")
+                        ])
+                    ],
+                    required: ["index"]
+                )
+            ),
+            MCPTool(
+                name: "remove_media",
+                description: "Remove a media item from the project by name.",
+                inputSchema: schema(
+                    properties: [
+                        "name": .object([
+                            "type": .string("string"),
+                            "description": .string("Media item name or part of it.")
+                        ])
+                    ],
+                    required: ["name"]
+                )
+            ),
+            MCPTool(
+                name: "delete_word",
+                description: "Cut every occurrence of a word from the transcript and timeline.",
+                inputSchema: schema(
+                    properties: [
+                        "text": .object([
+                            "type": .string("string"),
+                            "description": .string("The word to cut.")
+                        ])
+                    ],
+                    required: ["text"]
+                )
             )
         ]
+    }
+
+    private static func colorTool(name: String, description: String) -> MCPTool {
+        MCPTool(
+            name: name,
+            description: description,
+            inputSchema: schema(
+                properties: [
+                    "value": .object([
+                        "type": .string("number"),
+                        "description": .string("The correction value.")
+                    ])
+                ],
+                required: ["value"]
+            )
+        )
     }
 }

@@ -3,6 +3,210 @@ import Foundation
 extension EditorViewModel: AgentEditorActions {}
 
 extension EditorViewModel {
+    func seekPlayhead(seconds: Double) -> AgentActionOutcome {
+        guard seconds >= 0, seconds <= timeline.duration else {
+            return .skipped("The playhead can only move between 0s and \(timeline.duration)s.")
+        }
+        seek(to: seconds)
+        return .performed
+    }
+
+    func splitAt(seconds: Double) async -> AgentActionOutcome {
+        guard seconds >= 0, seconds <= timeline.duration else {
+            return .skipped("There is nothing at \(seconds)s to split.")
+        }
+        seek(to: seconds)
+        return await splitAtPlayhead()
+    }
+
+    func selectClip(at index: Int) -> AgentActionOutcome {
+        guard index >= 1, index <= timeline.clips.count else {
+            return .skipped("There is no clip at position \(index).")
+        }
+        selectClip(id: timeline.clips[index - 1].id)
+        return .performed
+    }
+
+    func selectMedia(at index: Int) -> AgentActionOutcome {
+        guard index >= 1, index <= assets.count else {
+            return .skipped("There is no media at position \(index).")
+        }
+        selectAsset(assets[index - 1])
+        return .performed
+    }
+
+    func removeMedia(named name: String) async -> AgentActionOutcome {
+        let matches = assets.filter { $0.name.localizedCaseInsensitiveContains(name) }
+        let exactMatches = matches.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        guard let asset = exactMatches.first ?? (matches.count == 1 ? matches.first : nil) else {
+            return matches.isEmpty
+                ? .skipped("No media named \"\(name)\" in the project.")
+                : .skipped("Several media match \"\(name)\". Be more specific.")
+        }
+        guard !isAssetInUse(asset) else {
+            return .skipped("Remove \(asset.name) from the timeline first.")
+        }
+        await removeAsset(asset)
+        return .performed
+    }
+
+    func addClip(named name: String) async -> AgentActionOutcome {
+        guard let asset = assets.first(where: {
+            $0.kind == .video && $0.name.localizedCaseInsensitiveContains(name)
+        }) else {
+            return .skipped("No video named \"\(name)\" in the project.")
+        }
+        recordHistory()
+        let clip = TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: asset.duration))
+        editTimeline { $0.insert(clip, at: playheadSeconds) }
+        await persistAndRefresh()
+        return .performed
+    }
+
+    func addAudio(named name: String) async -> AgentActionOutcome {
+        guard let asset = assets.first(where: {
+            $0.name.localizedCaseInsensitiveContains(name)
+        }) else {
+            return .skipped("No media named \"\(name)\" in the project.")
+        }
+        let videoEnd = timeline.clips.reduce(0.0) { $0 + $1.sourceRange.duration }
+        guard timeline.clips.isEmpty || playheadSeconds < videoEnd else {
+            return .skipped("The playhead is past the end of the video.")
+        }
+        guard let trackIndex = firstAvailableAudioTrackIndex(at: playheadSeconds) else {
+            return .skipped("Every audio track is occupied at the playhead.")
+        }
+        let duration = timeline.clips.isEmpty
+            ? asset.duration
+            : min(asset.duration, videoEnd - playheadSeconds)
+        let audioClip = TimelineAudioClip(
+            assetID: asset.id,
+            sourceRange: TimeRange(start: 0, duration: duration),
+            timelineStart: playheadSeconds
+        )
+        guard !timeline.overlapsAudioClip(audioClip, trackIndex: trackIndex) else {
+            return .skipped("That audio track is already occupied at the playhead.")
+        }
+        recordHistory()
+        editTimeline { $0.appendAudioClip(audioClip, trackIndex: trackIndex) }
+        await persistAndRefresh()
+        return .performed
+    }
+
+    func setClipExposure(value: Double) async -> AgentActionOutcome {
+        await applyColorChange { $0.exposure = value }
+    }
+
+    func setClipContrast(value: Double) async -> AgentActionOutcome {
+        await applyColorChange { $0.contrast = value }
+    }
+
+    func setClipSaturation(value: Double) async -> AgentActionOutcome {
+        await applyColorChange { $0.saturation = value }
+    }
+
+    func setClipTemperature(value: Double) async -> AgentActionOutcome {
+        await applyColorChange { $0.temperature = value }
+    }
+
+    func resetClipColor() async -> AgentActionOutcome {
+        guard let selectedClipID else {
+            return .skipped("Select a clip first.")
+        }
+        await resetColorCorrection(forClipID: selectedClipID)
+        return .performed
+    }
+
+    func markIn() async -> AgentActionOutcome {
+        await markInAtPlayhead()
+        return .performed
+    }
+
+    func markOut() async -> AgentActionOutcome {
+        await markOutAtPlayhead()
+        return .performed
+    }
+
+    func clearRange() async -> AgentActionOutcome {
+        await clearExportRange()
+        return .performed
+    }
+
+    func selectAudioClip(track: Int, index: Int) -> AgentActionOutcome {
+        let trackIndex = track - 1
+        let clipIndex = index - 1
+        guard timeline.audioTracks.indices.contains(trackIndex),
+              timeline.audioTracks[trackIndex].indices.contains(clipIndex) else {
+            return .skipped("There is no audio clip at track \(track), position \(index).")
+        }
+        selectAudioClip(id: timeline.audioTracks[trackIndex][clipIndex].id)
+        return .performed
+    }
+
+    func moveSelectedAudioClip(seconds: Double) async -> AgentActionOutcome {
+        guard let selectedAudioClipID,
+              let clip = timeline.audioClip(id: selectedAudioClipID) else {
+            return .skipped("Select an audio clip first.")
+        }
+        let target = max(0, clip.timelineStart + seconds)
+        guard abs(target - clip.timelineStart) > 0.001 else {
+            return .skipped("The audio clip is already at that position.")
+        }
+        guard canMoveAudioClip(id: selectedAudioClipID, toTimelineStart: target) else {
+            return .skipped("Audio clips cannot overlap on the same track.")
+        }
+        await moveAudioClip(id: selectedAudioClipID, toTimelineStart: target)
+        return .performed
+    }
+
+    func trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double) async -> AgentActionOutcome {
+        guard let selectedAudioClipID else {
+            return .skipped("Select an audio clip first.")
+        }
+        let beforeTrim = timeline.audioClip(id: selectedAudioClipID)?.sourceRange
+        trimAudioClip(id: selectedAudioClipID, edge: edge, by: edge == .leading ? seconds : -seconds)
+        await commitTrim()
+        let afterTrim = timeline.audioClip(id: selectedAudioClipID)?.sourceRange
+        return afterTrim == beforeTrim
+            ? .skipped("The audio clip cannot be trimmed further in that direction.")
+            : .performed
+    }
+
+    func createAudioTrack() async -> AgentActionOutcome {
+        await addAudioTrack()
+        return .performed
+    }
+
+    func deleteAudioTrack(index: Int) async -> AgentActionOutcome {
+        let trackIndex = index - 1
+        guard timeline.audioTracks.indices.contains(trackIndex) else {
+            return .skipped("There is no audio track \(index).")
+        }
+        guard timeline.audioTracks.count > 1 else {
+            return .skipped("The timeline needs at least one audio track.")
+        }
+        guard timeline.audioTracks[trackIndex].isEmpty else {
+            return .skipped("Delete the clips on this audio track first.")
+        }
+        await removeAudioTrack(at: trackIndex)
+        return .performed
+    }
+
+    func detectScenes() async -> AgentActionOutcome {
+        await detectScenesForSelectedClip()
+    }
+
+    private func applyColorChange(_ change: (inout ColorCorrection) -> Void) async -> AgentActionOutcome {
+        guard let selectedClipID else {
+            return .skipped("Select a clip first.")
+        }
+        var correction = selectedClipCorrection
+        change(&correction)
+        adjustColorCorrection(correction, forClipID: selectedClipID)
+        await commitColorCorrection()
+        return .performed
+    }
+
     func timelineDescription() -> String {
         DescribeTimelineUseCase().execute(timeline: timeline, captions: captionCues)
     }

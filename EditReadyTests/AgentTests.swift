@@ -9,9 +9,11 @@ private struct StubAgentSettingsFailure: LocalizedError {
 @MainActor
 private final class StubAgentEditorActions: AgentEditorActions {
     var executedCommands: [String] = []
+    var skippedReasons: [String: String] = [:]
 
     private func record(_ name: String) -> AgentActionOutcome {
         executedCommands.append(name)
+        if let reason = skippedReasons[name] { return .skipped(reason) }
         return .performed
     }
 
@@ -35,6 +37,34 @@ private final class StubAgentEditorActions: AgentEditorActions {
     }
 
     func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
+    func seekPlayhead(seconds: Double) -> AgentActionOutcome { record("seek-\(seconds)") }
+    func splitAt(seconds: Double) async -> AgentActionOutcome { record("splitAt-\(seconds)") }
+    func addTitle(text: String) async -> AgentActionOutcome { record("title-\(text)") }
+    func selectClip(at index: Int) -> AgentActionOutcome { record("select-\(index)") }
+    func addClip(named name: String) async -> AgentActionOutcome { record("clip-\(name)") }
+    func addAudio(named name: String) async -> AgentActionOutcome { record("audio-\(name)") }
+    func setTitleText(text: String) async -> AgentActionOutcome { record("titleText-\(text)") }
+    func setTitleColor(named color: TitleColor) async -> AgentActionOutcome { record("titleColor-\(color.rawValue)") }
+    func setTitleStyle(style: MotionGraphicsStyle) async -> AgentActionOutcome { record("titleStyle-\(style.rawValue)") }
+    func setClipExposure(value: Double) async -> AgentActionOutcome { record("exposure-\(value)") }
+    func setClipContrast(value: Double) async -> AgentActionOutcome { record("contrast-\(value)") }
+    func setClipSaturation(value: Double) async -> AgentActionOutcome { record("saturation-\(value)") }
+    func setClipTemperature(value: Double) async -> AgentActionOutcome { record("temperature-\(value)") }
+    func resetClipColor() async -> AgentActionOutcome { record("resetColor") }
+    func markIn() async -> AgentActionOutcome { record("markIn") }
+    func markOut() async -> AgentActionOutcome { record("markOut") }
+    func clearRange() async -> AgentActionOutcome { record("clearRange") }
+    func selectAudioClip(track: Int, index: Int) -> AgentActionOutcome { record("selectAudio-\(track)-\(index)") }
+    func moveSelectedAudioClip(seconds: Double) async -> AgentActionOutcome { record("moveAudio-\(seconds)") }
+    func trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double) async -> AgentActionOutcome { record("trimAudio-\(edge)-\(seconds)") }
+    func createAudioTrack() async -> AgentActionOutcome { record("createAudioTrack") }
+    func deleteAudioTrack(index: Int) async -> AgentActionOutcome { record("deleteAudioTrack-\(index)") }
+    func detectScenes() async -> AgentActionOutcome { record("detectScenes") }
+    func matchColorToClip(index: Int) async -> AgentActionOutcome { record("matchColor-\(index)") }
+    func cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")-\(pacing.rawValue)") }
+    func selectMedia(at index: Int) -> AgentActionOutcome { record("selectMedia-\(index)") }
+    func removeMedia(named name: String) async -> AgentActionOutcome { record("removeMedia-\(name)") }
+    func deleteWordMatching(text: String) async -> AgentActionOutcome { record("deleteWord-\(text)") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -106,6 +136,30 @@ final class StubAgentInterpreterFactory: AgentCommandInterpreterFactory {
     }
 }
 
+actor SequenceAgentInterpreter: AgentCommandInterpreting {
+    private var outcomes: [StubAgentInterpreterOutcome]
+    private(set) var receivedPrompts: [String] = []
+
+    init(outcomes: [StubAgentInterpreterOutcome]) {
+        self.outcomes = outcomes
+    }
+
+    func interpret(prompt: String) async throws -> AgentPlan {
+        receivedPrompts.append(prompt)
+        guard !outcomes.isEmpty else {
+            throw UnsupportedAgentRequest()
+        }
+        switch outcomes.removeFirst() {
+        case .plan(let plan):
+            return plan
+        case .invalidPlan:
+            throw InvalidAgentPlanError.unknownCommand("explode")
+        case .requestFailure:
+            throw AgentInterpretationError.requestFailed(statusCode: 500, detail: nil)
+        }
+    }
+}
+
 @Suite("Model agent plan parsing")
 struct ModelAgentPlanParserTests {
     private let parser = ParseModelAgentPlanUseCase()
@@ -156,6 +210,161 @@ struct ModelAgentPlanParserTests {
         #expect(throws: InvalidAgentPlanError.unsafeTrimSeconds(0)) {
             try parser.execute(#"{"commands":[{"type":"trimSelectedTrailing","seconds":0}]}"#)
         }
+    }
+
+    @Test func parsesReplyWithoutCommands() throws {
+        let plan = try parser.execute(#"{"commands":[],"reply":"Hi! Tell me what to edit."}"#)
+
+        #expect(plan.commands.isEmpty)
+        #expect(plan.reply == "Hi! Tell me what to edit.")
+    }
+
+    @Test func parsesPlayheadCommands() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"seekPlayhead","seconds":5},{"type":"splitAtTime","seconds":12.5}]}"#
+        )
+
+        #expect(plan.commands == [.seekPlayhead(seconds: 5), .splitAtTime(seconds: 12.5)])
+    }
+
+    @Test func parsesTitleAndClipSelection() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"addTitle","text":"Ramesh gadagoju"},{"type":"selectClip","index":2}]}"#
+        )
+
+        #expect(plan.commands == [.addTitle(text: "Ramesh gadagoju"), .selectClip(index: 2)])
+    }
+
+    @Test func parsesMediaAdditions() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"addClip","name":"Beach"},{"type":"addAudio","name":"Music"}]}"#
+        )
+
+        #expect(plan.commands == [.addClip(named: "Beach"), .addAudio(named: "Music")])
+    }
+
+    @Test func rejectsMediaAdditionWithoutName() {
+        #expect(throws: InvalidAgentPlanError.missingMediaName) {
+            try parser.execute(#"{"commands":[{"type":"addClip","name":"  "}]}"#)
+        }
+    }
+
+    @Test func parsesTitleEdits() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"setTitleText","text":"New"},{"type":"setTitleColor","color":"Red"},{"type":"setTitleStyle","style":"lowerThird"}]}"#
+        )
+
+        #expect(plan.commands == [
+            .setTitleText(text: "New"),
+            .setTitleColor(color: .red),
+            .setTitleStyle(style: .lowerThird)
+        ])
+    }
+
+    @Test func rejectsUnknownTitleEdits() {
+        #expect(throws: InvalidAgentPlanError.unknownTitleColor("teal")) {
+            try parser.execute(#"{"commands":[{"type":"setTitleColor","color":"teal"}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.unknownTitleStyle("cinematic")) {
+            try parser.execute(#"{"commands":[{"type":"setTitleStyle","style":"cinematic"}]}"#)
+        }
+    }
+
+    @Test func parsesColorAndRangeCommands() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"setClipExposure","value":0.5},{"type":"setClipContrast","value":1.2},{"type":"setClipSaturation","value":0.8},{"type":"setClipTemperature","value":25},{"type":"resetClipColor"},{"type":"markIn"},{"type":"markOut"},{"type":"clearRange"}]}"#
+        )
+
+        #expect(plan.commands == [
+            .setClipExposure(value: 0.5),
+            .setClipContrast(value: 1.2),
+            .setClipSaturation(value: 0.8),
+            .setClipTemperature(value: 25),
+            .resetClipColor,
+            .markIn,
+            .markOut,
+            .clearRange
+        ])
+    }
+
+    @Test func rejectsMissingAndOutOfRangeColorValues() {
+        #expect(throws: InvalidAgentPlanError.missingColorValue) {
+            try parser.execute(#"{"commands":[{"type":"setClipExposure"}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.outOfRangeColorValue(3)) {
+            try parser.execute(#"{"commands":[{"type":"setClipExposure","value":3}]}"#)
+        }
+    }
+
+    @Test func parsesAudioAndSceneCommands() throws {
+        let plan = try parser.execute(
+            #"{"commands":[{"type":"selectAudioClip","track":1,"index":2},{"type":"moveSelectedAudioClip","seconds":-1.5},{"type":"trimSelectedAudioClip","edge":"trailing","seconds":2},{"type":"createAudioTrack"},{"type":"deleteAudioTrack","index":2},{"type":"detectScenes"}]}"#
+        )
+
+        #expect(plan.commands == [
+            .selectAudioClip(track: 1, index: 2),
+            .moveSelectedAudioClip(seconds: -1.5),
+            .trimSelectedAudioClip(edge: .trailing, seconds: 2),
+            .createAudioTrack,
+            .deleteAudioTrack(index: 2),
+            .detectScenes
+        ])
+    }
+
+    @Test func rejectsBadAudioClipFields() {
+        #expect(throws: InvalidAgentPlanError.invalidNumber("track")) {
+            try parser.execute(#"{"commands":[{"type":"selectAudioClip","track":0,"index":1}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.unknownEdge("middle")) {
+            try parser.execute(#"{"commands":[{"type":"trimSelectedAudioClip","edge":"middle","seconds":1}]}"#)
+        }
+    }
+
+    @Test func parsesColorMatch() throws {
+        let plan = try parser.execute(#"{"commands":[{"type":"matchColorToClip","index":2}]}"#)
+
+        #expect(plan.commands == [.matchColorToClip(index: 2)])
+    }
+
+    @Test func parsesSpeechCleanupKinds() throws {
+        let all = try parser.execute(#"{"commands":[{"type":"cleanUpSpeech"}]}"#)
+        let retakes = try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","kind":"retake"}]}"#)
+
+        #expect(all.commands == [.cleanUpSpeech(kind: nil, pacing: .natural)])
+        #expect(retakes.commands == [.cleanUpSpeech(kind: .retake, pacing: .natural)])
+        let tight = try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","pace":"tight"}]}"#)
+        #expect(tight.commands == [.cleanUpSpeech(kind: nil, pacing: .tight)])
+        #expect(throws: InvalidAgentPlanError.unknownCleanupKind("noise")) {
+            try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","kind":"noise"}]}"#)
+        }
+        #expect(try parser.execute(#"{"commands":[{"type":"selectMedia","index":2}]}"#).commands == [.selectMedia(index: 2)])
+        #expect(try parser.execute(#"{"commands":[{"type":"removeMedia","name":"IMG_8925"}]}"#).commands == [.removeMedia(named: "IMG_8925")])
+        #expect(try parser.execute(#"{"commands":[{"type":"deleteWord","text":"um"}]}"#).commands == [.deleteWord(text: "um")])
+    }
+
+    @Test func rejectsPlayheadCommandWithoutSeconds() {
+        #expect(throws: InvalidAgentPlanError.missingTimeSeconds) {
+            try parser.execute(#"{"commands":[{"type":"seekPlayhead"}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.unsafeTimeSeconds(-1)) {
+            try parser.execute(#"{"commands":[{"type":"splitAtTime","seconds":-1}]}"#)
+        }
+    }
+
+    @Test func rejectsTitleWithoutTextAndBadClipIndex() {
+        #expect(throws: InvalidAgentPlanError.missingTitleText) {
+            try parser.execute(#"{"commands":[{"type":"addTitle","text":"  "}]}"#)
+        }
+        #expect(throws: InvalidAgentPlanError.invalidClipIndex(0)) {
+            try parser.execute(#"{"commands":[{"type":"selectClip","index":0}]}"#)
+        }
+    }
+
+    @Test func parsesReplyAlongsideCommands() throws {
+        let plan = try parser.execute(#"{"commands":[{"type":"undo"}],"reply":"Undid it."}"#)
+
+        #expect(plan.commands == [.undo])
+        #expect(plan.reply == "Undid it.")
     }
 
     @Test func rejectsNonJSON() {
@@ -380,6 +589,61 @@ struct AgentChatViewModelTests {
         #expect(viewModel.messages.last?.role == .assistant)
     }
 
+    @Test func inspectionRoundFeedsResultsIntoNextRound() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        let sequence = SequenceAgentInterpreter(outcomes: [
+            .plan(AgentPlan(commands: [.inspectTimeline], summary: "Read the timeline.")),
+            .plan(AgentPlan(commands: [.splitAtTime(seconds: 2)], summary: "Split at 2s."))
+        ])
+        factory.interpreter = sequence
+        let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: factory)
+
+        await viewModel.send("split the footage into slices")
+
+        let prompts = await sequence.receivedPrompts
+        #expect(prompts.count == 2)
+        #expect(prompts[1].contains("Timeline: stub."))
+        #expect(actions.executedCommands == ["splitAt-2.0"])
+    }
+
+    @Test func inspectionRoundStopsAfterEdits() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        let sequence = SequenceAgentInterpreter(outcomes: [
+            .plan(AgentPlan(commands: [.inspectTimeline], summary: "Read the timeline.")),
+            .plan(AgentPlan(commands: [.splitAtTime(seconds: 2)], summary: "Split at 2s.")),
+            .plan(AgentPlan(commands: [.undo], summary: "Undid it."))
+        ])
+        factory.interpreter = sequence
+        let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: factory)
+
+        await viewModel.send("split the footage")
+
+        let prompts = await sequence.receivedPrompts
+        #expect(prompts.count == 2)
+        #expect(actions.executedCommands == ["splitAt-2.0"])
+    }
+
+    @Test func skippedRoundLetsTheModelRecover() async {
+        let actions = StubAgentEditorActions()
+        actions.skippedReasons = ["fillers": "Transcribe media first."]
+        let factory = StubAgentInterpreterFactory()
+        let sequence = SequenceAgentInterpreter(outcomes: [
+            .plan(AgentPlan(commands: [.removeFillerWords], summary: "Removed filler words.")),
+            .plan(AgentPlan(commands: [.transcribeSelectedAsset, .removeFillerWords], summary: "Transcribed. Removed filler words."))
+        ])
+        factory.interpreter = sequence
+        let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: factory)
+
+        await viewModel.send("remove fillers")
+
+        let prompts = await sequence.receivedPrompts
+        #expect(prompts.count == 2)
+        #expect(prompts[1].contains("Transcribe media first."))
+        #expect(actions.executedCommands == ["fillers", "transcribe", "fillers"])
+    }
+
     @Test func manualModeProposesUntilApplied() async {
         let actions = StubAgentEditorActions()
         let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
@@ -438,6 +702,51 @@ struct AgentChatViewModelTests {
         viewModel.prompt = "Undo"
         await viewModel.send()
         #expect(actions.executedCommands == ["undo"])
+    }
+
+    @Test func modelReplyWithoutCommandsIsShownWithoutEditing() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(
+            outcome: .plan(
+                AgentPlan(commands: [], summary: "", reply: "Hello! Tell me what to edit.")
+            )
+        )
+        let viewModel = AgentChatViewModel(
+            editor: actions,
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.send("Hi")
+
+        #expect(actions.executedCommands.isEmpty)
+        #expect(viewModel.messages.last?.role == .assistant)
+        #expect(viewModel.messages.last?.text == "Hello! Tell me what to edit.")
+    }
+
+    @Test func modelReplyAccompaniesExecutedCommands() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(
+            outcome: .plan(
+                AgentPlan(commands: [.undo], summary: "Undid the last edit.", reply: "That was easy.")
+            )
+        )
+        let viewModel = AgentChatViewModel(
+            editor: actions,
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.send("undo please")
+
+        #expect(actions.executedCommands == ["undo"])
+        #expect(viewModel.messages.last?.text == "That was easy.")
     }
 
     @Test func modelInterpreterPlanIsApplied() async {
