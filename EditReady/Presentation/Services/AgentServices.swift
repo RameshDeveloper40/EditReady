@@ -91,6 +91,8 @@ enum AgentCommandRunner {
             return await editor.detectScenes()
         case .matchColorToClip(let index):
             return await editor.matchColorToClip(index: index)
+        case .cleanUpSpeech(let kind):
+            return await editor.cleanUpSpeech(kind: kind)
         }
     }
 }

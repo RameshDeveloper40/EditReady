@@ -18,6 +18,7 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
     case outOfRangeColorValue(Double)
     case unknownEdge(String)
     case invalidNumber(String)
+    case unknownCleanupKind(String)
 
     var errorDescription: String? {
         switch self {
@@ -55,6 +56,8 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
             return "The model suggested the unknown clip edge \(edge). Nothing was applied."
         case .invalidNumber(let key):
             return "The model suggested an invalid \(key) value. Nothing was applied."
+        case .unknownCleanupKind(let kind):
+            return "The model suggested the unknown cleanup kind \(kind). Nothing was applied."
         }
     }
 }
@@ -136,6 +139,8 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "detectScenes": return .detectScenes
         case "matchColorToClip":
             return .matchColorToClip(index: try positiveInt(from: raw, key: "index"))
+        case "cleanUpSpeech":
+            return .cleanUpSpeech(kind: try cleanupKind(from: raw))
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }
@@ -261,6 +266,16 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "trailing": return .trailing
         default: throw InvalidAgentPlanError.unknownEdge(rawEdge)
         }
+    }
+
+    private func cleanupKind(from raw: [String: Any]) throws -> SpeechCleanupKind? {
+        guard let rawKind = raw["kind"] as? String else { return nil }
+        let lowered = rawKind.lowercased()
+        if lowered == "all" { return nil }
+        guard let kind = SpeechCleanupKind(rawValue: lowered) else {
+            throw InvalidAgentPlanError.unknownCleanupKind(rawKind)
+        }
+        return kind
     }
 
     private static func extractJSONObject(from content: String) -> String? {

@@ -59,6 +59,7 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func deleteAudioTrack(index: Int) async -> AgentActionOutcome { record("deleteAudioTrack-\(index)") }
     func detectScenes() async -> AgentActionOutcome { record("detectScenes") }
     func matchColorToClip(index: Int) async -> AgentActionOutcome { record("matchColor-\(index)") }
+    func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -318,6 +319,17 @@ struct ModelAgentPlanParserTests {
         let plan = try parser.execute(#"{"commands":[{"type":"matchColorToClip","index":2}]}"#)
 
         #expect(plan.commands == [.matchColorToClip(index: 2)])
+    }
+
+    @Test func parsesSpeechCleanupKinds() throws {
+        let all = try parser.execute(#"{"commands":[{"type":"cleanUpSpeech"}]}"#)
+        let retakes = try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","kind":"retake"}]}"#)
+
+        #expect(all.commands == [.cleanUpSpeech(kind: nil)])
+        #expect(retakes.commands == [.cleanUpSpeech(kind: .retake)])
+        #expect(throws: InvalidAgentPlanError.unknownCleanupKind("noise")) {
+            try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","kind":"noise"}]}"#)
+        }
     }
 
     @Test func rejectsPlayheadCommandWithoutSeconds() {

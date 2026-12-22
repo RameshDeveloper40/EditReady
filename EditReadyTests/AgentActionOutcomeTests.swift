@@ -341,6 +341,32 @@ struct AgentActionReportTests {
         viewModel.tearDown()
     }
 
+    @Test func realEditorCleansUpSpeechByKind() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 8, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: 8))]
+        )
+        harness.transcriptRepository.transcripts = [
+            asset.id: [
+                TranscriptWord(text: "One", sourceRange: TimeRange(start: 0, duration: 1)),
+                TranscriptWord(text: "um", sourceRange: TimeRange(start: 1.2, duration: 0.3)),
+                TranscriptWord(text: "Two", sourceRange: TimeRange(start: 5, duration: 1))
+            ]
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        viewModel.selectAsset(asset)
+
+        let fillers = await viewModel.cleanUpSpeech(kind: .filler)
+        let retakes = await viewModel.cleanUpSpeech(kind: .retake)
+
+        #expect(fillers == .performed)
+        #expect(retakes == .skipped("Nothing of that kind to clean."))
+        viewModel.tearDown()
+    }
+
     @Test func realEditorAddsTitleWithText() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()

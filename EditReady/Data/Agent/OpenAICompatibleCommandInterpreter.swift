@@ -35,7 +35,7 @@ nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting 
     setClipExposure, setClipContrast, setClipSaturation, setClipTemperature, resetClipColor, \
     markIn, markOut, clearRange, \
     selectAudioClip, moveSelectedAudioClip, trimSelectedAudioClip, createAudioTrack, deleteAudioTrack, detectScenes, \
-    matchColorToClip. \
+    matchColorToClip, cleanUpSpeech. \
     trimSelectedLeading and trimSelectedTrailing require a positive "seconds" number of at most 30. \
     seekPlayhead and splitAtTime require a non-negative "seconds" number. \
     addTitle requires "text". selectClip requires a 1-based "index". \
@@ -48,6 +48,7 @@ nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting 
     trimSelectedAudioClip requires "edge" (leading or trailing) and positive "seconds" up to 30; deleteAudioTrack requires 1-based "index"; \
     createAudioTrack and detectScenes take no fields. \
     matchColorToClip requires a 1-based "index" of the reference clip and recolors the selected clip to match it. \
+    cleanUpSpeech optionally takes "kind" (filler, pause, retake or all) and cuts those parts using the transcript. \
     For multi-step edits, list several commands in order: seekPlayhead then splitAtTime repeats as needed. \
     Use only the listed commands and never invent fields.
     """

@@ -37,6 +37,7 @@ protocol AgentEditorActions {
     func deleteAudioTrack(index: Int) async -> AgentActionOutcome
     func detectScenes() async -> AgentActionOutcome
     func matchColorToClip(index: Int) async -> AgentActionOutcome
+    func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome
     func importMedia(from urls: [URL]) async -> [MediaAsset]
     func timelineDescription() -> String
     func mediaDescription() -> String

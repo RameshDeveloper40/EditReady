@@ -278,6 +278,17 @@ struct MCPToolRouter {
                 return .text("The index argument must be 1 or more.", isError: true)
             }
             return describe(await editor.matchColorToClip(index: index), tool: name)
+        case "clean_up_speech":
+            let kind: SpeechCleanupKind?
+            if let rawKind = arguments["kind"]?.stringValue, rawKind.lowercased() != "all" {
+                guard let parsedKind = SpeechCleanupKind(rawValue: rawKind.lowercased()) else {
+                    return .text("The kind must be filler, pause, retake or all.", isError: true)
+                }
+                kind = parsedKind
+            } else {
+                kind = nil
+            }
+            return describe(await editor.cleanUpSpeech(kind: kind), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -664,6 +675,18 @@ struct MCPToolRouter {
                         ])
                     ],
                     required: ["index"]
+                )
+            ),
+            MCPTool(
+                name: "clean_up_speech",
+                description: "Cut fillers, long pauses or retakes using the transcript.",
+                inputSchema: schema(
+                    properties: [
+                        "kind": .object([
+                            "type": .string("string"),
+                            "description": .string("filler, pause, retake or all. Defaults to all.")
+                        ])
+                    ]
                 )
             )
         ]

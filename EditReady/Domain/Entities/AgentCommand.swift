@@ -40,6 +40,7 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case deleteAudioTrack(index: Int)
     case detectScenes
     case matchColorToClip(index: Int)
+    case cleanUpSpeech(kind: SpeechCleanupKind?)
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -80,7 +81,8 @@ extension AgentCommand {
              .setClipExposure, .setClipContrast, .setClipSaturation, .setClipTemperature,
              .resetClipColor, .markIn, .markOut, .clearRange,
              .selectAudioClip, .moveSelectedAudioClip, .trimSelectedAudioClip,
-             .createAudioTrack, .deleteAudioTrack, .detectScenes, .matchColorToClip:
+             .createAudioTrack, .deleteAudioTrack, .detectScenes, .matchColorToClip,
+             .cleanUpSpeech:
             return .editing
         case .showCaptions, .hideCaptions:
             return .captions
@@ -132,6 +134,7 @@ extension AgentCommand {
         case .deleteAudioTrack: return "deleteAudioTrack"
         case .detectScenes: return "detectScenes"
         case .matchColorToClip: return "matchColorToClip"
+        case .cleanUpSpeech: return "cleanUpSpeech"
         }
     }
 }
@@ -149,7 +152,7 @@ nonisolated struct AgentPlan: Equatable, Sendable {
 }
 
 nonisolated enum AgentCapabilities {
-    static let reply = "I can't do that yet. I can: inspect the timeline, media or transcript, remove filler words, split at the playhead or at a time, seek the playhead, add a title, select a clip, delete, move or trim the selected clip, turn captions on or off, transcribe the selected media, undo and redo."
+    static let reply = "I can't do that yet. I can: inspect the timeline, media or transcript, remove filler words, clean up pauses and retakes, split at the playhead or at a time, seek the playhead, add clips, audio and titles, edit titles, adjust clip color, select clips, delete, move or trim clips, turn captions on or off, transcribe the selected media, undo and redo."
 }
 
 nonisolated struct UnsupportedAgentRequest: LocalizedError {
@@ -271,6 +274,7 @@ nonisolated enum AgentCommandSummary {
             case .deleteAudioTrack(let index): return "Deleted audio track \(index)."
             case .detectScenes: return "Detected scenes and split the clip."
             case .matchColorToClip(let index): return "Matched the color to clip \(index)."
+            case .cleanUpSpeech(let kind): return "Cleaned up \(kind?.title.lowercased() ?? "speech")."
             }
         }
         .joined(separator: " ")
