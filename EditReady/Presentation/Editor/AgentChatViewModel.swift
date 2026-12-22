@@ -412,7 +412,9 @@ final class AgentChatViewModel {
             case .performed:
                 report.performedCommands.append(command)
             case .skipped(let reason):
-                report.skippedReasons.append(reason)
+                if !report.skippedReasons.contains(reason) {
+                    report.skippedReasons.append(reason)
+                }
             case .answered(let text):
                 report.answers.append("\(command.toolName): \(text)")
             }

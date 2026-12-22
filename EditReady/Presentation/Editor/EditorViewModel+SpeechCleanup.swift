@@ -11,7 +11,11 @@ extension EditorViewModel {
             presentNotice("Transcribe media first.")
             return nil
         }
-        let plan = PlanSpeechCleanupUseCase().execute(words: words, pacing: pacing)
+        let plan = PlanSpeechCleanupUseCase().execute(
+            words: words,
+            pacing: pacing,
+            assetDuration: assets.first { $0.id == transcriptAssetID }?.duration
+        )
         guard !plan.isEmpty else {
             presentNotice("No filler words, long pauses or retakes found.")
             return nil

@@ -88,12 +88,52 @@ nonisolated struct PlanSpeechCleanupUseCase {
     var retakePhraseLength = 3
     var retakeSearchWindow = 20
 
-    func execute(words: [TranscriptWord], pacing: SpeechPacing = .natural) -> SpeechCleanupPlan {
+    func execute(
+        words: [TranscriptWord],
+        pacing: SpeechPacing = .natural,
+        assetDuration: Double? = nil
+    ) -> SpeechCleanupPlan {
         let ordered = words.sorted { $0.sourceRange.start < $1.sourceRange.start }
         var items = fillerItems(in: ordered)
         items += pauseItems(in: ordered, pacing: pacing)
+        items += edgePauseItems(in: ordered, pacing: pacing, assetDuration: assetDuration)
         items += retakeItems(in: ordered)
         return SpeechCleanupPlan(items: deduplicated(items))
+    }
+
+    private func edgePauseItems(
+        in words: [TranscriptWord],
+        pacing: SpeechPacing,
+        assetDuration: Double?
+    ) -> [SpeechCleanupItem] {
+        guard let first = words.first, let last = words.last else { return [] }
+        var items: [SpeechCleanupItem] = []
+        let leadingSilence = first.sourceRange.start
+        if leadingSilence > pacing.pauseThreshold + pacing.keptPause {
+            items.append(
+                SpeechCleanupItem(
+                    kind: .pause,
+                    range: TimeRange(start: 0, duration: leadingSilence - pacing.keptPause),
+                    label: String(format: "%.1fs leading silence", leadingSilence)
+                )
+            )
+        }
+        if let assetDuration {
+            let trailingSilence = assetDuration - last.sourceRange.end
+            if trailingSilence > pacing.pauseThreshold + pacing.keptPause {
+                items.append(
+                    SpeechCleanupItem(
+                        kind: .pause,
+                        range: TimeRange(
+                            start: last.sourceRange.end + pacing.keptPause,
+                            duration: trailingSilence - pacing.keptPause
+                        ),
+                        label: String(format: "%.1fs trailing silence", trailingSilence)
+                    )
+                )
+            }
+        }
+        return items
     }
 
     private func fillerItems(in words: [TranscriptWord]) -> [SpeechCleanupItem] {

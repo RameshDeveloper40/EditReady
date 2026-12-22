@@ -724,17 +724,34 @@ final class EditorViewModel {
         if let transcriptAssetID {
             return .asset(transcriptAssetID)
         }
-        guard let asset = cleanupTargetAsset() else {
-            return .unavailable("Select a media item first.")
+        if let asset = cleanupTargetAsset() {
+            if transcripts[asset.id] != nil {
+                transcriptAssetID = asset.id
+                return .asset(asset.id)
+            }
+            switch await transcribe(asset) {
+            case .performed:
+                return transcriptAssetID.map { .asset($0) } ?? .unavailable("Transcribe media first.")
+            case .skipped(let reason):
+                return .unavailable(reason)
+            case .answered:
+                return .unavailable("Transcribe media first.")
+            }
         }
-        switch await transcribe(asset) {
-        case .performed:
-            return transcriptAssetID.map { .asset($0) } ?? .unavailable("Transcribe media first.")
-        case .skipped(let reason):
-            return .unavailable(reason)
-        case .answered:
-            return .unavailable("Transcribe media first.")
+        if let existing = assetWithLoadedTranscript() {
+            transcriptAssetID = existing
+            return .asset(existing)
         }
+        return .unavailable("Select a media item first.")
+    }
+
+    private func assetWithLoadedTranscript() -> UUID? {
+        let timelineAssetIDs = Set(timeline.clips.map(\.assetID))
+        let candidates = assets.filter { transcripts[$0.id] != nil }
+        if let onTimeline = candidates.first(where: { timelineAssetIDs.contains($0.id) }) {
+            return onTimeline.id
+        }
+        return candidates.count == 1 ? candidates.first?.id : nil
     }
 
     private func cleanupTargetAsset() -> MediaAsset? {

@@ -34,6 +34,26 @@ struct SpeechCleanupPlanTests {
         #expect(pause?.label == "2.5s silence")
     }
 
+    @Test func planIncludesLeadingAndTrailingSilence() {
+        let plan = PlanSpeechCleanupUseCase().execute(
+            words: [word("hello", start: 2), word("there", start: 3)],
+            assetDuration: 10
+        )
+
+        let pauses = plan.items(of: .pause)
+        #expect(pauses.contains { $0.range.start == 0 })
+        #expect(pauses.contains { $0.range.end == 10 })
+    }
+
+    @Test func planOmitsEdgeSilenceWithinKeptPause() {
+        let plan = PlanSpeechCleanupUseCase().execute(
+            words: [word("hello", start: 0.1, duration: 9.4)],
+            assetDuration: 10
+        )
+
+        #expect(plan.items(of: .pause).isEmpty)
+    }
+
     @Test func tighterPacingCutsMoreOfThePause() {
         let words = [
             word("hello", start: 0, duration: 0.5),
@@ -199,6 +219,33 @@ struct SpeechCleanupEditorFlowTests {
         #expect(outcome == .performed)
         #expect(viewModel.transcriptWords.count == 3)
         #expect(viewModel.transcriptWords.contains { $0.sourceRange.start >= 5 })
+        viewModel.tearDown()
+    }
+
+    @Test func cleanupTargetsLoadedTranscriptWithoutSelection() async {
+        let harness = TestHarness()
+        harness.mediaLibrary.assets = [
+            MediaAsset(name: "A", duration: 10, kind: .video),
+            MediaAsset(name: "B", duration: 10, kind: .video)
+        ]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [
+                TimelineClip(
+                    assetID: harness.mediaLibrary.assets[0].id,
+                    sourceRange: TimeRange(start: 0, duration: 10)
+                )
+            ]
+        )
+        harness.transcriptRepository.transcripts = [
+            harness.mediaLibrary.assets[0].id: [word("um", start: 1), word("hello", start: 2)]
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+
+        let outcome = await viewModel.removeFillerWordsFromTranscript()
+
+        #expect(outcome == .performed)
+        #expect(viewModel.transcriptAssetID == harness.mediaLibrary.assets[0].id)
         viewModel.tearDown()
     }
 
