@@ -117,10 +117,11 @@ struct AppComposition {
             Logger(subsystem: "EditReady", category: "Persistence")
                 .error("Persistent store unavailable, using in-memory store: \(error.localizedDescription)")
             let fallback = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-            guard let container = try? ModelContainer(for: schema, configurations: [fallback]) else {
-                fatalError("Could not create ModelContainer: \(error)")
+            do {
+                return try ModelContainer(for: schema, configurations: [fallback])
+            } catch let fallbackError {
+                fatalError("Could not create ModelContainer: \(fallbackError)")
             }
-            return container
         }
     }
 }

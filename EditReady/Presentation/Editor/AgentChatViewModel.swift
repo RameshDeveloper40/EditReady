@@ -3,104 +3,12 @@ import Observation
 import OSLog
 
 @MainActor
-protocol AgentEditorActions {
-    func removeFillerWordsFromTranscript() async -> AgentActionOutcome
-    func splitAtPlayhead() async -> AgentActionOutcome
-    func deleteSelectedClip() async -> AgentActionOutcome
-    func moveSelectedClip(offset: Int) async -> AgentActionOutcome
-    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async -> AgentActionOutcome
-    func undo() async -> AgentActionOutcome
-    func redo() async -> AgentActionOutcome
-    func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome
-    func transcribeSelectedAsset() async -> AgentActionOutcome
-    func seekPlayhead(seconds: Double) -> AgentActionOutcome
-    func splitAt(seconds: Double) async -> AgentActionOutcome
-    func addTitle(text: String) async -> AgentActionOutcome
-    func selectClip(at index: Int) -> AgentActionOutcome
-    func addClip(named name: String) async -> AgentActionOutcome
-    func addAudio(named name: String) async -> AgentActionOutcome
-    func setTitleText(text: String) async -> AgentActionOutcome
-    func setTitleColor(named color: TitleColor) async -> AgentActionOutcome
-    func setTitleStyle(style: MotionGraphicsStyle) async -> AgentActionOutcome
-    func setClipExposure(value: Double) async -> AgentActionOutcome
-    func setClipContrast(value: Double) async -> AgentActionOutcome
-    func setClipSaturation(value: Double) async -> AgentActionOutcome
-    func setClipTemperature(value: Double) async -> AgentActionOutcome
-    func resetClipColor() async -> AgentActionOutcome
-    func markIn() async -> AgentActionOutcome
-    func markOut() async -> AgentActionOutcome
-    func clearRange() async -> AgentActionOutcome
-    func selectAudioClip(track: Int, index: Int) -> AgentActionOutcome
-    func moveSelectedAudioClip(seconds: Double) async -> AgentActionOutcome
-    func trimSelectedAudioClip(edge: TimelineClipEdge, seconds: Double) async -> AgentActionOutcome
-    func createAudioTrack() async -> AgentActionOutcome
-    func deleteAudioTrack(index: Int) async -> AgentActionOutcome
-    func detectScenes() async -> AgentActionOutcome
-    func matchColorToClip(index: Int) async -> AgentActionOutcome
-    func cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing) async -> AgentActionOutcome
-    func selectMedia(at index: Int) -> AgentActionOutcome
-    func removeMedia(named name: String) async -> AgentActionOutcome
-    func deleteWordMatching(text: String) async -> AgentActionOutcome
-    func importMedia(from urls: [URL]) async -> [MediaAsset]
-    func timelineDescription() -> String
-    func mediaDescription() -> String
-    func transcriptDescription() -> String
-}
-
-private struct AgentCommandReport {
-    var performedCommands: [AgentCommand] = []
-    var skippedReasons: [String] = []
-    var answers: [String] = []
-
-    var didPerformAnything: Bool { !performedCommands.isEmpty }
-}
-
-struct AgentSettings: Equatable {
-    var autoApplyEdits = true
-    var detailedReplies = false
-    var autoAllowCategories: Set<AgentActionCategory> = Set(AgentActionCategory.allCases)
-}
-
-enum AgentModelConnectionResult: Equatable {
-    case success(String)
-    case failure(String)
-}
-
-struct QueuedAgentPrompt: Identifiable, Equatable, Sendable {
-    let id: UUID
-    let text: String
-
-    init(id: UUID = UUID(), text: String) {
-        self.id = id
-        self.text = text
-    }
-}
-
-nonisolated struct AgentMessage: Identifiable, Equatable, Codable, Sendable {
-    nonisolated enum Role: String, Codable, Sendable {
-        case user
-        case assistant
-        case error
-    }
-
-    let id: UUID
-    let role: Role
-    let text: String
-
-    init(id: UUID = UUID(), role: Role, text: String) {
-        self.id = id
-        self.role = role
-        self.text = text
-    }
-}
-
-@MainActor
 @Observable
 final class AgentChatViewModel {
-    private static let autoApplyKey = "agent.autoApplyEdits"
-    private static let detailedRepliesKey = "agent.detailedReplies"
-    private static let autoAllowCategoriesKey = "agent.autoAllowCategories"
-    private static let maximumReferenceCount = 8
+    static let autoApplyKey = "agent.autoApplyEdits"
+    static let detailedRepliesKey = "agent.detailedReplies"
+    static let autoAllowCategoriesKey = "agent.autoAllowCategories"
+    static let maximumReferenceCount = 8
     private static let maximumConversationCount = 50
     static let welcomeMessage = AgentMessage(
         role: .assistant,
@@ -133,7 +41,7 @@ final class AgentChatViewModel {
     private let logger = Logger(subsystem: "EditReady", category: "AgentChat")
     private let editor: any AgentEditorActions
     private let memoryStore: any AgentMemoryStore
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     private let modelConfigurationStore: any AgentModelConfigurationStore
     private let conversationStore: (any AgentConversationStore)?
     private let interpreterFactory: any AgentCommandInterpreterFactory
@@ -347,18 +255,6 @@ final class AgentChatViewModel {
         }
     }
 
-    func isCategoryAutoAllowed(_ category: AgentActionCategory) -> Bool {
-        settings.autoAllowCategories.contains(category)
-    }
-
-    func setCategoryAutoAllowed(_ allowed: Bool, for category: AgentActionCategory) {
-        if allowed {
-            settings.autoAllowCategories.insert(category)
-        } else {
-            settings.autoAllowCategories.remove(category)
-        }
-    }
-
     func saveModelSettings() {
         do {
             try modelConfigurationStore.save(modelConfiguration)
@@ -410,41 +306,6 @@ final class AgentChatViewModel {
             return
         }
         await send(resolved)
-    }
-
-    func resolveMentions(in text: String, candidates: [AgentMention]) throws -> String {
-        var resolved = text
-        var matchedReferences: [AgentReference] = []
-        for candidate in candidates.sorted(by: { $0.label.count > $1.label.count }) {
-            let token = "@\(candidate.label)"
-            while let range = resolved.range(of: token) {
-                resolved.replaceSubrange(range, with: candidate.label)
-                matchedReferences.append(candidate.reference)
-            }
-        }
-        if let leftover = Self.firstUnresolvedMention(in: resolved) {
-            throw AgentMentionError.unknownMention("@\(leftover)")
-        }
-        attachReferences(matchedReferences)
-        return resolved
-    }
-
-    private static func firstUnresolvedMention(in text: String) -> String? {
-        guard let atIndex = text.firstIndex(of: "@") else { return nil }
-        let remainder = text[text.index(after: atIndex)...]
-        let token = remainder.prefix { !$0.isWhitespace && $0 != "@" }
-        return token.isEmpty ? nil : String(token)
-    }
-
-    func attachReferences(_ references: [AgentReference]) {
-        for reference in references where !attachedReferences.contains(where: { $0.id == reference.id }) {
-            guard attachedReferences.count < Self.maximumReferenceCount else { break }
-            attachedReferences.append(reference)
-        }
-    }
-
-    func removeReference(id: String) {
-        attachedReferences.removeAll { $0.id == id }
     }
 
     func ingestLink() async {
@@ -614,21 +475,5 @@ final class AgentChatViewModel {
         } catch {
             memoryError = error.localizedDescription
         }
-    }
-
-    private static func loadAutoAllowCategories(from defaults: UserDefaults) -> Set<AgentActionCategory> {
-        guard let stored = defaults.array(forKey: autoAllowCategoriesKey) as? [String] else {
-            return Set(AgentActionCategory.allCases)
-        }
-        return Set(stored.compactMap(AgentActionCategory.init(rawValue:)))
-    }
-
-    private func saveSettings() {
-        defaults.set(settings.autoApplyEdits, forKey: Self.autoApplyKey)
-        defaults.set(settings.detailedReplies, forKey: Self.detailedRepliesKey)
-        defaults.set(
-            settings.autoAllowCategories.map(\.rawValue).sorted(),
-            forKey: Self.autoAllowCategoriesKey
-        )
     }
 }

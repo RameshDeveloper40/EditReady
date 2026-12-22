@@ -3,7 +3,7 @@ import Foundation
 struct UserDefaultsGenerationApprovalRepository: GenerationApprovalRepository {
     private static let key = "generation.autoAllowedCapabilities"
 
-    private let defaults: UserDefaults
+    nonisolated(unsafe) private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

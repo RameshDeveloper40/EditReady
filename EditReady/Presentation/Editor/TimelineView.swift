@@ -175,7 +175,7 @@ struct TimelineView: View {
                     HStack(spacing: 0) {
                         audioTrackLabel(trackIndex: trackIndex, clipCount: trackClips.count)
                             .frame(width: Self.gutterWidth, height: Self.audioLaneHeight)
-                        audioLane(trackIndex: trackIndex, clips: trackClips)
+                        audioLane(trackIndex: trackIndex, clips: trackClips, showsEmptyHint: trackIndex == 0)
                             .frame(height: Self.audioLaneHeight)
                     }
                 }
@@ -276,7 +276,7 @@ struct TimelineView: View {
         }
     }
 
-    private func audioLane(trackIndex: Int, clips: [TimelineAudioClip]) -> some View {
+    private func audioLane(trackIndex: Int, clips: [TimelineAudioClip], showsEmptyHint: Bool) -> some View {
         ZStack(alignment: .leading) {
             Rectangle()
                 .fill(ColorPalette.panelBackground)
@@ -307,7 +307,7 @@ struct TimelineView: View {
             }
         }
         .overlay(alignment: .leading) {
-            if clips.isEmpty {
+            if clips.isEmpty && showsEmptyHint {
                 Text("Select an audio asset and press Add, or right-click it and choose Add to Audio Track at Playhead.")
                     .font(Typography.caption())
                     .foregroundStyle(ColorPalette.textSecondary)
@@ -402,132 +402,5 @@ struct TimelineView: View {
 
     private func name(for clip: TimelineAudioClip) -> String {
         viewModel.assets.first { $0.id == clip.assetID }?.name ?? "Audio"
-    }
-}
-
-private struct TimelineRuler: View {
-    let duration: Double
-    let pixelsPerSecond: Double
-
-    var body: some View {
-        Canvas { context, size in
-            let step = tickStep
-            var tick = 0.0
-            while tick <= duration {
-                let x = tick * pixelsPerSecond
-                var path = Path()
-                path.move(to: CGPoint(x: x, y: size.height - 6))
-                path.addLine(to: CGPoint(x: x, y: size.height))
-                context.stroke(path, with: .color(ColorPalette.border), lineWidth: 1)
-                let label = Text(tick.shortClockLabel)
-                    .font(Typography.caption())
-                    .foregroundStyle(ColorPalette.textSecondary)
-                context.draw(label, at: CGPoint(x: x + 3, y: 4), anchor: .leading)
-                tick += step
-            }
-            var baseline = Path()
-            baseline.move(to: CGPoint(x: 0, y: size.height - 0.5))
-            baseline.addLine(to: CGPoint(x: size.width, y: size.height - 0.5))
-            context.stroke(baseline, with: .color(ColorPalette.border), lineWidth: 1)
-        }
-        .background(ColorPalette.panelBackground)
-        .accessibilityHidden(true)
-    }
-
-    private var tickStep: Double {
-        let candidates: [Double] = [1, 2, 5, 10, 15, 30, 60, 120]
-        return candidates.first { $0 * pixelsPerSecond >= 50 } ?? 120
-    }
-}
-
-private struct TimelineClipView: View {
-    let clip: TimelineClip
-    let name: String
-    let waveform: [Float]?
-    let pixelsPerSecond: Double
-    let isSelected: Bool
-    let onSelect: () -> Void
-    let onTrim: (TimelineClipEdge, Double) -> Void
-    let onTrimEnded: () -> Void
-    let onDelete: () -> Void
-    let onMove: (Int) -> Void
-    let canMoveLeft: Bool
-    let canMoveRight: Bool
-
-    @State private var lastTranslation: Double = 0
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isSelected ? ColorPalette.clipSelected : ColorPalette.clipFill)
-            if let waveform, !waveform.isEmpty {
-                WaveformView(peaks: waveform)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 6)
-            }
-            VStack(spacing: 2) {
-                Text(name)
-                    .font(Typography.body())
-                    .lineLimit(1)
-                    .foregroundStyle(ColorPalette.textPrimary)
-                Text(clip.duration.clockLabel)
-                    .font(Typography.caption())
-                    .foregroundStyle(ColorPalette.textSecondary)
-            }
-            .padding(.horizontal, 12)
-            HStack(spacing: 0) {
-                trimHandle(edge: .leading)
-                Spacer()
-                trimHandle(edge: .trailing)
-            }
-        }
-        .frame(width: clip.duration * pixelsPerSecond, height: 64)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(isSelected ? ColorPalette.accent : ColorPalette.border, lineWidth: isSelected ? 2 : 1)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
-        .contextMenu {
-            Button("Move Left") { onMove(-1) }
-                .disabled(!canMoveLeft)
-            Button("Move Right") { onMove(1) }
-                .disabled(!canMoveRight)
-            Divider()
-            Button("Delete", role: .destructive) { onDelete() }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name) clip, \(clip.duration.clockLabel)")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-        .accessibilityIdentifier("timeline.videoClip")
-    }
-
-    private func trimHandle(edge: TimelineClipEdge) -> some View {
-        Rectangle()
-            .fill(ColorPalette.textSecondary.opacity(0.25))
-            .frame(width: 7)
-            .contentShape(Rectangle())
-            .onHover { hovering in
-                if hovering { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-            }
-            .gesture(
-                DragGesture()
-                    .onChanged { value in
-                        let seconds = value.translation.width / pixelsPerSecond
-                        onTrim(edge, seconds - lastTranslation)
-                        lastTranslation = seconds
-                    }
-                    .onEnded { _ in
-                        lastTranslation = 0
-                        onTrimEnded()
-                    }
-            )
-            .accessibilityLabel(edge == .leading ? "Trim clip start" : "Trim clip end")
-            .accessibilityAdjustableAction { direction in
-                let delta = direction == .increment ? 0.1 : -0.1
-                onTrim(edge, delta)
-                onTrimEnded()
-            }
     }
 }
