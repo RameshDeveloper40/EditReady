@@ -781,10 +781,12 @@ final class EditorViewModel {
     }
 
     func present(_ error: Error) {
+        logger.error("Presented error: \(error.localizedDescription, privacy: .public)")
         errorMessage = error.localizedDescription
     }
 
     func presentNotice(_ message: String) {
+        logger.notice("Presented notice: \(message, privacy: .public)")
         errorMessage = message
     }
 

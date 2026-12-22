@@ -38,6 +38,7 @@ protocol AgentEditorActions {
     func detectScenes() async -> AgentActionOutcome
     func matchColorToClip(index: Int) async -> AgentActionOutcome
     func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome
+    func selectMedia(at index: Int) -> AgentActionOutcome
     func importMedia(from urls: [URL]) async -> [MediaAsset]
     func timelineDescription() -> String
     func mediaDescription() -> String

@@ -7,6 +7,7 @@ struct EditorView: View {
     @State private var agentViewModel: AgentChatViewModel
     private let agentBridge: AgentBridge
     private let mcpService: MCPService
+    private let logExporting: any LogExporting
     @State private var isImporting = false
     @State private var isGenerationPresented = false
     @State private var isShortcutsPresented = false
@@ -14,13 +15,21 @@ struct EditorView: View {
     @State private var isExportQueuePresented = false
     @State private var isVersionsPresented = false
     @State private var isMCPPresented = false
+    @State private var isDebugPresented = false
     @State private var inspectorMode: InspectorMode = .chat
 
-    init(viewModel: EditorViewModel, agentViewModel: AgentChatViewModel, agentBridge: AgentBridge, mcpService: MCPService) {
+    init(
+        viewModel: EditorViewModel,
+        agentViewModel: AgentChatViewModel,
+        agentBridge: AgentBridge,
+        mcpService: MCPService,
+        logExporting: any LogExporting
+    ) {
         _viewModel = State(initialValue: viewModel)
         _agentViewModel = State(initialValue: agentViewModel)
         self.agentBridge = agentBridge
         self.mcpService = mcpService
+        self.logExporting = logExporting
     }
 
     var body: some View {
@@ -116,6 +125,9 @@ struct EditorView: View {
         .sheet(isPresented: $isMCPPresented) {
             MCPSettingsView(service: mcpService)
         }
+        .sheet(isPresented: $isDebugPresented) {
+            DebugSettingsView(logExporting: logExporting)
+        }
         .task { await viewModel.load() }
         .task { await agentBridge.run() }
         .task { mcpService.startIfEnabled() }
@@ -181,6 +193,11 @@ struct EditorView: View {
                 }
                 .help("Let external agents edit this project over MCP")
                 .accessibilityIdentifier("toolbar.mcp")
+                Button("Debug Logs", systemImage: "ladybug") {
+                    isDebugPresented = true
+                }
+                .help("Capture and export the app logs")
+                .accessibilityIdentifier("toolbar.debug")
             }
             .labelStyle(.iconOnly)
             .buttonStyle(EditorButtonStyle())

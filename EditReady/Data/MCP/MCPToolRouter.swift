@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 @MainActor
 struct MCPToolRouter {
@@ -6,6 +7,8 @@ struct MCPToolRouter {
     static let serverVersion = "1.0"
     static let defaultProtocolVersion = "2025-03-26"
     static let supportedProtocolVersions = ["2025-03-26", "2024-11-05"]
+
+    private static let logger = Logger(subsystem: "EditReady", category: "MCP")
 
     private let editor: any AgentEditorActions
     private let token: String
@@ -115,11 +118,13 @@ struct MCPToolRouter {
         }
         let arguments = parameters["arguments"]?.objectValue ?? [:]
         guard let result = await perform(tool: toolName, arguments: arguments) else {
+            Self.logger.error("Unknown MCP tool: \(toolName, privacy: .public)")
             return .failure(
                 id: request.id,
                 error: JSONRPCError(code: -32602, message: "Unknown tool: \(toolName)")
             )
         }
+        Self.logger.info("MCP tool \(toolName, privacy: .public) ran, error: \(result.isError)")
         guard let encoded = try? jsonValue(of: result) else {
             return .failure(id: request.id, error: .invalidParams)
         }
@@ -289,6 +294,11 @@ struct MCPToolRouter {
                 kind = nil
             }
             return describe(await editor.cleanUpSpeech(kind: kind), tool: name)
+        case "select_media":
+            guard let index = arguments["index"]?.intValue, index >= 1 else {
+                return .text("The index argument must be 1 or more.", isError: true)
+            }
+            return describe(editor.selectMedia(at: index), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -687,6 +697,19 @@ struct MCPToolRouter {
                             "description": .string("filler, pause, retake or all. Defaults to all.")
                         ])
                     ]
+                )
+            ),
+            MCPTool(
+                name: "select_media",
+                description: "Select a media pool item by 1-based index.",
+                inputSchema: schema(
+                    properties: [
+                        "index": .object([
+                            "type": .string("integer"),
+                            "description": .string("1-based media pool position.")
+                        ])
+                    ],
+                    required: ["index"]
                 )
             )
         ]

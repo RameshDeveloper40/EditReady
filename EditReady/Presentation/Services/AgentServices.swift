@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 nonisolated protocol AgentCommandInterpreting: Sendable {
     func interpret(prompt: String) async throws -> AgentPlan
@@ -10,8 +11,23 @@ nonisolated protocol AgentCommandInterpreterFactory {
 
 @MainActor
 enum AgentCommandRunner {
+    private static let logger = Logger(subsystem: "EditReady", category: "Agent")
+
     @discardableResult
     static func run(_ command: AgentCommand, on editor: any AgentEditorActions) async -> AgentActionOutcome {
+        let outcome = await execute(command, on: editor)
+        switch outcome {
+        case .performed:
+            logger.info("Command \(command.toolName, privacy: .public) performed.")
+        case .skipped(let reason):
+            logger.notice("Command \(command.toolName, privacy: .public) skipped: \(reason, privacy: .public)")
+        case .answered:
+            logger.info("Command \(command.toolName, privacy: .public) answered.")
+        }
+        return outcome
+    }
+
+    private static func execute(_ command: AgentCommand, on editor: any AgentEditorActions) async -> AgentActionOutcome {
         switch command {
         case .removeFillerWords:
             return await editor.removeFillerWordsFromTranscript()
@@ -93,6 +109,8 @@ enum AgentCommandRunner {
             return await editor.matchColorToClip(index: index)
         case .cleanUpSpeech(let kind):
             return await editor.cleanUpSpeech(kind: kind)
+        case .selectMedia(let index):
+            return editor.selectMedia(at: index)
         }
     }
 }

@@ -41,6 +41,7 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case detectScenes
     case matchColorToClip(index: Int)
     case cleanUpSpeech(kind: SpeechCleanupKind?)
+    case selectMedia(index: Int)
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -82,7 +83,7 @@ extension AgentCommand {
              .resetClipColor, .markIn, .markOut, .clearRange,
              .selectAudioClip, .moveSelectedAudioClip, .trimSelectedAudioClip,
              .createAudioTrack, .deleteAudioTrack, .detectScenes, .matchColorToClip,
-             .cleanUpSpeech:
+             .cleanUpSpeech, .selectMedia:
             return .editing
         case .showCaptions, .hideCaptions:
             return .captions
@@ -135,6 +136,7 @@ extension AgentCommand {
         case .detectScenes: return "detectScenes"
         case .matchColorToClip: return "matchColorToClip"
         case .cleanUpSpeech: return "cleanUpSpeech"
+        case .selectMedia: return "selectMedia"
         }
     }
 }
@@ -275,6 +277,7 @@ nonisolated enum AgentCommandSummary {
             case .detectScenes: return "Detected scenes and split the clip."
             case .matchColorToClip(let index): return "Matched the color to clip \(index)."
             case .cleanUpSpeech(let kind): return "Cleaned up \(kind?.title.lowercased() ?? "speech")."
+            case .selectMedia(let index): return "Selected media \(index)."
             }
         }
         .joined(separator: " ")

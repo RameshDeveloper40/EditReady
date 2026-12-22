@@ -86,6 +86,8 @@ final class StubMCPEditorActions: AgentEditorActions {
 
     func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")") }
 
+    func selectMedia(at index: Int) -> AgentActionOutcome { record("selectMedia-\(index)") }
+
     func timelineDescription() -> String { "Timeline: stub." }
 
     func mediaDescription() -> String { "Media pool: stub." }
@@ -238,7 +240,7 @@ struct MCPToolRouterTests {
             "reset_clip_color", "mark_in", "mark_out", "clear_range",
             "select_audio_clip", "move_selected_audio_clip", "trim_selected_audio_clip",
             "create_audio_track", "delete_audio_track", "detect_scenes", "match_color_to_clip",
-            "clean_up_speech"
+            "clean_up_speech", "select_media"
         ])
         for tool in tools {
             #expect(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue == "object")
@@ -287,6 +289,7 @@ struct MCPToolRouterTests {
         _ = try await call("detect_scenes")
         _ = try await call("match_color_to_clip", ["index": .number(2)])
         _ = try await call("clean_up_speech", ["kind": .string("pause")])
+        _ = try await call("select_media", ["index": .number(1)])
 
         #expect(editor.executedCommands == [
             "split", "delete", "moveLeft", "trim-trailing--2.0",
@@ -297,7 +300,7 @@ struct MCPToolRouterTests {
             "resetColor", "markIn", "markOut", "clearRange",
             "selectAudio-1-2", "moveAudio--1.5", "trimAudio-trailing-2.0",
             "createAudioTrack", "deleteAudioTrack-2", "detectScenes", "matchColor-2",
-            "cleanup-pause"
+            "cleanup-pause", "selectMedia-1"
         ])
     }
 

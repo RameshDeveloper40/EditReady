@@ -62,6 +62,7 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func detectScenes() async -> AgentActionOutcome { record("detectScenes") }
     func matchColorToClip(index: Int) async -> AgentActionOutcome { record("matchColor-\(index)") }
     func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")") }
+    func selectMedia(at index: Int) -> AgentActionOutcome { record("selectMedia-\(index)") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -332,6 +333,7 @@ struct ModelAgentPlanParserTests {
         #expect(throws: InvalidAgentPlanError.unknownCleanupKind("noise")) {
             try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","kind":"noise"}]}"#)
         }
+        #expect(try parser.execute(#"{"commands":[{"type":"selectMedia","index":2}]}"#).commands == [.selectMedia(index: 2)])
     }
 
     @Test func rejectsPlayheadCommandWithoutSeconds() {

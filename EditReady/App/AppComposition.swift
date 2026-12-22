@@ -8,6 +8,7 @@ struct AppComposition {
     let agentChatViewModel: AgentChatViewModel
     let agentBridge: AgentBridge
     let mcpService: MCPService
+    let logExporting: any LogExporting
 
     init(inMemory: Bool = false) {
         let container = Self.makeModelContainer(inMemory: inMemory)
@@ -82,6 +83,7 @@ struct AppComposition {
             editor: editor,
             store: inMemory ? InMemoryMCPConfigurationStore() : KeychainMCPConfigurationStore()
         )
+        logExporting = OSLogExportService()
     }
 
     private static func applicationSupportDirectory() -> URL {

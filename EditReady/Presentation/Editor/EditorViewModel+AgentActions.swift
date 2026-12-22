@@ -27,6 +27,14 @@ extension EditorViewModel {
         return .performed
     }
 
+    func selectMedia(at index: Int) -> AgentActionOutcome {
+        guard index >= 1, index <= assets.count else {
+            return .skipped("There is no media at position \(index).")
+        }
+        selectAsset(assets[index - 1])
+        return .performed
+    }
+
     func addClip(named name: String) async -> AgentActionOutcome {
         guard let asset = assets.first(where: {
             $0.kind == .video && $0.name.localizedCaseInsensitiveContains(name)
