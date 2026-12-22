@@ -175,6 +175,20 @@ nonisolated struct InterpretAgentCommandUseCase {
         if text.contains("filler") {
             commands.append(.removeFillerWords)
         }
+        let mentionsPauses = text.contains("pause") || text.contains("gap") || text.contains("silence")
+        let mentionsRetakes = text.contains("retake")
+        let isGenericCleanup = text.contains("clean up") || text.contains("cleanup")
+        if mentionsPauses || mentionsRetakes || (isGenericCleanup && !text.contains("filler")) {
+            let kind: SpeechCleanupKind?
+            if mentionsRetakes {
+                kind = .retake
+            } else if mentionsPauses {
+                kind = .pause
+            } else {
+                kind = nil
+            }
+            commands.append(.cleanUpSpeech(kind: kind, pacing: pacing(in: text)))
+        }
         if text.contains("timeline"),
            text.contains("what") || text.contains("show") || text.contains("describe")
             || text.contains("summary") || text.contains("how long") || text.contains("read") {
@@ -223,6 +237,16 @@ nonisolated struct InterpretAgentCommandUseCase {
             throw UnsupportedAgentRequest()
         }
         return AgentPlan(commands: commands, summary: AgentCommandSummary.make(for: commands))
+    }
+
+    private func pacing(in text: String) -> SpeechPacing {
+        if text.contains("tight") || text.contains("fast") || text.contains("snappy") {
+            return .tight
+        }
+        if text.contains("relaxed") || text.contains("slow") {
+            return .relaxed
+        }
+        return .natural
     }
 
     private func trimClause(after trimRange: Range<String.Index>, in text: String) -> String {

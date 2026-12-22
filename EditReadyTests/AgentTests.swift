@@ -567,6 +567,34 @@ struct AgentCommandInterpreterTests {
         )
     }
 
+    @Test func parsesPauseCleanup() throws {
+        #expect(
+            try interpreter.execute(prompt: "their log of pauses and gaps in the video remove").commands
+                == [.cleanUpSpeech(kind: .pause, pacing: .natural)]
+        )
+    }
+
+    @Test func parsesRetakeCleanupAtTightPace() throws {
+        #expect(
+            try interpreter.execute(prompt: "Cut the retakes, tight pace").commands
+                == [.cleanUpSpeech(kind: .retake, pacing: .tight)]
+        )
+    }
+
+    @Test func parsesGenericSpeechCleanup() throws {
+        #expect(
+            try interpreter.execute(prompt: "Clean up the speech").commands
+                == [.cleanUpSpeech(kind: nil, pacing: .natural)]
+        )
+    }
+
+    @Test func fillerCleanupDoesNotAlsoTriggerGenericCleanup() throws {
+        #expect(
+            try interpreter.execute(prompt: "Clean up the filler words").commands
+                == [.removeFillerWords]
+        )
+    }
+
     @Test func rejectsUnknownPrompt() {
         #expect(throws: UnsupportedAgentRequest.self) {
             try interpreter.execute(prompt: "Make it cinematic")
