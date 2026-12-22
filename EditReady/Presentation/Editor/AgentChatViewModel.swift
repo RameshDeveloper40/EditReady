@@ -267,8 +267,10 @@ final class AgentChatViewModel {
               settings.autoApplyEdits,
               round < Self.maximumAgentRounds - 1,
               !isStopRequested else { return false }
+        guard !report.answers.isEmpty || !report.skippedReasons.isEmpty else { return false }
         let isInspectionOnly = plan.commands.allSatisfy { $0.category == .inspection }
-        return isInspectionOnly && (!report.answers.isEmpty || !report.skippedReasons.isEmpty)
+        let nothingPerformed = report.performedCommands.isEmpty
+        return isInspectionOnly || nothingPerformed
     }
 
     private func followUpPrompt(original: String, report: AgentCommandReport) -> String {
@@ -279,7 +281,8 @@ final class AgentChatViewModel {
         Tool results from the previous round:
         \(results)
 
-        Continue the request using these results. Do not repeat inspections you already ran.
+        Continue the request using these results. Do not repeat inspections or commands that already ran. \
+        If a command was skipped, address the reason (for example transcribe first) or stop and explain.
         """
     }
 

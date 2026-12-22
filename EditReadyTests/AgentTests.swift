@@ -9,9 +9,11 @@ private struct StubAgentSettingsFailure: LocalizedError {
 @MainActor
 private final class StubAgentEditorActions: AgentEditorActions {
     var executedCommands: [String] = []
+    var skippedReasons: [String: String] = [:]
 
     private func record(_ name: String) -> AgentActionOutcome {
         executedCommands.append(name)
+        if let reason = skippedReasons[name] { return .skipped(reason) }
         return .performed
     }
 
@@ -613,6 +615,25 @@ struct AgentChatViewModelTests {
         let prompts = await sequence.receivedPrompts
         #expect(prompts.count == 2)
         #expect(actions.executedCommands == ["splitAt-2.0"])
+    }
+
+    @Test func skippedRoundLetsTheModelRecover() async {
+        let actions = StubAgentEditorActions()
+        actions.skippedReasons = ["fillers": "Transcribe media first."]
+        let factory = StubAgentInterpreterFactory()
+        let sequence = SequenceAgentInterpreter(outcomes: [
+            .plan(AgentPlan(commands: [.removeFillerWords], summary: "Removed filler words.")),
+            .plan(AgentPlan(commands: [.transcribeSelectedAsset, .removeFillerWords], summary: "Transcribed. Removed filler words."))
+        ])
+        factory.interpreter = sequence
+        let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: factory)
+
+        await viewModel.send("remove fillers")
+
+        let prompts = await sequence.receivedPrompts
+        #expect(prompts.count == 2)
+        #expect(prompts[1].contains("Transcribe media first."))
+        #expect(actions.executedCommands == ["fillers", "transcribe", "fillers"])
     }
 
     @Test func manualModeProposesUntilApplied() async {
