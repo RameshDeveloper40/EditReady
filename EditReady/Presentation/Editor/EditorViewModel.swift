@@ -668,6 +668,7 @@ final class EditorViewModel {
             let words = try await transcriptionService.transcribe(assetID: asset.id)
             transcripts[asset.id] = words
             await persistTranscript(words, for: asset.id)
+            await loadWaveforms(for: [asset])
             return .performed
         } catch {
             present(error)
@@ -988,7 +989,8 @@ final class EditorViewModel {
     }
 
     private func loadWaveforms(for assets: [MediaAsset]) async {
-        for asset in assets where asset.kind == .audio && waveforms[asset.id] == nil {
+        for asset in assets where waveforms[asset.id] == nil
+            && (asset.kind == .audio || transcripts[asset.id] != nil) {
             do {
                 waveforms[asset.id] = try await waveformService.peaks(
                     for: asset.id,

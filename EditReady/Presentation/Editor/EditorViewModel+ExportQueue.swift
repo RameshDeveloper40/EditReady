@@ -71,8 +71,12 @@ extension EditorViewModel {
     }
 
     private func runExportQueue() async {
-        if let runningExportQueueTask, !runningExportQueueTask.isCancelled {
-            return
+        if let running = runningExportQueueTask {
+            guard running.isCancelled else { return }
+            await running.value
+            if let current = runningExportQueueTask, current != running, !current.isCancelled {
+                return
+            }
         }
         let task = Task { await self.drainExportQueue() }
         let runID = beginExportQueueRun(task)

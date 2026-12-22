@@ -11,10 +11,12 @@ extension EditorViewModel {
             presentNotice("Transcribe media first.")
             return nil
         }
+        let assetDuration = assets.first { $0.id == transcriptAssetID }?.duration
         let plan = PlanSpeechCleanupUseCase().execute(
             words: words,
             pacing: pacing,
-            assetDuration: assets.first { $0.id == transcriptAssetID }?.duration
+            assetDuration: assetDuration,
+            silentRanges: audioSilentRanges(for: transcriptAssetID, assetDuration: assetDuration)
         )
         guard !plan.isEmpty else {
             presentNotice("No filler words, long pauses or retakes found.")
@@ -26,6 +28,15 @@ extension EditorViewModel {
 
     func cancelSpeechCleanup() {
         pendingSpeechCleanupPlan = nil
+    }
+
+    private func audioSilentRanges(for assetID: UUID, assetDuration: Double?) -> [TimeRange] {
+        guard let assetDuration, assetDuration > 0,
+              let peaks = waveforms[assetID], !peaks.isEmpty else { return [] }
+        return DetectSilentRangesUseCase().execute(
+            peaks: peaks,
+            bucketDuration: assetDuration / Double(peaks.count)
+        )
     }
 
     @discardableResult

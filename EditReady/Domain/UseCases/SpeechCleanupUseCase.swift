@@ -84,6 +84,48 @@ nonisolated struct SpeechCleanupPlan: Equatable, Sendable {
     }
 }
 
+nonisolated struct DetectSilentRangesUseCase {
+    var amplitudeThreshold: Float = 0.02
+    var minimumSilence: Double = 0.4
+    var keptSilence: Double = 0.15
+
+    func execute(peaks: [Float], bucketDuration: Double) -> [TimeRange] {
+        guard bucketDuration > 0, !peaks.isEmpty else { return [] }
+        var ranges: [TimeRange] = []
+        var silenceStart: Int?
+        for (index, peak) in peaks.enumerated() {
+            if peak <= amplitudeThreshold {
+                if silenceStart == nil {
+                    silenceStart = index
+                }
+            } else if let start = silenceStart {
+                appendRange(from: start, to: index, into: &ranges, bucketDuration: bucketDuration)
+                silenceStart = nil
+            }
+        }
+        if let start = silenceStart {
+            appendRange(from: start, to: peaks.count, into: &ranges, bucketDuration: bucketDuration)
+        }
+        return ranges
+    }
+
+    private func appendRange(
+        from startBucket: Int,
+        to endBucket: Int,
+        into ranges: inout [TimeRange],
+        bucketDuration: Double
+    ) {
+        let silenceDuration = Double(endBucket - startBucket) * bucketDuration
+        guard silenceDuration > minimumSilence + keptSilence * 2 else { return }
+        ranges.append(
+            TimeRange(
+                start: Double(startBucket) * bucketDuration + keptSilence,
+                duration: silenceDuration - keptSilence * 2
+            )
+        )
+    }
+}
+
 nonisolated struct PlanSpeechCleanupUseCase {
     var retakePhraseLength = 3
     var retakeSearchWindow = 20
@@ -91,14 +133,43 @@ nonisolated struct PlanSpeechCleanupUseCase {
     func execute(
         words: [TranscriptWord],
         pacing: SpeechPacing = .natural,
-        assetDuration: Double? = nil
+        assetDuration: Double? = nil,
+        silentRanges: [TimeRange] = []
     ) -> SpeechCleanupPlan {
         let ordered = words.sorted { $0.sourceRange.start < $1.sourceRange.start }
         var items = fillerItems(in: ordered)
         items += pauseItems(in: ordered, pacing: pacing)
         items += edgePauseItems(in: ordered, pacing: pacing, assetDuration: assetDuration)
         items += retakeItems(in: ordered)
+        let remainingSilence = subtracting(items.map(\.range), from: silentRanges)
+        items += remainingSilence.filter { $0.duration > 0.1 }.map { range in
+            SpeechCleanupItem(
+                kind: .pause,
+                range: range,
+                label: String(format: "%.1fs audio silence", range.duration)
+            )
+        }
         return SpeechCleanupPlan(items: deduplicated(items))
+    }
+
+    private func subtracting(_ covered: [TimeRange], from ranges: [TimeRange]) -> [TimeRange] {
+        var remaining = ranges
+        for cover in covered {
+            remaining = remaining.flatMap { subtract(cover, from: $0) }
+        }
+        return remaining
+    }
+
+    private func subtract(_ cover: TimeRange, from piece: TimeRange) -> [TimeRange] {
+        guard cover.start < piece.end, piece.start < cover.end else { return [piece] }
+        var result: [TimeRange] = []
+        if piece.start < cover.start {
+            result.append(TimeRange(start: piece.start, duration: cover.start - piece.start))
+        }
+        if piece.end > cover.end {
+            result.append(TimeRange(start: cover.end, duration: piece.end - cover.end))
+        }
+        return result
     }
 
     private func edgePauseItems(

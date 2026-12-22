@@ -86,6 +86,72 @@ struct SpeechCleanupPlanTests {
         #expect(PlanSpeechCleanupUseCase().execute(words: words, pacing: .relaxed).items(of: .pause).isEmpty)
     }
 
+    @Test func detectsTrailingSilenceFromPeaks() {
+        let ranges = DetectSilentRangesUseCase().execute(
+            peaks: [0.5, 0, 0, 0, 0, 0, 0, 0, 0],
+            bucketDuration: 0.1
+        )
+
+        #expect(ranges.count == 1)
+        #expect(abs((ranges.first?.duration ?? 0) - 0.5) < 0.001)
+    }
+
+    @Test func planSavedDurationSumsItems() {
+        let plan = PlanSpeechCleanupUseCase().execute(
+            words: [word("um", start: 1), word("hello", start: 3)],
+            silentRanges: [TimeRange(start: 5, duration: 1)]
+        )
+
+        #expect(plan.savedDuration > 0)
+        #expect(abs(plan.savedDuration - plan.items.reduce(0) { $0 + $1.range.duration }) < 0.001)
+    }
+
+    @Test func cleanupKindsAndPacingExposeStableIdentity() {
+        #expect(SpeechCleanupKind.allCases.map(\.id) == SpeechCleanupKind.allCases.map(\.rawValue))
+        #expect(SpeechPacing.allCases.map(\.id) == SpeechPacing.allCases.map(\.rawValue))
+        #expect(SpeechPacing.allCases.map(\.title) == ["Natural", "Tight", "Relaxed"])
+    }
+
+    @Test func detectsSilentRangesFromPeaks() {
+        let ranges = DetectSilentRangesUseCase().execute(
+            peaks: [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0.5],
+            bucketDuration: 0.1
+        )
+
+        #expect(ranges.count == 1)
+        #expect(abs((ranges.first?.start ?? 0) - 0.25) < 0.001)
+        #expect(abs((ranges.first?.duration ?? 0) - 0.5) < 0.001)
+    }
+
+    @Test func ignoresShortSilencesFromPeaks() {
+        let ranges = DetectSilentRangesUseCase().execute(
+            peaks: [0.5, 0, 0, 0, 0.5],
+            bucketDuration: 0.1
+        )
+
+        #expect(ranges.isEmpty)
+    }
+
+    @Test func planIncludesAudioSilentRanges() {
+        let plan = PlanSpeechCleanupUseCase().execute(
+            words: [word("hello", start: 0, duration: 0.5)],
+            silentRanges: [TimeRange(start: 2, duration: 1)]
+        )
+
+        #expect(plan.items(of: .pause).map(\.label) == ["1.0s audio silence"])
+    }
+
+    @Test func audioSilentRangeIsTrimmedAroundExistingCuts() {
+        let plan = PlanSpeechCleanupUseCase().execute(
+            words: [word("um", start: 0.4)],
+            silentRanges: [TimeRange(start: 0, duration: 2)]
+        )
+
+        let pauses = plan.items(of: .pause).filter { $0.label.hasSuffix("audio silence") }
+        #expect(pauses.count == 2)
+        #expect(pauses.map(\.range.start).sorted() == [0, 0.9])
+    }
+
     @Test func planFindsRetakes() {
         let words = [
             word("so", start: 0),
@@ -246,6 +312,22 @@ struct SpeechCleanupEditorFlowTests {
 
         #expect(outcome == .performed)
         #expect(viewModel.transcriptAssetID == harness.mediaLibrary.assets[0].id)
+        viewModel.tearDown()
+    }
+
+    @Test func audioSilenceIsPlannedAndCut() async {
+        let harness = TestHarness()
+        harness.waveformService.peaks = [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0.5]
+        let viewModel = await makeTranscribedViewModel(harness: harness)
+        let originalDuration = viewModel.timeline.duration
+
+        let plan = viewModel.prepareSpeechCleanup()
+        #expect(plan?.items.contains { $0.label.hasSuffix("audio silence") } == true)
+
+        let outcome = await viewModel.applySpeechCleanup(itemIDs: Set(plan?.items.map(\.id) ?? []))
+
+        #expect(outcome == .performed)
+        #expect(viewModel.timeline.duration < originalDuration)
         viewModel.tearDown()
     }
 

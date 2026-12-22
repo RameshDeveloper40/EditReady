@@ -1352,7 +1352,7 @@ struct EditorViewModelTests {
         viewModel.tearDown()
     }
 
-    @Test func waveformsSkipVideoAssets() async {
+    @Test func waveformsSkipAssetsWithoutTranscript() async {
         let harness = TestHarness()
         harness.mediaLibrary.assets = [MediaAsset(name: "Video", duration: 5, kind: .video)]
         let viewModel = harness.makeViewModel()
