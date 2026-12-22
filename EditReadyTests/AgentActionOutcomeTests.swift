@@ -382,8 +382,8 @@ struct AgentActionReportTests {
         await viewModel.load()
         viewModel.selectAsset(asset)
 
-        let fillers = await viewModel.cleanUpSpeech(kind: .filler)
-        let retakes = await viewModel.cleanUpSpeech(kind: .retake)
+        let fillers = await viewModel.cleanUpSpeech(kind: .filler, pacing: .natural)
+        let retakes = await viewModel.cleanUpSpeech(kind: .retake, pacing: .natural)
 
         #expect(fillers == .performed)
         #expect(retakes == .skipped("Nothing of that kind to clean."))

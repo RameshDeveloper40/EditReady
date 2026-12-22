@@ -84,7 +84,7 @@ final class StubMCPEditorActions: AgentEditorActions {
 
     func matchColorToClip(index: Int) async -> AgentActionOutcome { record("matchColor-\(index)") }
 
-    func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")") }
+    func cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")-\(pacing.rawValue)") }
 
     func selectMedia(at index: Int) -> AgentActionOutcome { record("selectMedia-\(index)") }
 
@@ -306,7 +306,7 @@ struct MCPToolRouterTests {
             "resetColor", "markIn", "markOut", "clearRange",
             "selectAudio-1-2", "moveAudio--1.5", "trimAudio-trailing-2.0",
             "createAudioTrack", "deleteAudioTrack-2", "detectScenes", "matchColor-2",
-            "cleanup-pause", "selectMedia-1", "removeMedia-Old", "deleteWord-um"
+            "cleanup-pause-natural", "selectMedia-1", "removeMedia-Old", "deleteWord-um"
         ])
     }
 

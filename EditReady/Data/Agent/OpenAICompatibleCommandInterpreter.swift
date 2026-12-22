@@ -48,10 +48,11 @@ nonisolated struct OpenAICompatibleCommandInterpreter: AgentCommandInterpreting 
     trimSelectedAudioClip requires "edge" (leading or trailing) and positive "seconds" up to 30; deleteAudioTrack requires 1-based "index"; \
     createAudioTrack and detectScenes take no fields. \
     matchColorToClip requires a 1-based "index" of the reference clip and recolors the selected clip to match it. \
-    cleanUpSpeech optionally takes "kind" (filler, pause, retake or all) and cuts those parts using the transcript. \
+    cleanUpSpeech optionally takes "kind" (filler, pause, retake or all) and "pace" (natural, tight or relaxed) and cuts those parts using the transcript. \
     selectMedia requires a 1-based "index" into the media pool; transcribeSelectedAsset needs a selected media item. \
     removeMedia requires "name" and deletes that media from the project; it refuses media still used on the timeline. \
     For speech cleanup: inspectTranscript first, then deleteWord (requires "text") for any hesitation or repeated word you judge as noise in any language, and cleanUpSpeech for pauses and retakes. Only delete a word when it is noise everywhere it appears; keep words that carry meaning in context. \
+    When cleaning speech, read the transcript as whole sentences first, keep one complete take when the speaker restarts, and leave natural breaths between sentences. \
     For multi-step edits, list several commands in order: seekPlayhead then splitAtTime repeats as needed. \
     Use only the listed commands and never invent fields.
     """

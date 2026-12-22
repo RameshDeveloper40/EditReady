@@ -293,7 +293,16 @@ struct MCPToolRouter {
             } else {
                 kind = nil
             }
-            return describe(await editor.cleanUpSpeech(kind: kind), tool: name)
+            let pacing: SpeechPacing
+            if let rawPace = arguments["pace"]?.stringValue {
+                guard let parsedPace = SpeechPacing(rawValue: rawPace.lowercased()) else {
+                    return .text("The pace must be natural, tight or relaxed.", isError: true)
+                }
+                pacing = parsedPace
+            } else {
+                pacing = .natural
+            }
+            return describe(await editor.cleanUpSpeech(kind: kind, pacing: pacing), tool: name)
         case "select_media":
             guard let index = arguments["index"]?.intValue, index >= 1 else {
                 return .text("The index argument must be 1 or more.", isError: true)
@@ -706,6 +715,10 @@ struct MCPToolRouter {
                         "kind": .object([
                             "type": .string("string"),
                             "description": .string("filler, pause, retake or all. Defaults to all.")
+                        ]),
+                        "pace": .object([
+                            "type": .string("string"),
+                            "description": .string("natural, tight or relaxed. Defaults to natural.")
                         ])
                     ]
                 )

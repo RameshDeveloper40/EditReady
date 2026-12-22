@@ -40,7 +40,7 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case deleteAudioTrack(index: Int)
     case detectScenes
     case matchColorToClip(index: Int)
-    case cleanUpSpeech(kind: SpeechCleanupKind?)
+    case cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing)
     case selectMedia(index: Int)
     case removeMedia(named: String)
     case deleteWord(text: String)
@@ -280,7 +280,7 @@ nonisolated enum AgentCommandSummary {
             case .deleteAudioTrack(let index): return "Deleted audio track \(index)."
             case .detectScenes: return "Detected scenes and split the clip."
             case .matchColorToClip(let index): return "Matched the color to clip \(index)."
-            case .cleanUpSpeech(let kind): return "Cleaned up \(kind?.title.lowercased() ?? "speech")."
+            case .cleanUpSpeech(let kind, let pacing): return "Cleaned up \(kind?.title.lowercased() ?? "speech") at \(pacing.rawValue) pace."
             case .selectMedia(let index): return "Selected media \(index)."
             case .removeMedia(let name): return "Removed the media \(name)."
             case .deleteWord(let text): return "Cut every \"\(text)\" from the transcript."

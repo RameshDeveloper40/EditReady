@@ -61,7 +61,7 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func deleteAudioTrack(index: Int) async -> AgentActionOutcome { record("deleteAudioTrack-\(index)") }
     func detectScenes() async -> AgentActionOutcome { record("detectScenes") }
     func matchColorToClip(index: Int) async -> AgentActionOutcome { record("matchColor-\(index)") }
-    func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")") }
+    func cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")-\(pacing.rawValue)") }
     func selectMedia(at index: Int) -> AgentActionOutcome { record("selectMedia-\(index)") }
     func removeMedia(named name: String) async -> AgentActionOutcome { record("removeMedia-\(name)") }
     func deleteWordMatching(text: String) async -> AgentActionOutcome { record("deleteWord-\(text)") }
@@ -330,8 +330,10 @@ struct ModelAgentPlanParserTests {
         let all = try parser.execute(#"{"commands":[{"type":"cleanUpSpeech"}]}"#)
         let retakes = try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","kind":"retake"}]}"#)
 
-        #expect(all.commands == [.cleanUpSpeech(kind: nil)])
-        #expect(retakes.commands == [.cleanUpSpeech(kind: .retake)])
+        #expect(all.commands == [.cleanUpSpeech(kind: nil, pacing: .natural)])
+        #expect(retakes.commands == [.cleanUpSpeech(kind: .retake, pacing: .natural)])
+        let tight = try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","pace":"tight"}]}"#)
+        #expect(tight.commands == [.cleanUpSpeech(kind: nil, pacing: .tight)])
         #expect(throws: InvalidAgentPlanError.unknownCleanupKind("noise")) {
             try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","kind":"noise"}]}"#)
         }

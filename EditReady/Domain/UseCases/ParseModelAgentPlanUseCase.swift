@@ -19,6 +19,7 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
     case unknownEdge(String)
     case invalidNumber(String)
     case unknownCleanupKind(String)
+    case unknownPace(String)
 
     var errorDescription: String? {
         switch self {
@@ -58,6 +59,8 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
             return "The model suggested an invalid \(key) value. Nothing was applied."
         case .unknownCleanupKind(let kind):
             return "The model suggested the unknown cleanup kind \(kind). Nothing was applied."
+        case .unknownPace(let pace):
+            return "The model suggested the unknown pace \(pace). Nothing was applied."
         }
     }
 }
@@ -140,7 +143,7 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "matchColorToClip":
             return .matchColorToClip(index: try positiveInt(from: raw, key: "index"))
         case "cleanUpSpeech":
-            return .cleanUpSpeech(kind: try cleanupKind(from: raw))
+            return .cleanUpSpeech(kind: try cleanupKind(from: raw), pacing: try speechPacing(from: raw))
         case "selectMedia":
             return .selectMedia(index: try positiveInt(from: raw, key: "index"))
         case "removeMedia":
@@ -282,6 +285,14 @@ nonisolated struct ParseModelAgentPlanUseCase {
             throw InvalidAgentPlanError.unknownCleanupKind(rawKind)
         }
         return kind
+    }
+
+    private func speechPacing(from raw: [String: Any]) throws -> SpeechPacing {
+        guard let rawPace = raw["pace"] as? String else { return .natural }
+        guard let pacing = SpeechPacing(rawValue: rawPace.lowercased()) else {
+            throw InvalidAgentPlanError.unknownPace(rawPace)
+        }
+        return pacing
     }
 
     private static func extractJSONObject(from content: String) -> String? {

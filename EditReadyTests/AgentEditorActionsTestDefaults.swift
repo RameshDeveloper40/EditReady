@@ -27,7 +27,7 @@ extension AgentEditorActions {
     func deleteAudioTrack(index: Int) async -> AgentActionOutcome { .skipped("Not stubbed.") }
     func detectScenes() async -> AgentActionOutcome { .skipped("Not stubbed.") }
     func matchColorToClip(index: Int) async -> AgentActionOutcome { .skipped("Not stubbed.") }
-    func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome { .skipped("Not stubbed.") }
+    func cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing) async -> AgentActionOutcome { .skipped("Not stubbed.") }
     func selectMedia(at index: Int) -> AgentActionOutcome { .skipped("Not stubbed.") }
     func removeMedia(named name: String) async -> AgentActionOutcome { .skipped("Not stubbed.") }
     func deleteWordMatching(text: String) async -> AgentActionOutcome { .skipped("Not stubbed.") }

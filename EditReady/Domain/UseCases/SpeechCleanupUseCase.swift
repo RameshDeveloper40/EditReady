@@ -16,6 +16,38 @@ nonisolated enum SpeechCleanupKind: String, CaseIterable, Identifiable, Equatabl
     }
 }
 
+nonisolated enum SpeechPacing: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case natural
+    case tight
+    case relaxed
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .natural: return "Natural"
+        case .tight: return "Tight"
+        case .relaxed: return "Relaxed"
+        }
+    }
+
+    var pauseThreshold: Double {
+        switch self {
+        case .natural: return 0.25
+        case .tight: return 0.15
+        case .relaxed: return 0.5
+        }
+    }
+
+    var keptPause: Double {
+        switch self {
+        case .natural: return 0.25
+        case .tight: return 0.15
+        case .relaxed: return 0.4
+        }
+    }
+}
+
 nonisolated struct SpeechCleanupItem: Identifiable, Equatable, Sendable {
     let id: UUID
     let kind: SpeechCleanupKind
@@ -53,15 +85,13 @@ nonisolated struct SpeechCleanupPlan: Equatable, Sendable {
 }
 
 nonisolated struct PlanSpeechCleanupUseCase {
-    var pauseThreshold: Double = 0.8
-    var pausePadding: Double = 0.15
     var retakePhraseLength = 3
     var retakeSearchWindow = 20
 
-    func execute(words: [TranscriptWord]) -> SpeechCleanupPlan {
+    func execute(words: [TranscriptWord], pacing: SpeechPacing = .natural) -> SpeechCleanupPlan {
         let ordered = words.sorted { $0.sourceRange.start < $1.sourceRange.start }
         var items = fillerItems(in: ordered)
-        items += pauseItems(in: ordered)
+        items += pauseItems(in: ordered, pacing: pacing)
         items += retakeItems(in: ordered)
         return SpeechCleanupPlan(items: deduplicated(items))
     }
@@ -77,18 +107,20 @@ nonisolated struct PlanSpeechCleanupUseCase {
         }
     }
 
-    private func pauseItems(in words: [TranscriptWord]) -> [SpeechCleanupItem] {
+    private func pauseItems(in words: [TranscriptWord], pacing: SpeechPacing) -> [SpeechCleanupItem] {
         guard words.count > 1 else { return [] }
         var items: [SpeechCleanupItem] = []
         for (previous, next) in zip(words, words.dropFirst()) {
             let gap = next.sourceRange.start - previous.sourceRange.end
-            guard gap > pauseThreshold + 2 * pausePadding else { continue }
+            guard gap > pacing.pauseThreshold else { continue }
+            let cutDuration = gap - pacing.keptPause
+            guard cutDuration > 0 else { continue }
             items.append(
                 SpeechCleanupItem(
                     kind: .pause,
                     range: TimeRange(
-                        start: previous.sourceRange.end + pausePadding,
-                        duration: gap - 2 * pausePadding
+                        start: previous.sourceRange.end + pacing.keptPause,
+                        duration: cutDuration
                     ),
                     label: String(format: "%.1fs silence", gap)
                 )

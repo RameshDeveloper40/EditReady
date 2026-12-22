@@ -107,8 +107,8 @@ enum AgentCommandRunner {
             return await editor.detectScenes()
         case .matchColorToClip(let index):
             return await editor.matchColorToClip(index: index)
-        case .cleanUpSpeech(let kind):
-            return await editor.cleanUpSpeech(kind: kind)
+        case .cleanUpSpeech(let kind, let pacing):
+            return await editor.cleanUpSpeech(kind: kind, pacing: pacing)
         case .selectMedia(let index):
             return editor.selectMedia(at: index)
         case .removeMedia(let name):

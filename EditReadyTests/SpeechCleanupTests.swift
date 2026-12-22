@@ -20,24 +20,50 @@ struct SpeechCleanupPlanTests {
     }
 
     @Test func planFindsLongPauses() {
-        let plan = PlanSpeechCleanupUseCase(pauseThreshold: 0.8, pausePadding: 0.1).execute(words: [
-            word("hello", start: 0, duration: 0.5),
-            word("world", start: 3, duration: 0.5)
-        ])
+        let plan = PlanSpeechCleanupUseCase().execute(
+            words: [
+                word("hello", start: 0, duration: 0.5),
+                word("world", start: 3, duration: 0.5)
+            ],
+            pacing: .natural
+        )
 
         let pause = plan.items(of: .pause).first
-        #expect(pause?.range.start == 0.6)
-        #expect(pause?.range.duration == 2.3)
+        #expect(pause?.range.start == 0.75)
+        #expect(pause?.range.duration == 2.25)
         #expect(pause?.label == "2.5s silence")
+    }
+
+    @Test func tighterPacingCutsMoreOfThePause() {
+        let words = [
+            word("hello", start: 0, duration: 0.5),
+            word("world", start: 3, duration: 0.5)
+        ]
+
+        let natural = PlanSpeechCleanupUseCase().execute(words: words, pacing: .natural)
+        let tight = PlanSpeechCleanupUseCase().execute(words: words, pacing: .tight)
+
+        #expect((tight.items(of: .pause).first?.range.duration ?? 0)
+            > (natural.items(of: .pause).first?.range.duration ?? 0))
     }
 
     @Test func planIgnoresShortGaps() {
         let plan = PlanSpeechCleanupUseCase().execute(words: [
             word("hello", start: 0, duration: 0.5),
-            word("world", start: 1.0, duration: 0.5)
+            word("world", start: 0.7, duration: 0.5)
         ])
 
         #expect(plan.items(of: .pause).isEmpty)
+    }
+
+    @Test func relaxedPacingIgnoresHalfSecondGaps() {
+        let words = [
+            word("hello", start: 0, duration: 0.5),
+            word("world", start: 1.0, duration: 0.5)
+        ]
+
+        #expect(PlanSpeechCleanupUseCase().execute(words: words, pacing: .natural).items(of: .pause).count == 1)
+        #expect(PlanSpeechCleanupUseCase().execute(words: words, pacing: .relaxed).items(of: .pause).isEmpty)
     }
 
     @Test func planFindsRetakes() {
@@ -75,12 +101,12 @@ struct SpeechCleanupPlanTests {
 
     @Test func planDropsOverlappingItems() {
         let plan = PlanSpeechCleanupUseCase().execute(words: [
-            word("um", start: 0),
-            word("so", start: 1),
-            word("today", start: 2),
-            word("um", start: 3),
-            word("so", start: 4),
-            word("today", start: 5)
+            word("um", start: 0, duration: 1),
+            word("so", start: 1, duration: 1),
+            word("today", start: 2, duration: 1),
+            word("um", start: 3, duration: 1),
+            word("so", start: 4, duration: 1),
+            word("today", start: 5, duration: 1)
         ])
 
         #expect(plan.items.count == 2)

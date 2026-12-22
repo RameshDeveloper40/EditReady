@@ -37,7 +37,7 @@ protocol AgentEditorActions {
     func deleteAudioTrack(index: Int) async -> AgentActionOutcome
     func detectScenes() async -> AgentActionOutcome
     func matchColorToClip(index: Int) async -> AgentActionOutcome
-    func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome
+    func cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing) async -> AgentActionOutcome
     func selectMedia(at index: Int) -> AgentActionOutcome
     func removeMedia(named name: String) async -> AgentActionOutcome
     func deleteWordMatching(text: String) async -> AgentActionOutcome

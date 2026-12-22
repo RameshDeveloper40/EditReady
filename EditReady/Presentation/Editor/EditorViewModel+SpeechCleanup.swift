@@ -1,7 +1,7 @@
 import Foundation
 
 extension EditorViewModel {
-    func prepareSpeechCleanup() -> SpeechCleanupPlan? {
+    func prepareSpeechCleanup(pacing: SpeechPacing = .natural) -> SpeechCleanupPlan? {
         guard let transcriptAssetID else {
             presentNotice("Transcribe media first.")
             return nil
@@ -11,7 +11,7 @@ extension EditorViewModel {
             presentNotice("Transcribe media first.")
             return nil
         }
-        let plan = PlanSpeechCleanupUseCase().execute(words: words)
+        let plan = PlanSpeechCleanupUseCase().execute(words: words, pacing: pacing)
         guard !plan.isEmpty else {
             presentNotice("No filler words, long pauses or retakes found.")
             return nil
@@ -56,14 +56,14 @@ extension EditorViewModel {
         return .performed
     }
 
-    func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome {
+    func cleanUpSpeech(kind: SpeechCleanupKind?, pacing: SpeechPacing) async -> AgentActionOutcome {
         switch await transcriptAssetForCleanup() {
         case .unavailable(let reason):
             return .skipped(reason)
         case .asset:
             break
         }
-        guard let plan = prepareSpeechCleanup() else {
+        guard let plan = prepareSpeechCleanup(pacing: pacing) else {
             return .skipped("No filler words, long pauses or retakes found.")
         }
         let items = kind.map { requestedKind in
