@@ -111,6 +111,10 @@ enum AgentCommandRunner {
             return await editor.cleanUpSpeech(kind: kind)
         case .selectMedia(let index):
             return editor.selectMedia(at: index)
+        case .removeMedia(let name):
+            return await editor.removeMedia(named: name)
+        case .deleteWord(let text):
+            return await editor.deleteWordMatching(text: text)
         }
     }
 }

@@ -390,6 +390,34 @@ struct AgentActionReportTests {
         viewModel.tearDown()
     }
 
+    @Test func realEditorDeletesWordByText() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 4, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: 4))]
+        )
+        harness.transcriptRepository.transcripts = [
+            asset.id: [
+                TranscriptWord(text: "One", sourceRange: TimeRange(start: 0, duration: 1)),
+                TranscriptWord(text: "um", sourceRange: TimeRange(start: 1.2, duration: 0.3)),
+                TranscriptWord(text: "Two", sourceRange: TimeRange(start: 2, duration: 1))
+            ]
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        viewModel.selectAsset(asset)
+
+        let missing = await viewModel.deleteWordMatching(text: "banana")
+        let deleted = await viewModel.deleteWordMatching(text: "UM")
+
+        #expect(missing == .skipped("No \"banana\" in the transcript."))
+        #expect(deleted == .performed)
+        #expect(viewModel.transcripts[asset.id]?.count == 2)
+        #expect(viewModel.timeline.clips[0].duration < 4)
+        viewModel.tearDown()
+    }
+
     @Test func realEditorAddsTitleWithText() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()

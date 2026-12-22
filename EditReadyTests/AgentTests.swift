@@ -63,6 +63,8 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func matchColorToClip(index: Int) async -> AgentActionOutcome { record("matchColor-\(index)") }
     func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome { record("cleanup-\(kind?.rawValue ?? "all")") }
     func selectMedia(at index: Int) -> AgentActionOutcome { record("selectMedia-\(index)") }
+    func removeMedia(named name: String) async -> AgentActionOutcome { record("removeMedia-\(name)") }
+    func deleteWordMatching(text: String) async -> AgentActionOutcome { record("deleteWord-\(text)") }
 
     func timelineDescription() -> String { "Timeline: stub." }
     func mediaDescription() -> String { "Media pool: stub." }
@@ -334,6 +336,8 @@ struct ModelAgentPlanParserTests {
             try parser.execute(#"{"commands":[{"type":"cleanUpSpeech","kind":"noise"}]}"#)
         }
         #expect(try parser.execute(#"{"commands":[{"type":"selectMedia","index":2}]}"#).commands == [.selectMedia(index: 2)])
+        #expect(try parser.execute(#"{"commands":[{"type":"removeMedia","name":"IMG_8925"}]}"#).commands == [.removeMedia(named: "IMG_8925")])
+        #expect(try parser.execute(#"{"commands":[{"type":"deleteWord","text":"um"}]}"#).commands == [.deleteWord(text: "um")])
     }
 
     @Test func rejectsPlayheadCommandWithoutSeconds() {

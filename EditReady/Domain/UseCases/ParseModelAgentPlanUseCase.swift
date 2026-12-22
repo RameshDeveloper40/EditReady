@@ -143,6 +143,10 @@ nonisolated struct ParseModelAgentPlanUseCase {
             return .cleanUpSpeech(kind: try cleanupKind(from: raw))
         case "selectMedia":
             return .selectMedia(index: try positiveInt(from: raw, key: "index"))
+        case "removeMedia":
+            return .removeMedia(named: try mediaName(from: raw))
+        case "deleteWord":
+            return .deleteWord(text: try titleText(from: raw))
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }

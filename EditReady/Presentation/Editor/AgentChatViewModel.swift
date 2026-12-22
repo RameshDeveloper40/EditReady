@@ -39,6 +39,8 @@ protocol AgentEditorActions {
     func matchColorToClip(index: Int) async -> AgentActionOutcome
     func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome
     func selectMedia(at index: Int) -> AgentActionOutcome
+    func removeMedia(named name: String) async -> AgentActionOutcome
+    func deleteWordMatching(text: String) async -> AgentActionOutcome
     func importMedia(from urls: [URL]) async -> [MediaAsset]
     func timelineDescription() -> String
     func mediaDescription() -> String

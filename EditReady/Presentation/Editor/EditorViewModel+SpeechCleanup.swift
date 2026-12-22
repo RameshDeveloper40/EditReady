@@ -75,4 +75,34 @@ extension EditorViewModel {
         }
         return await applySpeechCleanup(itemIDs: Set(items.map(\.id)))
     }
+
+    func deleteWordMatching(text: String) async -> AgentActionOutcome {
+        let target = DetectFillerWordsUseCase.normalize(text)
+        guard !target.isEmpty else {
+            return .skipped("The word is empty.")
+        }
+        guard case .asset(let assetID) = await transcriptAssetForCleanup() else {
+            return .skipped("Transcribe media first.")
+        }
+        let matches = (transcripts[assetID] ?? []).filter {
+            DetectFillerWordsUseCase.normalize($0.text) == target
+        }
+        guard !matches.isEmpty else {
+            return .skipped("No \"\(text)\" in the transcript.")
+        }
+        recordHistory()
+        let ranges = matches.map(\.sourceRange)
+        editTimeline { timeline in
+            for range in ranges {
+                timeline.cutSource(assetID: assetID, range: range)
+            }
+        }
+        let removedWordIDs = Set(matches.map(\.id))
+        var remainingWords = transcripts[assetID] ?? []
+        remainingWords.removeAll { removedWordIDs.contains($0.id) }
+        setTranscriptWords(remainingWords, for: assetID)
+        await persistTranscript(remainingWords, for: assetID)
+        await persistAndRefresh()
+        return .performed
+    }
 }

@@ -35,6 +35,21 @@ extension EditorViewModel {
         return .performed
     }
 
+    func removeMedia(named name: String) async -> AgentActionOutcome {
+        let matches = assets.filter { $0.name.localizedCaseInsensitiveContains(name) }
+        let exactMatches = matches.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        guard let asset = exactMatches.first ?? (matches.count == 1 ? matches.first : nil) else {
+            return matches.isEmpty
+                ? .skipped("No media named \"\(name)\" in the project.")
+                : .skipped("Several media match \"\(name)\". Be more specific.")
+        }
+        guard !isAssetInUse(asset) else {
+            return .skipped("Remove \(asset.name) from the timeline first.")
+        }
+        await removeAsset(asset)
+        return .performed
+    }
+
     func addClip(named name: String) async -> AgentActionOutcome {
         guard let asset = assets.first(where: {
             $0.kind == .video && $0.name.localizedCaseInsensitiveContains(name)

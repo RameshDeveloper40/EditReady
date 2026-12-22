@@ -299,6 +299,17 @@ struct MCPToolRouter {
                 return .text("The index argument must be 1 or more.", isError: true)
             }
             return describe(editor.selectMedia(at: index), tool: name)
+        case "remove_media":
+            guard let mediaName = arguments["name"]?.stringValue, !mediaName.isEmpty else {
+                return .text("The name argument is required.", isError: true)
+            }
+            return describe(await editor.removeMedia(named: mediaName), tool: name)
+        case "delete_word":
+            guard let text = arguments["text"]?.stringValue,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .text("The text argument is required.", isError: true)
+            }
+            return describe(await editor.deleteWordMatching(text: text), tool: name)
         case "undo":
             return describe(await editor.undo(), tool: name)
         case "redo":
@@ -710,6 +721,32 @@ struct MCPToolRouter {
                         ])
                     ],
                     required: ["index"]
+                )
+            ),
+            MCPTool(
+                name: "remove_media",
+                description: "Remove a media item from the project by name.",
+                inputSchema: schema(
+                    properties: [
+                        "name": .object([
+                            "type": .string("string"),
+                            "description": .string("Media item name or part of it.")
+                        ])
+                    ],
+                    required: ["name"]
+                )
+            ),
+            MCPTool(
+                name: "delete_word",
+                description: "Cut every occurrence of a word from the transcript and timeline.",
+                inputSchema: schema(
+                    properties: [
+                        "text": .object([
+                            "type": .string("string"),
+                            "description": .string("The word to cut.")
+                        ])
+                    ],
+                    required: ["text"]
                 )
             )
         ]

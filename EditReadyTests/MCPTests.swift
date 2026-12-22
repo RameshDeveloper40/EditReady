@@ -88,6 +88,10 @@ final class StubMCPEditorActions: AgentEditorActions {
 
     func selectMedia(at index: Int) -> AgentActionOutcome { record("selectMedia-\(index)") }
 
+    func removeMedia(named name: String) async -> AgentActionOutcome { record("removeMedia-\(name)") }
+
+    func deleteWordMatching(text: String) async -> AgentActionOutcome { record("deleteWord-\(text)") }
+
     func timelineDescription() -> String { "Timeline: stub." }
 
     func mediaDescription() -> String { "Media pool: stub." }
@@ -240,7 +244,7 @@ struct MCPToolRouterTests {
             "reset_clip_color", "mark_in", "mark_out", "clear_range",
             "select_audio_clip", "move_selected_audio_clip", "trim_selected_audio_clip",
             "create_audio_track", "delete_audio_track", "detect_scenes", "match_color_to_clip",
-            "clean_up_speech", "select_media"
+            "clean_up_speech", "select_media", "remove_media", "delete_word"
         ])
         for tool in tools {
             #expect(tool.objectValue?["inputSchema"]?.objectValue?["type"]?.stringValue == "object")
@@ -290,6 +294,8 @@ struct MCPToolRouterTests {
         _ = try await call("match_color_to_clip", ["index": .number(2)])
         _ = try await call("clean_up_speech", ["kind": .string("pause")])
         _ = try await call("select_media", ["index": .number(1)])
+        _ = try await call("remove_media", ["name": .string("Old")])
+        _ = try await call("delete_word", ["text": .string("um")])
 
         #expect(editor.executedCommands == [
             "split", "delete", "moveLeft", "trim-trailing--2.0",
@@ -300,7 +306,7 @@ struct MCPToolRouterTests {
             "resetColor", "markIn", "markOut", "clearRange",
             "selectAudio-1-2", "moveAudio--1.5", "trimAudio-trailing-2.0",
             "createAudioTrack", "deleteAudioTrack-2", "detectScenes", "matchColor-2",
-            "cleanup-pause", "selectMedia-1"
+            "cleanup-pause", "selectMedia-1", "removeMedia-Old", "deleteWord-um"
         ])
     }
 
