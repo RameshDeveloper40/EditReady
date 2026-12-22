@@ -506,7 +506,7 @@ final class AgentChatViewModel {
         guard settings.autoApplyEdits else {
             pendingPlan = plan
             let proposal = plan.reply.map { "\($0) \(plan.summary)" } ?? plan.summary
-            messages.append(AgentMessage(role: .assistant, text: "\(proposal) Apply?"))
+            messages.append(AgentMessage(role: .assistant, text: "\(proposal) Apply? Auto-apply edits is off."))
             return AgentCommandReport()
         }
         let allowedCommands = plan.commands.filter {
