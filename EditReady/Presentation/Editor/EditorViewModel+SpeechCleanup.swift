@@ -57,10 +57,11 @@ extension EditorViewModel {
     }
 
     func cleanUpSpeech(kind: SpeechCleanupKind?) async -> AgentActionOutcome {
-        guard let assetID = transcriptAssetID,
-              let words = transcripts[assetID],
-              !words.isEmpty else {
-            return .skipped("Transcribe media first.")
+        switch await transcriptAssetForCleanup() {
+        case .unavailable(let reason):
+            return .skipped(reason)
+        case .asset:
+            break
         }
         guard let plan = prepareSpeechCleanup() else {
             return .skipped("No filler words, long pauses or retakes found.")

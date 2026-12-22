@@ -4,6 +4,11 @@ import Foundation
 import Observation
 import OSLog
 
+nonisolated enum TranscriptCleanupTarget: Equatable {
+    case asset(UUID)
+    case unavailable(String)
+}
+
 @Observable
 final class EditorViewModel {
     private(set) var assets: [MediaAsset] = []
@@ -677,10 +682,44 @@ final class EditorViewModel {
 
     @discardableResult
     func removeFillerWordsFromTranscript() async -> AgentActionOutcome {
-        guard let transcriptAssetID else {
-            return .skipped("Transcribe media first.")
+        switch await transcriptAssetForCleanup() {
+        case .asset(let assetID):
+            return await removeFillerWords(assetID: assetID)
+        case .unavailable(let reason):
+            return .skipped(reason)
         }
-        return await removeFillerWords(assetID: transcriptAssetID)
+    }
+
+    func transcriptAssetForCleanup() async -> TranscriptCleanupTarget {
+        if let transcriptAssetID {
+            return .asset(transcriptAssetID)
+        }
+        guard let asset = cleanupTargetAsset() else {
+            return .unavailable("Select a media item first.")
+        }
+        switch await transcribe(asset) {
+        case .performed:
+            return transcriptAssetID.map { .asset($0) } ?? .unavailable("Transcribe media first.")
+        case .skipped(let reason):
+            return .unavailable(reason)
+        case .answered:
+            return .unavailable("Transcribe media first.")
+        }
+    }
+
+    private func cleanupTargetAsset() -> MediaAsset? {
+        if let selectedAssetID, let asset = assets.first(where: { $0.id == selectedAssetID }) {
+            return asset
+        }
+        if let selectedClipID,
+           let clip = timeline.clips.first(where: { $0.id == selectedClipID }),
+           let asset = assets.first(where: { $0.id == clip.assetID }) {
+            return asset
+        }
+        if assets.count == 1 {
+            return assets.first
+        }
+        return nil
     }
 
     func seekToWord(assetID: UUID, wordID: UUID) {

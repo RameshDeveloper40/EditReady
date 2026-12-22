@@ -341,6 +341,29 @@ struct AgentActionReportTests {
         viewModel.tearDown()
     }
 
+    @Test func fillerRemovalTranscribesWhenNeeded() async {
+        let harness = TestHarness()
+        let asset = MediaAsset(name: "A", duration: 4, kind: .video)
+        harness.mediaLibrary.assets = [asset]
+        harness.timelineRepository.timeline = Timeline(
+            clips: [TimelineClip(assetID: asset.id, sourceRange: TimeRange(start: 0, duration: 4))]
+        )
+        harness.transcriptionService.words = [
+            TranscriptWord(text: "One", sourceRange: TimeRange(start: 0, duration: 1)),
+            TranscriptWord(text: "um", sourceRange: TimeRange(start: 1.2, duration: 0.3))
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        viewModel.selectClip(id: viewModel.timeline.clips[0].id)
+
+        let outcome = await viewModel.removeFillerWordsFromTranscript()
+
+        #expect(outcome == .performed)
+        #expect(viewModel.transcripts[asset.id]?.count == 1)
+        #expect(viewModel.timeline.clips[0].duration < 4)
+        viewModel.tearDown()
+    }
+
     @Test func realEditorCleansUpSpeechByKind() async {
         let harness = TestHarness()
         let asset = MediaAsset(name: "A", duration: 8, kind: .video)
