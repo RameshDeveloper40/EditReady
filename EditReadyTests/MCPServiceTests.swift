@@ -20,6 +20,23 @@ private final class StubMCPServiceEditor: AgentEditorActions {
     func redo() async -> AgentActionOutcome { record("redo") }
     func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome { record("captions") }
     func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
+
+    func perform(_ command: AgentCommand) async -> AgentActionOutcome {
+        switch command {
+        case .removeFillerWords: return await removeFillerWordsFromTranscript()
+        case .splitAtPlayhead: return await splitAtPlayhead()
+        case .deleteSelectedClip: return await deleteSelectedClip()
+        case .moveSelectedClipLeft: return await moveSelectedClip(offset: -1)
+        case .moveSelectedClipRight: return await moveSelectedClip(offset: 1)
+        case .trimSelectedLeading, .trimSelectedTrailing: return await trimSelectedClip(edge: .leading, by: 1)
+        case .undo: return await undo()
+        case .redo: return await redo()
+        case .showCaptions: return setCaptionsVisible(true)
+        case .hideCaptions: return setCaptionsVisible(false)
+        case .transcribeSelectedAsset: return await transcribeSelectedAsset()
+        default: return .skipped("Not stubbed.")
+        }
+    }
 }
 
 private struct MCPStubFailure: LocalizedError {

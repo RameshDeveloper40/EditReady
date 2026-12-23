@@ -132,162 +132,177 @@ struct MCPToolRouter {
     }
 
     private func perform(tool name: String, arguments: [String: JSONValue]) async -> MCPToolResult? {
+        guard let decoded = decodeCommand(name: name, arguments: arguments) else { return nil }
+        switch decoded {
+        case .command(let command):
+            let outcome = await editor.perform(command)
+            return describe(outcome, tool: name)
+        case .rejected(let message):
+            return .text(message, isError: true)
+        }
+    }
+
+    private enum DecodeResult {
+        case command(AgentCommand)
+        case rejected(String)
+    }
+
+    private func decodeCommand(name: String, arguments: [String: JSONValue]) -> DecodeResult? {
         switch name {
         case "inspect_timeline":
-            return .text(editor.timelineDescription())
+            return .command(.inspectTimeline)
         case "inspect_media":
-            return .text(editor.mediaDescription())
+            return .command(.inspectMedia)
         case "inspect_transcript":
-            return .text(editor.transcriptDescription())
+            return .command(.inspectTranscript)
         case "split_at_playhead":
-            return describe(await editor.splitAtPlayhead(), tool: name)
+            return .command(.splitAtPlayhead)
         case "delete_selected_clip":
-            return describe(await editor.deleteSelectedClip(), tool: name)
+            return .command(.deleteSelectedClip)
         case "move_selected_clip":
             guard let offset = arguments["offset"]?.intValue else {
-                return .text("The offset argument must be a whole number.", isError: true)
+                return .rejected("The offset argument must be a whole number.")
             }
-            return describe(await editor.moveSelectedClip(offset: offset), tool: name)
+            return .command(offset < 0 ? .moveSelectedClipLeft : .moveSelectedClipRight)
         case "trim_selected_clip":
             guard let edgeText = arguments["edge"]?.stringValue,
                   let edge = Self.edge(named: edgeText) else {
-                return .text("The edge argument must be leading or trailing.", isError: true)
+                return .rejected("The edge argument must be leading or trailing.")
             }
             guard let seconds = arguments["seconds"]?.doubleValue,
                   seconds > 0,
                   seconds <= ParseModelAgentPlanUseCase.maximumTrimSeconds else {
-                return .text("The seconds argument must be greater than 0 and at most 30.", isError: true)
+                return .rejected("The seconds argument must be greater than 0 and at most 30.")
             }
-            let signedSeconds = edge == .trailing ? -seconds : seconds
-            return describe(await editor.trimSelectedClip(edge: edge, by: signedSeconds), tool: name)
+            return .command(edge == .trailing ? .trimSelectedTrailing(seconds: seconds) : .trimSelectedLeading(seconds: seconds))
         case "remove_filler_words":
-            return describe(await editor.removeFillerWordsFromTranscript(), tool: name)
+            return .command(.removeFillerWords)
         case "show_captions":
-            return describe(editor.setCaptionsVisible(true), tool: name)
+            return .command(.showCaptions)
         case "hide_captions":
-            return describe(editor.setCaptionsVisible(false), tool: name)
+            return .command(.hideCaptions)
         case "transcribe_selected_asset":
-            return describe(await editor.transcribeSelectedAsset(), tool: name)
+            return .command(.transcribeSelectedAsset)
         case "seek_playhead":
             guard let seconds = arguments["seconds"]?.doubleValue, seconds >= 0 else {
-                return .text("The seconds argument must be zero or more.", isError: true)
+                return .rejected("The seconds argument must be zero or more.")
             }
-            return describe(editor.seekPlayhead(seconds: seconds), tool: name)
+            return .command(.seekPlayhead(seconds: seconds))
         case "split_at_time":
             guard let seconds = arguments["seconds"]?.doubleValue, seconds >= 0 else {
-                return .text("The seconds argument must be zero or more.", isError: true)
+                return .rejected("The seconds argument must be zero or more.")
             }
-            return describe(await editor.splitAt(seconds: seconds), tool: name)
+            return .command(.splitAtTime(seconds: seconds))
         case "add_title":
             guard let text = arguments["text"]?.stringValue,
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return .text("The text argument is required.", isError: true)
+                return .rejected("The text argument is required.")
             }
-            return describe(await editor.addTitle(text: text), tool: name)
+            return .command(.addTitle(text: text))
         case "select_clip":
             guard let index = arguments["index"]?.intValue, index >= 1 else {
-                return .text("The index argument must be 1 or more.", isError: true)
+                return .rejected("The index argument must be 1 or more.")
             }
-            return describe(editor.selectClip(at: index), tool: name)
+            return .command(.selectClip(index: index))
         case "add_clip":
             guard let mediaName = arguments["name"]?.stringValue, !mediaName.isEmpty else {
-                return .text("The name argument is required.", isError: true)
+                return .rejected("The name argument is required.")
             }
-            return describe(await editor.addClip(named: mediaName), tool: name)
+            return .command(.addClip(named: mediaName))
         case "add_audio":
             guard let mediaName = arguments["name"]?.stringValue, !mediaName.isEmpty else {
-                return .text("The name argument is required.", isError: true)
+                return .rejected("The name argument is required.")
             }
-            return describe(await editor.addAudio(named: mediaName), tool: name)
+            return .command(.addAudio(named: mediaName))
         case "set_title_text":
             guard let text = arguments["text"]?.stringValue,
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return .text("The text argument is required.", isError: true)
+                return .rejected("The text argument is required.")
             }
-            return describe(await editor.setTitleText(text: text), tool: name)
+            return .command(.setTitleText(text: text))
         case "set_title_color":
             guard let rawColor = arguments["color"]?.stringValue,
                   let color = TitleColor(rawValue: rawColor.lowercased()) else {
-                return .text("The color must be one of: white, black, red, orange, yellow, green, blue, purple, pink.", isError: true)
+                return .rejected("The color must be one of: white, black, red, orange, yellow, green, blue, purple, pink.")
             }
-            return describe(await editor.setTitleColor(named: color), tool: name)
+            return .command(.setTitleColor(color: color))
         case "set_title_style":
             guard let rawStyle = arguments["style"]?.stringValue,
                   let style = MotionGraphicsStyle.allCases.first(where: {
                       $0.rawValue.lowercased() == rawStyle.lowercased()
                   }) else {
-                return .text("The style must be one of: lowerThird, title, dataCard.", isError: true)
+                return .rejected("The style must be one of: lowerThird, title, dataCard.")
             }
-            return describe(await editor.setTitleStyle(style: style), tool: name)
+            return .command(.setTitleStyle(style: style))
         case "set_clip_exposure":
             guard let value = arguments["value"]?.doubleValue else {
-                return .text("The value argument is required.", isError: true)
+                return .rejected("The value argument is required.")
             }
-            return describe(await editor.setClipExposure(value: value), tool: name)
+            return .command(.setClipExposure(value: value))
         case "set_clip_contrast":
             guard let value = arguments["value"]?.doubleValue else {
-                return .text("The value argument is required.", isError: true)
+                return .rejected("The value argument is required.")
             }
-            return describe(await editor.setClipContrast(value: value), tool: name)
+            return .command(.setClipContrast(value: value))
         case "set_clip_saturation":
             guard let value = arguments["value"]?.doubleValue else {
-                return .text("The value argument is required.", isError: true)
+                return .rejected("The value argument is required.")
             }
-            return describe(await editor.setClipSaturation(value: value), tool: name)
+            return .command(.setClipSaturation(value: value))
         case "set_clip_temperature":
             guard let value = arguments["value"]?.doubleValue else {
-                return .text("The value argument is required.", isError: true)
+                return .rejected("The value argument is required.")
             }
-            return describe(await editor.setClipTemperature(value: value), tool: name)
+            return .command(.setClipTemperature(value: value))
         case "reset_clip_color":
-            return describe(await editor.resetClipColor(), tool: name)
+            return .command(.resetClipColor)
         case "mark_in":
-            return describe(await editor.markIn(), tool: name)
+            return .command(.markIn)
         case "mark_out":
-            return describe(await editor.markOut(), tool: name)
+            return .command(.markOut)
         case "clear_range":
-            return describe(await editor.clearRange(), tool: name)
+            return .command(.clearRange)
         case "select_audio_clip":
             guard let track = arguments["track"]?.intValue, track >= 1,
                   let index = arguments["index"]?.intValue, index >= 1 else {
-                return .text("The track and index arguments must be 1 or more.", isError: true)
+                return .rejected("The track and index arguments must be 1 or more.")
             }
-            return describe(editor.selectAudioClip(track: track, index: index), tool: name)
+            return .command(.selectAudioClip(track: track, index: index))
         case "move_selected_audio_clip":
             guard let seconds = arguments["seconds"]?.doubleValue else {
-                return .text("The seconds argument is required.", isError: true)
+                return .rejected("The seconds argument is required.")
             }
-            return describe(await editor.moveSelectedAudioClip(seconds: seconds), tool: name)
+            return .command(.moveSelectedAudioClip(seconds: seconds))
         case "trim_selected_audio_clip":
             guard let rawEdge = arguments["edge"]?.stringValue,
                   let edge = [TimelineClipEdge.leading, .trailing].first(where: {
                       String(describing: $0) == rawEdge
                   }) else {
-                return .text("The edge must be leading or trailing.", isError: true)
+                return .rejected("The edge must be leading or trailing.")
             }
             guard let seconds = arguments["seconds"]?.doubleValue, seconds > 0, seconds <= 30 else {
-                return .text("The seconds argument must be more than 0 and at most 30.", isError: true)
+                return .rejected("The seconds argument must be more than 0 and at most 30.")
             }
-            return describe(await editor.trimSelectedAudioClip(edge: edge, seconds: seconds), tool: name)
+            return .command(.trimSelectedAudioClip(edge: edge, seconds: seconds))
         case "create_audio_track":
-            return describe(await editor.createAudioTrack(), tool: name)
+            return .command(.createAudioTrack)
         case "delete_audio_track":
             guard let index = arguments["index"]?.intValue, index >= 1 else {
-                return .text("The index argument must be 1 or more.", isError: true)
+                return .rejected("The index argument must be 1 or more.")
             }
-            return describe(await editor.deleteAudioTrack(index: index), tool: name)
+            return .command(.deleteAudioTrack(index: index))
         case "detect_scenes":
-            return describe(await editor.detectScenes(), tool: name)
+            return .command(.detectScenes)
         case "match_color_to_clip":
             guard let index = arguments["index"]?.intValue, index >= 1 else {
-                return .text("The index argument must be 1 or more.", isError: true)
+                return .rejected("The index argument must be 1 or more.")
             }
-            return describe(await editor.matchColorToClip(index: index), tool: name)
+            return .command(.matchColorToClip(index: index))
         case "clean_up_speech":
             let kind: SpeechCleanupKind?
             if let rawKind = arguments["kind"]?.stringValue, rawKind.lowercased() != "all" {
                 guard let parsedKind = SpeechCleanupKind(rawValue: rawKind.lowercased()) else {
-                    return .text("The kind must be filler, pause, retake or all.", isError: true)
+                    return .rejected("The kind must be filler, pause, retake or all.")
                 }
                 kind = parsedKind
             } else {
@@ -296,33 +311,33 @@ struct MCPToolRouter {
             let pacing: SpeechPacing
             if let rawPace = arguments["pace"]?.stringValue {
                 guard let parsedPace = SpeechPacing(rawValue: rawPace.lowercased()) else {
-                    return .text("The pace must be natural, tight or relaxed.", isError: true)
+                    return .rejected("The pace must be natural, tight or relaxed.")
                 }
                 pacing = parsedPace
             } else {
                 pacing = .natural
             }
-            return describe(await editor.cleanUpSpeech(kind: kind, pacing: pacing), tool: name)
+            return .command(.cleanUpSpeech(kind: kind, pacing: pacing))
         case "select_media":
             guard let index = arguments["index"]?.intValue, index >= 1 else {
-                return .text("The index argument must be 1 or more.", isError: true)
+                return .rejected("The index argument must be 1 or more.")
             }
-            return describe(editor.selectMedia(at: index), tool: name)
+            return .command(.selectMedia(index: index))
         case "remove_media":
             guard let mediaName = arguments["name"]?.stringValue, !mediaName.isEmpty else {
-                return .text("The name argument is required.", isError: true)
+                return .rejected("The name argument is required.")
             }
-            return describe(await editor.removeMedia(named: mediaName), tool: name)
+            return .command(.removeMedia(named: mediaName))
         case "delete_word":
             guard let text = arguments["text"]?.stringValue,
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return .text("The text argument is required.", isError: true)
+                return .rejected("The text argument is required.")
             }
-            return describe(await editor.deleteWordMatching(text: text), tool: name)
+            return .command(.deleteWord(text: text))
         case "undo":
-            return describe(await editor.undo(), tool: name)
+            return .command(.undo)
         case "redo":
-            return describe(await editor.redo(), tool: name)
+            return .command(.redo)
         default:
             return nil
         }

@@ -24,26 +24,25 @@ struct AgentCommandCatalogTests {
         .selectMedia(index: 1), .removeMedia(named: "Old"), .deleteWord(text: "um")
     ]
 
-    @Test func everyCommandHasAUniqueToolName() {
-        let toolNames = allCommands.map(\.toolName)
+    @Test func everyCommandHasAnMcpName() {
+        let mcpNames = allCommands.map { AgentCommandCatalog.descriptor(for: $0).mcpName }
 
-        #expect(toolNames.allSatisfy { !$0.isEmpty })
-        #expect(Set(toolNames).count == toolNames.count)
-        #expect(AgentCommand.trimSelectedLeading(seconds: 1).toolName == "trimSelectedLeading")
-        #expect(AgentCommand.cleanUpSpeech(kind: nil, pacing: .tight).toolName == "cleanUpSpeech")
+        #expect(mcpNames.allSatisfy { !$0.isEmpty })
+        #expect(AgentCommandCatalog.descriptor(for: .trimSelectedLeading(seconds: 1)).mcpName == "trim_selected_clip")
+        #expect(AgentCommandCatalog.descriptor(for: .cleanUpSpeech(kind: nil, pacing: .tight)).mcpName == "clean_up_speech")
     }
 
-    @Test func categoriesGroupCommandsByPurpose() {
-        #expect(AgentCommand.inspectTimeline.category == .inspection)
-        #expect(AgentCommand.inspectMedia.category == .inspection)
-        #expect(AgentCommand.inspectTranscript.category == .inspection)
-        #expect(AgentCommand.showCaptions.category == .captions)
-        #expect(AgentCommand.hideCaptions.category == .captions)
-        #expect(AgentCommand.transcribeSelectedAsset.category == .transcription)
-        #expect(AgentCommand.undo.category == .history)
-        #expect(AgentCommand.redo.category == .history)
-        #expect(AgentCommand.splitAtPlayhead.category == .editing)
-        #expect(AgentCommand.deleteWord(text: "um").category == .editing)
+    @Test func commandsMapToTheirCategories() {
+        #expect(AgentCommandCatalog.descriptor(for: .inspectTimeline).category == .inspection)
+        #expect(AgentCommandCatalog.descriptor(for: .inspectMedia).category == .inspection)
+        #expect(AgentCommandCatalog.descriptor(for: .inspectTranscript).category == .inspection)
+        #expect(AgentCommandCatalog.descriptor(for: .showCaptions).category == .captions)
+        #expect(AgentCommandCatalog.descriptor(for: .hideCaptions).category == .captions)
+        #expect(AgentCommandCatalog.descriptor(for: .transcribeSelectedAsset).category == .transcription)
+        #expect(AgentCommandCatalog.descriptor(for: .undo).category == .history)
+        #expect(AgentCommandCatalog.descriptor(for: .redo).category == .history)
+        #expect(AgentCommandCatalog.descriptor(for: .splitAtPlayhead).category == .editing)
+        #expect(AgentCommandCatalog.descriptor(for: .deleteWord(text: "um")).category == .editing)
     }
 
     @Test func everyCategoryHasATitle() {

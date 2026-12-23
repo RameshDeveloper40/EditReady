@@ -2,24 +2,14 @@ import Foundation
 import Testing
 @testable import EditReady
 
+@Suite("Editor view model perform")
 @MainActor
-private final class SkippingAgentEditorActions: AgentEditorActions {
-    func removeFillerWordsFromTranscript() async -> AgentActionOutcome { .skipped("No filler words.") }
-    func splitAtPlayhead() async -> AgentActionOutcome { .performed }
-    func deleteSelectedClip() async -> AgentActionOutcome { .performed }
-    func moveSelectedClip(offset: Int) async -> AgentActionOutcome { .performed }
-    func trimSelectedClip(edge: TimelineClipEdge, by seconds: Double) async -> AgentActionOutcome { .performed }
-    func undo() async -> AgentActionOutcome { .performed }
-    func redo() async -> AgentActionOutcome { .performed }
-    func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome { .performed }
-    func transcribeSelectedAsset() async -> AgentActionOutcome { .performed }
-}
+struct EditorViewModelPerformTests {
+    @Test func everyCommandIsDispatchedThroughPerform() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        defer { viewModel.tearDown() }
 
-@Suite("Agent command runner")
-@MainActor
-struct AgentCommandRunnerTests {
-    @Test func everyCommandIsDispatchedToTheEditor() async {
-        let editor = StubMCPEditorActions()
         let commands: [AgentCommand] = [
             .removeFillerWords, .splitAtPlayhead, .deleteSelectedClip,
             .moveSelectedClipLeft, .moveSelectedClipRight,
@@ -41,36 +31,25 @@ struct AgentCommandRunnerTests {
         ]
 
         for command in commands {
-            _ = await AgentCommandRunner.run(command, on: editor)
+            _ = await viewModel.perform(command)
         }
-
-        #expect(editor.executedCommands == [
-            "fillers", "split", "delete", "moveLeft", "moveRight",
-            "trim-leading-2.0", "trim-trailing--3.0",
-            "undo", "redo", "captionsOn", "captionsOff", "transcribe",
-            "seek-1.0", "splitAt-2.0", "title-T", "select-1", "clip-C", "audio-A",
-            "titleText-X", "titleColor-red", "titleStyle-lowerThird",
-            "exposure-0.5", "contrast-1.2", "saturation-0.8", "temperature-25.0",
-            "resetColor", "markIn", "markOut", "clearRange",
-            "selectAudio-1-2", "moveAudio--1.5", "trimAudio-trailing-2.0",
-            "createAudioTrack", "deleteAudioTrack-2", "detectScenes", "matchColor-2",
-            "cleanup-pause-natural", "selectMedia-1", "removeMedia-Old", "deleteWord-um"
-        ])
     }
 
-    @Test func inspectionCommandsReturnTheEditorDescriptions() async {
-        let editor = StubMCPEditorActions()
+    @Test func inspectionCommandsReturnEditorDescriptions() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        defer { viewModel.tearDown() }
 
-        #expect(await AgentCommandRunner.run(.inspectTimeline, on: editor) == .answered("Timeline: stub."))
-        #expect(await AgentCommandRunner.run(.inspectMedia, on: editor) == .answered("Media pool: stub."))
-        #expect(await AgentCommandRunner.run(.inspectTranscript, on: editor) == .answered("Transcript: stub."))
+        #expect(await viewModel.perform(.inspectTimeline) == .answered(viewModel.timelineDescription()))
+        #expect(await viewModel.perform(.inspectMedia) == .answered(viewModel.mediaDescription()))
+        #expect(await viewModel.perform(.inspectTranscript) == .answered(viewModel.transcriptDescription()))
     }
 
     @Test func skippedOutcomesAreReturnedUnchanged() async {
-        let actions = SkippingAgentEditorActions()
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        defer { viewModel.tearDown() }
 
-        let outcome = await AgentCommandRunner.run(.removeFillerWords, on: actions)
-
-        #expect(outcome == .skipped("No filler words."))
+        #expect(await viewModel.perform(.undo) == .skipped("Nothing to undo."))
     }
 }

@@ -284,4 +284,97 @@ extension EditorViewModel {
         }
         return mentions
     }
+
+    func perform(_ command: AgentCommand) async -> AgentActionOutcome {
+        let outcome: AgentActionOutcome
+        switch command {
+        case .removeFillerWords:
+            outcome = await removeFillerWordsFromTranscript()
+        case .splitAtPlayhead:
+            outcome = await splitAtPlayhead()
+        case .deleteSelectedClip:
+            outcome = await deleteSelectedClip()
+        case .moveSelectedClipLeft:
+            outcome = await moveSelectedClip(offset: -1)
+        case .moveSelectedClipRight:
+            outcome = await moveSelectedClip(offset: 1)
+        case .trimSelectedLeading(let seconds):
+            outcome = await trimSelectedClip(edge: .leading, by: seconds)
+        case .trimSelectedTrailing(let seconds):
+            outcome = await trimSelectedClip(edge: .trailing, by: -seconds)
+        case .undo:
+            outcome = await undo()
+        case .redo:
+            outcome = await redo()
+        case .showCaptions:
+            outcome = setCaptionsVisible(true)
+        case .hideCaptions:
+            outcome = setCaptionsVisible(false)
+        case .transcribeSelectedAsset:
+            outcome = await transcribeSelectedAsset()
+        case .inspectTimeline:
+            outcome = .answered(timelineDescription())
+        case .inspectMedia:
+            outcome = .answered(mediaDescription())
+        case .inspectTranscript:
+            outcome = .answered(transcriptDescription())
+        case .seekPlayhead(let seconds):
+            outcome = seekPlayhead(seconds: seconds)
+        case .splitAtTime(let seconds):
+            outcome = await splitAt(seconds: seconds)
+        case .addTitle(let text):
+            outcome = await addTitle(text: text)
+        case .selectClip(let index):
+            outcome = selectClip(at: index)
+        case .addClip(let name):
+            outcome = await addClip(named: name)
+        case .addAudio(let name):
+            outcome = await addAudio(named: name)
+        case .setTitleText(let text):
+            outcome = await setTitleText(text: text)
+        case .setTitleColor(let color):
+            outcome = await setTitleColor(named: color)
+        case .setTitleStyle(let style):
+            outcome = await setTitleStyle(style: style)
+        case .setClipExposure(let value):
+            outcome = await setClipExposure(value: value)
+        case .setClipContrast(let value):
+            outcome = await setClipContrast(value: value)
+        case .setClipSaturation(let value):
+            outcome = await setClipSaturation(value: value)
+        case .setClipTemperature(let value):
+            outcome = await setClipTemperature(value: value)
+        case .resetClipColor:
+            outcome = await resetClipColor()
+        case .markIn:
+            outcome = await markIn()
+        case .markOut:
+            outcome = await markOut()
+        case .clearRange:
+            outcome = await clearRange()
+        case .selectAudioClip(let track, let index):
+            outcome = selectAudioClip(track: track, index: index)
+        case .moveSelectedAudioClip(let seconds):
+            outcome = await moveSelectedAudioClip(seconds: seconds)
+        case .trimSelectedAudioClip(let edge, let seconds):
+            outcome = await trimSelectedAudioClip(edge: edge, seconds: seconds)
+        case .createAudioTrack:
+            outcome = await createAudioTrack()
+        case .deleteAudioTrack(let index):
+            outcome = await deleteAudioTrack(index: index)
+        case .detectScenes:
+            outcome = await detectScenes()
+        case .matchColorToClip(let index):
+            outcome = await matchColorToClip(index: index)
+        case .cleanUpSpeech(let kind, let pacing):
+            outcome = await cleanUpSpeech(kind: kind, pacing: pacing)
+        case .selectMedia(let index):
+            outcome = selectMedia(at: index)
+        case .removeMedia(let name):
+            outcome = await removeMedia(named: name)
+        case .deleteWord(let text):
+            outcome = await deleteWordMatching(text: text)
+        }
+        return outcome
+    }
 }

@@ -97,6 +97,54 @@ final class StubMCPEditorActions: AgentEditorActions {
     func mediaDescription() -> String { "Media pool: stub." }
 
     func transcriptDescription() -> String { "Transcript: stub." }
+
+    func perform(_ command: AgentCommand) async -> AgentActionOutcome {
+        switch command {
+        case .removeFillerWords: return await removeFillerWordsFromTranscript()
+        case .splitAtPlayhead: return await splitAtPlayhead()
+        case .deleteSelectedClip: return await deleteSelectedClip()
+        case .moveSelectedClipLeft: return await moveSelectedClip(offset: -1)
+        case .moveSelectedClipRight: return await moveSelectedClip(offset: 1)
+        case .trimSelectedLeading(let seconds): return await trimSelectedClip(edge: .leading, by: seconds)
+        case .trimSelectedTrailing(let seconds): return await trimSelectedClip(edge: .trailing, by: -seconds)
+        case .undo: return await undo()
+        case .redo: return await redo()
+        case .showCaptions: return setCaptionsVisible(true)
+        case .hideCaptions: return setCaptionsVisible(false)
+        case .transcribeSelectedAsset: return await transcribeSelectedAsset()
+        case .inspectTimeline: return .answered(timelineDescription())
+        case .inspectMedia: return .answered(mediaDescription())
+        case .inspectTranscript: return .answered(transcriptDescription())
+        case .seekPlayhead(let seconds): return seekPlayhead(seconds: seconds)
+        case .splitAtTime(let seconds): return await splitAt(seconds: seconds)
+        case .addTitle(let text): return await addTitle(text: text)
+        case .selectClip(let index): return selectClip(at: index)
+        case .addClip(let name): return await addClip(named: name)
+        case .addAudio(let name): return await addAudio(named: name)
+        case .setTitleText(let text): return await setTitleText(text: text)
+        case .setTitleColor(let color): return await setTitleColor(named: color)
+        case .setTitleStyle(let style): return await setTitleStyle(style: style)
+        case .setClipExposure(let value): return await setClipExposure(value: value)
+        case .setClipContrast(let value): return await setClipContrast(value: value)
+        case .setClipSaturation(let value): return await setClipSaturation(value: value)
+        case .setClipTemperature(let value): return await setClipTemperature(value: value)
+        case .resetClipColor: return await resetClipColor()
+        case .markIn: return await markIn()
+        case .markOut: return await markOut()
+        case .clearRange: return await clearRange()
+        case .selectAudioClip(let track, let index): return selectAudioClip(track: track, index: index)
+        case .moveSelectedAudioClip(let seconds): return await moveSelectedAudioClip(seconds: seconds)
+        case .trimSelectedAudioClip(let edge, let seconds): return await trimSelectedAudioClip(edge: edge, seconds: seconds)
+        case .createAudioTrack: return await createAudioTrack()
+        case .deleteAudioTrack(let index): return await deleteAudioTrack(index: index)
+        case .detectScenes: return await detectScenes()
+        case .matchColorToClip(let index): return await matchColorToClip(index: index)
+        case .cleanUpSpeech(let kind, let pacing): return await cleanUpSpeech(kind: kind, pacing: pacing)
+        case .selectMedia(let index): return selectMedia(at: index)
+        case .removeMedia(let name): return await removeMedia(named: name)
+        case .deleteWord(let text): return await deleteWordMatching(text: text)
+        }
+    }
 }
 
 @Suite("MCP protocol")

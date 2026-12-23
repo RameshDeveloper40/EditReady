@@ -105,7 +105,7 @@ struct ProjectAwareAgentTests {
         await viewModel.load()
         let before = viewModel.timeline
 
-        let outcome = await AgentCommandRunner.run(.inspectTimeline, on: viewModel)
+        let outcome = await viewModel.perform(.inspectTimeline)
 
         guard case .answered(let text) = outcome else {
             Issue.record("Expected an answered outcome, got \(outcome)")

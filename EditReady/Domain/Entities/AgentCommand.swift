@@ -72,75 +72,157 @@ nonisolated enum AgentActionCategory: String, CaseIterable, Identifiable, Codabl
     }
 }
 
-extension AgentCommand {
-    nonisolated var category: AgentActionCategory {
-        switch self {
-        case .inspectTimeline, .inspectMedia, .inspectTranscript:
-            return .inspection
-        case .removeFillerWords, .splitAtPlayhead, .deleteSelectedClip, .moveSelectedClipLeft,
-             .moveSelectedClipRight, .trimSelectedLeading, .trimSelectedTrailing,
-             .seekPlayhead, .splitAtTime, .addTitle, .selectClip, .addClip, .addAudio,
-             .setTitleText, .setTitleColor, .setTitleStyle,
-             .setClipExposure, .setClipContrast, .setClipSaturation, .setClipTemperature,
-             .resetClipColor, .markIn, .markOut, .clearRange,
-             .selectAudioClip, .moveSelectedAudioClip, .trimSelectedAudioClip,
-             .createAudioTrack, .deleteAudioTrack, .detectScenes, .matchColorToClip,
-             .cleanUpSpeech, .selectMedia, .removeMedia, .deleteWord:
-            return .editing
-        case .showCaptions, .hideCaptions:
-            return .captions
+nonisolated struct AgentCommandDescriptor: Sendable {
+    let command: AgentCommand
+    /// Name used when executing/reporting a command internally (matches the historical tool name).
+    let executionName: String
+    /// Name used on the MCP wire (snake_case).
+    let mcpName: String
+    let category: AgentActionCategory
+    let isDestructive: Bool
+}
+
+nonisolated struct AgentCommandCatalog {
+    static func descriptor(for command: AgentCommand) -> AgentCommandDescriptor {
+        switch command {
+        case .removeFillerWords:
+            return .init(command: command, executionName: "removeFillerWords", mcpName: "remove_filler_words", category: .editing, isDestructive: true)
+        case .splitAtPlayhead:
+            return .init(command: command, executionName: "splitAtPlayhead", mcpName: "split_at_playhead", category: .editing, isDestructive: false)
+        case .deleteSelectedClip:
+            return .init(command: command, executionName: "deleteSelectedClip", mcpName: "delete_selected_clip", category: .editing, isDestructive: true)
+        case .moveSelectedClipLeft, .moveSelectedClipRight:
+            return .init(command: command, executionName: "moveSelectedClip", mcpName: "move_selected_clip", category: .editing, isDestructive: false)
+        case .trimSelectedLeading, .trimSelectedTrailing:
+            return .init(command: command, executionName: "trimSelectedClip", mcpName: "trim_selected_clip", category: .editing, isDestructive: true)
+        case .undo:
+            return .init(command: command, executionName: "undo", mcpName: "undo", category: .history, isDestructive: false)
+        case .redo:
+            return .init(command: command, executionName: "redo", mcpName: "redo", category: .history, isDestructive: false)
+        case .showCaptions:
+            return .init(command: command, executionName: "showCaptions", mcpName: "show_captions", category: .captions, isDestructive: false)
+        case .hideCaptions:
+            return .init(command: command, executionName: "hideCaptions", mcpName: "hide_captions", category: .captions, isDestructive: false)
         case .transcribeSelectedAsset:
-            return .transcription
-        case .undo, .redo:
-            return .history
+            return .init(command: command, executionName: "transcribeSelectedAsset", mcpName: "transcribe_selected_asset", category: .transcription, isDestructive: false)
+        case .inspectTimeline:
+            return .init(command: command, executionName: "inspectTimeline", mcpName: "inspect_timeline", category: .inspection, isDestructive: false)
+        case .inspectMedia:
+            return .init(command: command, executionName: "inspectMedia", mcpName: "inspect_media", category: .inspection, isDestructive: false)
+        case .inspectTranscript:
+            return .init(command: command, executionName: "inspectTranscript", mcpName: "inspect_transcript", category: .inspection, isDestructive: false)
+        case .seekPlayhead:
+            return .init(command: command, executionName: "seekPlayhead", mcpName: "seek_playhead", category: .editing, isDestructive: false)
+        case .splitAtTime:
+            return .init(command: command, executionName: "splitAtTime", mcpName: "split_at_time", category: .editing, isDestructive: false)
+        case .addTitle:
+            return .init(command: command, executionName: "addTitle", mcpName: "add_title", category: .editing, isDestructive: false)
+        case .selectClip:
+            return .init(command: command, executionName: "selectClip", mcpName: "select_clip", category: .editing, isDestructive: false)
+        case .addClip:
+            return .init(command: command, executionName: "addClip", mcpName: "add_clip", category: .editing, isDestructive: false)
+        case .addAudio:
+            return .init(command: command, executionName: "addAudio", mcpName: "add_audio", category: .editing, isDestructive: false)
+        case .setTitleText:
+            return .init(command: command, executionName: "setTitleText", mcpName: "set_title_text", category: .editing, isDestructive: false)
+        case .setTitleColor:
+            return .init(command: command, executionName: "setTitleColor", mcpName: "set_title_color", category: .editing, isDestructive: false)
+        case .setTitleStyle:
+            return .init(command: command, executionName: "setTitleStyle", mcpName: "set_title_style", category: .editing, isDestructive: false)
+        case .setClipExposure:
+            return .init(command: command, executionName: "setClipExposure", mcpName: "set_clip_exposure", category: .editing, isDestructive: false)
+        case .setClipContrast:
+            return .init(command: command, executionName: "setClipContrast", mcpName: "set_clip_contrast", category: .editing, isDestructive: false)
+        case .setClipSaturation:
+            return .init(command: command, executionName: "setClipSaturation", mcpName: "set_clip_saturation", category: .editing, isDestructive: false)
+        case .setClipTemperature:
+            return .init(command: command, executionName: "setClipTemperature", mcpName: "set_clip_temperature", category: .editing, isDestructive: false)
+        case .resetClipColor:
+            return .init(command: command, executionName: "resetClipColor", mcpName: "reset_clip_color", category: .editing, isDestructive: false)
+        case .markIn:
+            return .init(command: command, executionName: "markIn", mcpName: "mark_in", category: .editing, isDestructive: false)
+        case .markOut:
+            return .init(command: command, executionName: "markOut", mcpName: "mark_out", category: .editing, isDestructive: false)
+        case .clearRange:
+            return .init(command: command, executionName: "clearRange", mcpName: "clear_range", category: .editing, isDestructive: false)
+        case .selectAudioClip:
+            return .init(command: command, executionName: "selectAudioClip", mcpName: "select_audio_clip", category: .editing, isDestructive: false)
+        case .moveSelectedAudioClip:
+            return .init(command: command, executionName: "moveSelectedAudioClip", mcpName: "move_selected_audio_clip", category: .editing, isDestructive: false)
+        case .trimSelectedAudioClip:
+            return .init(command: command, executionName: "trimSelectedAudioClip", mcpName: "trim_selected_audio_clip", category: .editing, isDestructive: false)
+        case .createAudioTrack:
+            return .init(command: command, executionName: "createAudioTrack", mcpName: "create_audio_track", category: .editing, isDestructive: false)
+        case .deleteAudioTrack:
+            return .init(command: command, executionName: "deleteAudioTrack", mcpName: "delete_audio_track", category: .editing, isDestructive: false)
+        case .detectScenes:
+            return .init(command: command, executionName: "detectScenes", mcpName: "detect_scenes", category: .editing, isDestructive: false)
+        case .matchColorToClip:
+            return .init(command: command, executionName: "matchColorToClip", mcpName: "match_color_to_clip", category: .editing, isDestructive: false)
+        case .cleanUpSpeech:
+            return .init(command: command, executionName: "cleanUpSpeech", mcpName: "clean_up_speech", category: .editing, isDestructive: false)
+        case .selectMedia:
+            return .init(command: command, executionName: "selectMedia", mcpName: "select_media", category: .editing, isDestructive: false)
+        case .removeMedia:
+            return .init(command: command, executionName: "removeMedia", mcpName: "remove_media", category: .editing, isDestructive: false)
+        case .deleteWord:
+            return .init(command: command, executionName: "deleteWord", mcpName: "delete_word", category: .editing, isDestructive: false)
         }
     }
 
-    nonisolated var toolName: String {
-        switch self {
-        case .removeFillerWords: return "removeFillerWords"
-        case .splitAtPlayhead: return "splitAtPlayhead"
-        case .deleteSelectedClip: return "deleteSelectedClip"
-        case .moveSelectedClipLeft: return "moveSelectedClipLeft"
-        case .moveSelectedClipRight: return "moveSelectedClipRight"
-        case .trimSelectedLeading: return "trimSelectedLeading"
-        case .trimSelectedTrailing: return "trimSelectedTrailing"
-        case .undo: return "undo"
-        case .redo: return "redo"
-        case .showCaptions: return "showCaptions"
-        case .hideCaptions: return "hideCaptions"
-        case .transcribeSelectedAsset: return "transcribeSelectedAsset"
-        case .inspectTimeline: return "inspectTimeline"
-        case .inspectMedia: return "inspectMedia"
-        case .inspectTranscript: return "inspectTranscript"
-        case .seekPlayhead: return "seekPlayhead"
-        case .splitAtTime: return "splitAtTime"
-        case .addTitle: return "addTitle"
-        case .selectClip: return "selectClip"
-        case .addClip: return "addClip"
-        case .addAudio: return "addAudio"
-        case .setTitleText: return "setTitleText"
-        case .setTitleColor: return "setTitleColor"
-        case .setTitleStyle: return "setTitleStyle"
-        case .setClipExposure: return "setClipExposure"
-        case .setClipContrast: return "setClipContrast"
-        case .setClipSaturation: return "setClipSaturation"
-        case .setClipTemperature: return "setClipTemperature"
-        case .resetClipColor: return "resetClipColor"
-        case .markIn: return "markIn"
-        case .markOut: return "markOut"
-        case .clearRange: return "clearRange"
-        case .selectAudioClip: return "selectAudioClip"
-        case .moveSelectedAudioClip: return "moveSelectedAudioClip"
-        case .trimSelectedAudioClip: return "trimSelectedAudioClip"
-        case .createAudioTrack: return "createAudioTrack"
-        case .deleteAudioTrack: return "deleteAudioTrack"
-        case .detectScenes: return "detectScenes"
-        case .matchColorToClip: return "matchColorToClip"
-        case .cleanUpSpeech: return "cleanUpSpeech"
-        case .selectMedia: return "selectMedia"
-        case .removeMedia: return "removeMedia"
-        case .deleteWord: return "deleteWord"
+    static var destructiveCommandNames: Set<String> {
+        ["remove_filler_words", "delete_selected_clip", "trim_selected_clip"]
+    }
+
+    static func summary(for commands: [AgentCommand]) -> String {
+        commands.map { summary(for: $0) }.joined(separator: " ")
+    }
+
+    private static func summary(for command: AgentCommand) -> String {
+        switch command {
+        case .removeFillerWords: return "Removed filler words."
+        case .splitAtPlayhead: return "Split at the playhead."
+        case .deleteSelectedClip: return "Deleted the selected clip."
+        case .moveSelectedClipLeft: return "Moved the clip left."
+        case .moveSelectedClipRight: return "Moved the clip right."
+        case .trimSelectedLeading(let seconds): return "Trimmed \(seconds)s from the start."
+        case .trimSelectedTrailing(let seconds): return "Trimmed \(seconds)s from the end."
+        case .undo: return "Undid the last edit."
+        case .redo: return "Redid the edit."
+        case .showCaptions: return "Turned captions on."
+        case .hideCaptions: return "Turned captions off."
+        case .transcribeSelectedAsset: return "Transcribed the selected media."
+        case .inspectTimeline: return "Read the timeline."
+        case .inspectMedia: return "Read the media pool."
+        case .inspectTranscript: return "Read the transcript."
+        case .seekPlayhead(let seconds): return "Moved the playhead to \(seconds)s."
+        case .splitAtTime(let seconds): return "Split at \(seconds)s."
+        case .addTitle(let text): return "Added the title \"\(text)\"."
+        case .selectClip(let index): return "Selected clip \(index)."
+        case .addClip(let name): return "Added the clip \(name)."
+        case .addAudio(let name): return "Added the audio \(name)."
+        case .setTitleText(let text): return "Changed the title text to \"\(text)\"."
+        case .setTitleColor(let color): return "Changed the title color to \(color.rawValue)."
+        case .setTitleStyle(let style): return "Changed the title style to \(style.displayName)."
+        case .setClipExposure(let value): return "Set exposure to \(value)."
+        case .setClipContrast(let value): return "Set contrast to \(value)."
+        case .setClipSaturation(let value): return "Set saturation to \(value)."
+        case .setClipTemperature(let value): return "Set temperature to \(value)."
+        case .resetClipColor: return "Reset the clip color."
+        case .markIn: return "Marked the in point."
+        case .markOut: return "Marked the out point."
+        case .clearRange: return "Cleared the export range."
+        case .selectAudioClip(let track, let index): return "Selected audio clip \(index) on track \(track)."
+        case .moveSelectedAudioClip(let seconds): return "Moved the audio clip by \(seconds)s."
+        case .trimSelectedAudioClip(let edge, let seconds): return "Trimmed \(seconds)s from the \(edge) of the audio clip."
+        case .createAudioTrack: return "Added an audio track."
+        case .deleteAudioTrack(let index): return "Deleted audio track \(index)."
+        case .detectScenes: return "Detected scenes and split the clip."
+        case .matchColorToClip(let index): return "Matched the color to clip \(index)."
+        case .cleanUpSpeech(let kind, let pacing): return "Cleaned up \(kind?.title.lowercased() ?? "speech") at \(pacing.rawValue) pace."
+        case .selectMedia(let index): return "Selected media \(index)."
+        case .removeMedia(let name): return "Removed the media \(name)."
+        case .deleteWord(let text): return "Cut every \"\(text)\" from the transcript."
         }
     }
 }
@@ -263,53 +345,6 @@ nonisolated struct InterpretAgentCommandUseCase {
 
 nonisolated enum AgentCommandSummary {
     static func make(for commands: [AgentCommand]) -> String {
-        commands.map { command in
-            switch command {
-            case .removeFillerWords: return "Removed filler words."
-            case .splitAtPlayhead: return "Split at the playhead."
-            case .deleteSelectedClip: return "Deleted the selected clip."
-            case .moveSelectedClipLeft: return "Moved the clip left."
-            case .moveSelectedClipRight: return "Moved the clip right."
-            case .trimSelectedLeading(let seconds): return "Trimmed \(seconds)s from the start."
-            case .trimSelectedTrailing(let seconds): return "Trimmed \(seconds)s from the end."
-            case .undo: return "Undid the last edit."
-            case .redo: return "Redid the edit."
-            case .showCaptions: return "Turned captions on."
-            case .hideCaptions: return "Turned captions off."
-            case .transcribeSelectedAsset: return "Transcribed the selected media."
-            case .inspectTimeline: return "Read the timeline."
-            case .inspectMedia: return "Read the media pool."
-            case .inspectTranscript: return "Read the transcript."
-            case .seekPlayhead(let seconds): return "Moved the playhead to \(seconds)s."
-            case .splitAtTime(let seconds): return "Split at \(seconds)s."
-            case .addTitle(let text): return "Added the title \"\(text)\"."
-            case .selectClip(let index): return "Selected clip \(index)."
-            case .addClip(let name): return "Added the clip \(name)."
-            case .addAudio(let name): return "Added the audio \(name)."
-            case .setTitleText(let text): return "Changed the title text to \"\(text)\"."
-            case .setTitleColor(let color): return "Changed the title color to \(color.rawValue)."
-            case .setTitleStyle(let style): return "Changed the title style to \(style.displayName)."
-            case .setClipExposure(let value): return "Set exposure to \(value)."
-            case .setClipContrast(let value): return "Set contrast to \(value)."
-            case .setClipSaturation(let value): return "Set saturation to \(value)."
-            case .setClipTemperature(let value): return "Set temperature to \(value)."
-            case .resetClipColor: return "Reset the clip color."
-            case .markIn: return "Marked the in point."
-            case .markOut: return "Marked the out point."
-            case .clearRange: return "Cleared the export range."
-            case .selectAudioClip(let track, let index): return "Selected audio clip \(index) on track \(track)."
-            case .moveSelectedAudioClip(let seconds): return "Moved the audio clip by \(seconds)s."
-            case .trimSelectedAudioClip(let edge, let seconds): return "Trimmed \(seconds)s from the \(edge) of the audio clip."
-            case .createAudioTrack: return "Added an audio track."
-            case .deleteAudioTrack(let index): return "Deleted audio track \(index)."
-            case .detectScenes: return "Detected scenes and split the clip."
-            case .matchColorToClip(let index): return "Matched the color to clip \(index)."
-            case .cleanUpSpeech(let kind, let pacing): return "Cleaned up \(kind?.title.lowercased() ?? "speech") at \(pacing.rawValue) pace."
-            case .selectMedia(let index): return "Selected media \(index)."
-            case .removeMedia(let name): return "Removed the media \(name)."
-            case .deleteWord(let text): return "Cut every \"\(text)\" from the transcript."
-            }
-        }
-        .joined(separator: " ")
+        AgentCommandCatalog.summary(for: commands)
     }
 }

@@ -37,6 +37,24 @@ final class StubServerEditorActions: AgentEditorActions {
     func mediaDescription() -> String { "Media pool: server stub." }
 
     func transcriptDescription() -> String { "Transcript: server stub." }
+
+    func perform(_ command: AgentCommand) async -> AgentActionOutcome {
+        switch command {
+        case .removeFillerWords: return record("fillers")
+        case .splitAtPlayhead: return record("split")
+        case .deleteSelectedClip: return record("delete")
+        case .moveSelectedClipLeft, .moveSelectedClipRight: return record("move")
+        case .trimSelectedLeading, .trimSelectedTrailing: return record("trim")
+        case .undo: return record("undo")
+        case .redo: return record("redo")
+        case .showCaptions, .hideCaptions: return record("captions")
+        case .transcribeSelectedAsset: return record("transcribe")
+        case .inspectTimeline: return .answered(timelineDescription())
+        case .inspectMedia: return .answered(mediaDescription())
+        case .inspectTranscript: return .answered(transcriptDescription())
+        default: return .skipped("Not stubbed.")
+        }
+    }
 }
 
 @Suite("MCP HTTP server")

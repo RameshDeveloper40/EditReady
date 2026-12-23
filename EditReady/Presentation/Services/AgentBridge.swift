@@ -38,13 +38,6 @@ nonisolated struct AgentBridgeResponse: Codable, Equatable, Sendable {
 
 @MainActor
 final class AgentBridge {
-    static let destructiveCommands: Set<String> = [
-        "removeFillerWords",
-        "deleteSelectedClip",
-        "trimSelectedLeading",
-        "trimSelectedTrailing"
-    ]
-
     private let locations: AgentBridgeLocations
     private let actions: any AgentEditorActions
     private let fileManager: FileManager
@@ -138,8 +131,8 @@ final class AgentBridge {
         }
         let plan = try ParseModelAgentPlanUseCase().execute(contents)
         let destructiveTypes = plan.commands
-            .map(Self.typeName(of:))
-            .filter { Self.destructiveCommands.contains($0) }
+            .map { AgentCommandCatalog.descriptor(for: $0).mcpName }
+            .filter { AgentCommandCatalog.destructiveCommandNames.contains($0) }
         guard destructiveTypes.isEmpty || envelope.confirmed == true else {
             return AgentBridgeResponse(
                 requestID: requestID,
@@ -154,7 +147,7 @@ final class AgentBridge {
         var answers: [String] = []
         for command in plan.commands {
             let type = Self.typeName(of: command)
-            switch await AgentCommandRunner.run(command, on: actions) {
+            switch await actions.perform(command) {
             case .performed:
                 executedCommands.append(type)
             case .skipped(let reason):
@@ -226,7 +219,7 @@ final class AgentBridge {
     }
 
     private static func typeName(of command: AgentCommand) -> String {
-        command.toolName
+        AgentCommandCatalog.descriptor(for: command).executionName
     }
 }
 

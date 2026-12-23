@@ -22,6 +22,24 @@ private final class RecordingAgentEditorActions: AgentEditorActions {
     func redo() async -> AgentActionOutcome { record("redo") }
     func setCaptionsVisible(_ visible: Bool) -> AgentActionOutcome { record(visible ? "captionsOn" : "captionsOff") }
     func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
+
+    func perform(_ command: AgentCommand) async -> AgentActionOutcome {
+        switch command {
+        case .removeFillerWords: return record("fillers")
+        case .splitAtPlayhead: return record("split")
+        case .deleteSelectedClip: return record("delete")
+        case .moveSelectedClipLeft: return record("moveLeft")
+        case .moveSelectedClipRight: return record("moveRight")
+        case .trimSelectedLeading(let seconds): return record("trim-\(TimelineClipEdge.leading)-\(seconds)")
+        case .trimSelectedTrailing(let seconds): return record("trim-\(TimelineClipEdge.trailing)-\(seconds)")
+        case .undo: return record("undo")
+        case .redo: return record("redo")
+        case .showCaptions: return record("captionsOn")
+        case .hideCaptions: return record("captionsOff")
+        case .transcribeSelectedAsset: return record("transcribe")
+        default: return .skipped("Not stubbed.")
+        }
+    }
 }
 
 private struct MemoryAwareInterpreter: AgentCommandInterpreting {

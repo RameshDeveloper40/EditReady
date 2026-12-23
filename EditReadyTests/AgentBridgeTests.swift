@@ -35,6 +35,33 @@ private final class BridgeEditorActions: AgentEditorActions {
     }
 
     func transcribeSelectedAsset() async -> AgentActionOutcome { record("transcribe") }
+
+    func perform(_ command: AgentCommand) async -> AgentActionOutcome {
+        switch command {
+        case .removeFillerWords: return await removeFillerWordsFromTranscript()
+        case .splitAtPlayhead: return await splitAtPlayhead()
+        case .deleteSelectedClip: return await deleteSelectedClip()
+        case .moveSelectedClipLeft: return await moveSelectedClip(offset: -1)
+        case .moveSelectedClipRight: return await moveSelectedClip(offset: 1)
+        case .trimSelectedLeading(let seconds): return await trimSelectedClip(edge: .leading, by: seconds)
+        case .trimSelectedTrailing(let seconds): return await trimSelectedClip(edge: .trailing, by: -seconds)
+        case .undo: return await undo()
+        case .redo: return await redo()
+        case .showCaptions: return setCaptionsVisible(true)
+        case .hideCaptions: return setCaptionsVisible(false)
+        case .transcribeSelectedAsset: return await transcribeSelectedAsset()
+        case .inspectTimeline: return .answered(timelineDescription())
+        case .inspectMedia: return .answered(mediaDescription())
+        case .inspectTranscript: return .answered(transcriptDescription())
+        case .seekPlayhead, .splitAtTime, .addTitle, .selectClip, .addClip, .addAudio,
+             .setTitleText, .setTitleColor, .setTitleStyle, .setClipExposure, .setClipContrast,
+             .setClipSaturation, .setClipTemperature, .resetClipColor, .markIn, .markOut,
+             .clearRange, .selectAudioClip, .moveSelectedAudioClip, .trimSelectedAudioClip,
+             .createAudioTrack, .deleteAudioTrack, .detectScenes, .matchColorToClip,
+             .cleanUpSpeech, .selectMedia, .removeMedia, .deleteWord:
+            return .skipped("Not stubbed.")
+        }
+    }
 }
 
 @Suite("Agent bridge")

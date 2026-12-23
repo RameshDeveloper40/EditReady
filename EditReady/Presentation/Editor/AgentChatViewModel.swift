@@ -179,7 +179,9 @@ final class AgentChatViewModel {
               round < Self.maximumAgentRounds - 1,
               !isStopRequested else { return false }
         guard !report.answers.isEmpty || !report.skippedReasons.isEmpty else { return false }
-        let isInspectionOnly = plan.commands.allSatisfy { $0.category == .inspection }
+        let isInspectionOnly = plan.commands.allSatisfy {
+            AgentCommandCatalog.descriptor(for: $0).category == .inspection
+        }
         let nothingPerformed = report.performedCommands.isEmpty
         return isInspectionOnly || nothingPerformed
     }
@@ -373,10 +375,12 @@ final class AgentChatViewModel {
             return AgentCommandReport()
         }
         let allowedCommands = plan.commands.filter {
-            $0.category == .inspection || settings.autoAllowCategories.contains($0.category)
+            AgentCommandCatalog.descriptor(for: $0).category == .inspection
+                || settings.autoAllowCategories.contains(AgentCommandCatalog.descriptor(for: $0).category)
         }
         let heldCommands = plan.commands.filter {
-            $0.category != .inspection && !settings.autoAllowCategories.contains($0.category)
+            AgentCommandCatalog.descriptor(for: $0).category != .inspection
+                && !settings.autoAllowCategories.contains(AgentCommandCatalog.descriptor(for: $0).category)
         }
         let allowedReport = await execute(allowedCommands)
         guard !isStopRequested else {
@@ -407,7 +411,7 @@ final class AgentChatViewModel {
         var report = AgentCommandReport()
         for command in commands {
             guard !isStopRequested else { break }
-            let outcome = await AgentCommandRunner.run(command, on: editor)
+            let outcome = await editor.perform(command)
             switch outcome {
             case .performed:
                 report.performedCommands.append(command)
@@ -416,7 +420,7 @@ final class AgentChatViewModel {
                     report.skippedReasons.append(reason)
                 }
             case .answered(let text):
-                report.answers.append("\(command.toolName): \(text)")
+                report.answers.append("\(AgentCommandCatalog.descriptor(for: command).executionName): \(text)")
             }
         }
         return report
