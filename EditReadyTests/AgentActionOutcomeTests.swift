@@ -228,6 +228,22 @@ struct AgentActionReportTests {
         viewModel.tearDown()
     }
 
+    @Test func titleTextValidationIsReported() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+
+        let missingTitleText = await viewModel.setTitleText(text: "Hello")
+        let missingTitleStyle = await viewModel.setTitleStyle(style: .title)
+        await viewModel.addTitle(text: "Title")
+        let emptyText = await viewModel.setTitleText(text: "   ")
+
+        #expect(missingTitleText == .skipped("There is no title to edit."))
+        #expect(missingTitleStyle == .skipped("There is no title to edit."))
+        #expect(emptyText == .skipped("The title text is empty."))
+        viewModel.tearDown()
+    }
+
     @Test func realEditorAdjustsAndResetsClipColor() async {
         let harness = TestHarness()
         let viewModel = harness.makeViewModel()
@@ -338,6 +354,37 @@ struct AgentActionReportTests {
         #expect(missing == .skipped("There is no clip at position 9."))
         #expect(matched == .performed)
         #expect(viewModel.timeline.clips[0].colorCorrection.exposure > 1)
+        viewModel.tearDown()
+    }
+
+    @Test func realEditorReportsColorMatchFailures() async {
+        struct ColorStatisticsTestError: LocalizedError {
+            var errorDescription: String? { "Statistics unavailable" }
+        }
+        let harness = TestHarness()
+        harness.mediaLibrary.assets = [
+            MediaAsset(name: "Ref", duration: 2, kind: .video),
+            MediaAsset(name: "Target", duration: 2, kind: .video)
+        ]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(harness.mediaLibrary.assets[0])
+        await viewModel.addAssetToTimeline(harness.mediaLibrary.assets[1])
+
+        let unselected = await viewModel.matchColorToClip(index: 1)
+        viewModel.selectClip(id: viewModel.timeline.clips[1].id)
+        harness.frameColorStatisticsProvider.error = ColorStatisticsTestError()
+        let failed = await viewModel.matchColorToClip(index: 1)
+
+        #expect(unselected == .skipped("Select the clip to recolor first."))
+        #expect(failed == .skipped("Color match failed: Statistics unavailable"))
+        viewModel.tearDown()
+    }
+
+    @Test func selectedClipCorrectionIsNeutralWithoutSelection() {
+        let viewModel = TestHarness().makeViewModel()
+
+        #expect(viewModel.selectedClipCorrection.isNeutral)
         viewModel.tearDown()
     }
 

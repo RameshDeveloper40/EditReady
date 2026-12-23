@@ -39,6 +39,17 @@ struct ExportQueueModelTests {
         )
     }
 
+    @Test @MainActor func historyLoadFailureIsReported() async {
+        let harness = TestHarness()
+        harness.exportHistoryRepository.loadError = QueueTestFailure()
+        let viewModel = harness.makeViewModel()
+
+        await viewModel.loadExportHistory()
+
+        #expect(viewModel.errorMessage == "Queue test failure")
+        viewModel.tearDown()
+    }
+
     @Test func nextQueuedJobFollowsEnqueueOrder() {
         var queue = ExportQueue()
         let first = makeJob()

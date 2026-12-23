@@ -105,6 +105,10 @@ struct TimelineSourceSplitTests {
 @Suite("Scene detection editor flow")
 @MainActor
 struct SceneDetectionEditorFlowTests {
+    private struct SceneDetectionTestError: LocalizedError {
+        var errorDescription: String? { "Scene detection failed" }
+    }
+
     private func makeLoadedViewModel(harness: TestHarness) async -> EditorViewModel {
         harness.mediaLibrary.assets = [MediaAsset(name: "Shot", duration: 8, kind: .video)]
         harness.timelineRepository.timeline = Timeline(
@@ -153,6 +157,32 @@ struct SceneDetectionEditorFlowTests {
         await viewModel.detectScenesForSelectedClip()
 
         #expect(viewModel.noticeMessage == "Select a video clip on the timeline first.")
+        viewModel.tearDown()
+    }
+
+    @Test func cutsOutsideTheClipAreNotSplit() async {
+        let harness = TestHarness()
+        harness.sceneDetectionService.cuts = [100]
+        let viewModel = await makeLoadedViewModel(harness: harness)
+        viewModel.selectClip(id: viewModel.timeline.clips[0].id)
+
+        await viewModel.detectScenesForSelectedClip()
+
+        #expect(viewModel.noticeMessage == "No scene changes could be split in this clip.")
+        #expect(viewModel.timeline.clips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func detectionFailureIsReported() async {
+        let harness = TestHarness()
+        harness.sceneDetectionService.error = SceneDetectionTestError()
+        let viewModel = await makeLoadedViewModel(harness: harness)
+        viewModel.selectClip(id: viewModel.timeline.clips[0].id)
+
+        await viewModel.detectScenesForSelectedClip()
+
+        #expect(viewModel.errorMessage == "Scene detection failed")
+        #expect(viewModel.timeline.clips.count == 1)
         viewModel.tearDown()
     }
 }

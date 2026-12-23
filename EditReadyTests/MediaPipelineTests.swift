@@ -191,6 +191,28 @@ struct MediaPipelineTests {
         #expect(emptied.audioTracks == [[]])
     }
 
+    @Test func timelineRepositoryRoundTripsTitles() async throws {
+        let container = try ModelContainer(
+            for: TimelineClipModel.self,
+            TimelineAudioClipModel.self,
+            TimelineAudioTrackModel.self,
+            TimelineTitleModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let repository = SwiftDataTimelineRepository(modelContext: container.mainContext)
+        let title = MotionGraphicsTemplate(
+            style: .lowerThird,
+            headline: "Hello",
+            timelineStart: 1,
+            duration: 2
+        )
+
+        try await repository.save(Timeline(titles: [title]))
+        let loaded = try await repository.loadTimeline()
+
+        #expect(loaded.titles == [title])
+    }
+
     @Test func failedTimelineSaveKeepsPreviousTimeline() async throws {
         let container = try ModelContainer(
             for: TimelineClipModel.self,
@@ -244,6 +266,23 @@ struct MediaPipelineTests {
 
         let loadedAssets = try await library.loadMedia()
         #expect(loadedAssets == [asset])
+    }
+
+    @Test func mediaLibraryImportsAudioWithoutAVideoTrack() async throws {
+        let audioURL = try TestMovieFactory.makeSilentAudio()
+        defer { try? FileManager.default.removeItem(at: audioURL) }
+
+        let container = try ModelContainer(
+            for: MediaAssetModel.self,
+            TimelineClipModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let library = SwiftDataMediaLibraryRepository(modelContext: container.mainContext)
+
+        let asset = try await library.importMedia(from: audioURL)
+
+        #expect(asset.kind == .audio)
+        #expect(asset.frameRate == 30)
     }
 
     @Test func mediaLibraryDeletesAsset() async throws {

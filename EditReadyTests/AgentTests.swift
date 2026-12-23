@@ -105,6 +105,22 @@ final class StubAgentModelConfigurationStore: AgentModelConfigurationStore {
     }
 }
 
+final class FailingAgentConversationStore: AgentConversationStore {
+    var conversations: [AgentConversation] = []
+    var loadError: Error?
+    var saveError: Error?
+
+    func load() throws -> [AgentConversation] {
+        if let loadError { throw loadError }
+        return conversations
+    }
+
+    func save(_ conversations: [AgentConversation]) throws {
+        if let saveError { throw saveError }
+        self.conversations = conversations
+    }
+}
+
 enum StubAgentInterpreterOutcome: Sendable {
     case plan(AgentPlan)
     case invalidPlan
@@ -971,5 +987,93 @@ struct AgentChatViewModelTests {
             actions.executedCommands.joined(separator: ",")
                 == "fillers,split,delete,moveLeft,redo,transcribe,captionsOff,trim-trailing--2.0"
         )
+    }
+
+    @Test func autoAllowCategoriesToggleBothWays() {
+        let viewModel = AgentChatViewModel(editor: StubAgentEditorActions(), memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
+
+        viewModel.setCategoryAutoAllowed(false, for: .editing)
+        #expect(!viewModel.isCategoryAutoAllowed(.editing))
+
+        viewModel.setCategoryAutoAllowed(true, for: .editing)
+        #expect(viewModel.isCategoryAutoAllowed(.editing))
+    }
+
+    @Test func manualModeProposalIncludesTheModelReply() async {
+        let actions = StubAgentEditorActions()
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(
+            outcome: .plan(
+                AgentPlan(commands: [.undo], summary: "Undo the last edit.", reply: "Sure thing.")
+            )
+        )
+        let viewModel = AgentChatViewModel(
+            editor: actions,
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+        viewModel.settings.autoApplyEdits = false
+
+        await viewModel.send("undo")
+
+        #expect(actions.executedCommands.isEmpty)
+        #expect(viewModel.messages.last?.text == "Sure thing. Undo the last edit. Apply? Auto-apply edits is off.")
+    }
+
+    @Test func conversationSaveFailureIsSurfaced() {
+        let store = FailingAgentConversationStore()
+        store.saveError = StubAgentSettingsFailure()
+        let viewModel = AgentChatViewModel(
+            editor: StubAgentEditorActions(),
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: StubAgentInterpreterFactory(),
+            conversationStore: store
+        )
+
+        viewModel.newChat()
+
+        #expect(viewModel.conversationError == "Could not save")
+    }
+
+    @Test func memorySaveFailureIsSurfaced() {
+        let memoryStore = StubAgentMemoryStore()
+        memoryStore.saveError = StubAgentSettingsFailure()
+        let viewModel = AgentChatViewModel(editor: StubAgentEditorActions(), memoryStore: memoryStore, defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
+
+        viewModel.clearMemory()
+
+        #expect(viewModel.memoryError == "Could not save")
+    }
+
+    @Test func replyCombinesAnswersWithPerformedAndSkippedCommands() async {
+        let actions = StubAgentEditorActions()
+        actions.skippedReasons = ["fillers": "Transcribe media first."]
+        let factory = StubAgentInterpreterFactory()
+        factory.interpreter = StubAgentInterpreter(
+            outcome: .plan(
+                AgentPlan(
+                    commands: [.inspectTimeline, .splitAtTime(seconds: 2), .removeFillerWords],
+                    summary: "Looked at the timeline and edited."
+                )
+            )
+        )
+        let viewModel = AgentChatViewModel(
+            editor: actions,
+            memoryStore: StubAgentMemoryStore(),
+            defaults: makeDefaults(),
+            modelConfigurationStore: StubAgentModelConfigurationStore(),
+            interpreterFactory: factory
+        )
+
+        await viewModel.send("inspect the timeline, split at 2s and remove fillers")
+
+        let reply = viewModel.messages.last?.text
+        #expect(reply?.contains("Split at 2.0s.") == true)
+        #expect(reply?.contains("inspectTimeline: Timeline: stub.") == true)
+        #expect(reply?.contains("Not done: Transcribe media first.") == true)
     }
 }

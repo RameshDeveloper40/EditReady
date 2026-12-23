@@ -73,6 +73,19 @@ struct ShortcutBindingTests {
         let binding = ShortcutBinding(key: .init(character: "z"), modifiers: modifiers)
         #expect(binding.eventModifiers.shortcutModifiers == modifiers)
     }
+
+    @Test func eventModifierInitMapsSingleModifiersOnly() {
+        #expect(ShortcutModifier(eventModifier: .command) == .command)
+        #expect(ShortcutModifier(eventModifier: .shift) == .shift)
+        #expect(ShortcutModifier(eventModifier: .option) == .option)
+        #expect(ShortcutModifier(eventModifier: .control) == .control)
+        #expect(ShortcutModifier(eventModifier: [.command, .shift]) == nil)
+        #expect(ShortcutModifier(eventModifier: .capsLock) == nil)
+    }
+
+    @Test func modifierIdentifiersMatchRawValues() {
+        #expect(ShortcutModifier.allCases.allSatisfy { $0.id == $0.rawValue })
+    }
 }
 
 @Suite("Shortcut settings")
@@ -206,6 +219,17 @@ struct ShortcutEditorFlowTests {
 
         #expect(viewModel.shortcutSettings == saved)
         #expect(viewModel.shortcutConflicts.isEmpty)
+        viewModel.tearDown()
+    }
+
+    @Test func loadFailureIsReported() async {
+        let harness = TestHarness()
+        harness.shortcutSettingsRepository.loadError = ShortcutTestError()
+        let viewModel = harness.makeViewModel()
+
+        await viewModel.loadShortcutSettings()
+
+        #expect(viewModel.errorMessage == "Shortcut save failed")
         viewModel.tearDown()
     }
 

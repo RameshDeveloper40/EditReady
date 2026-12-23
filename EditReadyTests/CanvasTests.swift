@@ -15,6 +15,19 @@ struct CanvasPresetTests {
         #expect(CanvasPreset.cinema239.canvasSize == CanvasSize(width: 1920, height: 804))
     }
 
+    @Test func presetsExposeStableIdentifiersAndTitles() {
+        #expect(CanvasPreset.landscape16x9.id == "landscape16x9")
+        #expect(CanvasPreset.portrait9x16.id == "portrait9x16")
+        #expect(CanvasPreset.square1x1.id == "square1x1")
+        #expect(CanvasPreset.classic3x2.id == "classic3x2")
+        #expect(CanvasPreset.cinema239.id == "cinema239")
+        #expect(CanvasPreset.landscape16x9.title == "16:9 Landscape")
+        #expect(CanvasPreset.portrait9x16.title == "9:16 Vertical")
+        #expect(CanvasPreset.square1x1.title == "1:1 Square")
+        #expect(CanvasPreset.classic3x2.title == "3:2 Classic")
+        #expect(CanvasPreset.cinema239.title == "2.39:1 Cinema")
+    }
+
     @Test func aspectRatiosMatchPresetNames() {
         #expect(abs(CanvasPreset.landscape16x9.canvasSize.aspectRatio - 16.0 / 9.0) < 0.01)
         #expect(abs(CanvasPreset.portrait9x16.canvasSize.aspectRatio - 9.0 / 16.0) < 0.01)

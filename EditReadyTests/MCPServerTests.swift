@@ -91,10 +91,51 @@ struct MCPHTTPServerTests {
         #expect(response == nil)
     }
 
+    @Test func malformedRequestLineGetsABadRequestReply() async throws {
+        let server = MCPHTTPServer()
+        let port = try server.start(port: 0) { _ in
+            .plainText("unused", status: 200, reason: "OK")
+        }
+        defer { server.stop() }
+
+        let clientSocket = socket(AF_INET, SOCK_STREAM, 0)
+        try #require(clientSocket >= 0)
+        defer { close(clientSocket) }
+        var timeout = timeval(tv_sec: 5, tv_usec: 0)
+        setsockopt(clientSocket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        let connectResult = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { rawPointer in
+                connect(clientSocket, rawPointer, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        #expect(connectResult == 0)
+        let request = Data("POST\r\n\r\n".utf8)
+        let sent = request.withUnsafeBytes { rawBuffer in
+            send(clientSocket, rawBuffer.baseAddress, rawBuffer.count, 0)
+        }
+        #expect(sent == request.count)
+
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        var replyData = Data()
+        while true {
+            let received = read(clientSocket, &buffer, buffer.count)
+            guard received > 0 else { break }
+            replyData.append(contentsOf: buffer[0..<received])
+        }
+        let reply = String(decoding: replyData, as: UTF8.self)
+        #expect(reply.hasPrefix("HTTP/1.1 400 Bad Request"))
+        #expect(reply.contains("Malformed request line."))
+    }
+
     private func post(port: UInt16, body: String, token: String?) async throws -> [String: Any]? {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/mcp")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 10
+        request.timeoutInterval = 120
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

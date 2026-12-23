@@ -218,4 +218,197 @@ struct AgentBridgeTests {
 
         #expect(second.token == harness.bridge.token)
     }
+
+    @Test func answeredCommandsIncludeTheirText() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        try writeRequest(
+            #"{"token":"\#(harness.bridge.token)","commands":[{"type":"inspectTimeline"}]}"#,
+            id: "request-answered",
+            harness: harness
+        )
+
+        await harness.bridge.processInbox()
+
+        let response = try readResponse(id: "request-answered", harness: harness)
+        #expect(response.status == .executed)
+        #expect(response.executedCommands == ["inspectTimeline"])
+        #expect(response.message.contains("inspectTimeline: Timeline: not stubbed."))
+    }
+
+    @Test func missingInboxReturnsNoResponses() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        try FileManager.default.removeItem(at: harness.locations.inbox)
+
+        let responses = await harness.bridge.processInbox()
+
+        #expect(responses.isEmpty)
+    }
+
+    @Test func nonJSONFilesAreIgnored() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        try "notes".write(
+            to: harness.locations.inbox.appendingPathComponent("notes.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let responses = await harness.bridge.processInbox()
+
+        #expect(responses.isEmpty)
+        #expect(harness.actions.executedCommands.isEmpty)
+    }
+
+    @Test func requestWithoutTokenIsRejected() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        try writeRequest(#"{"commands":[{"type":"undo"}]}"#, id: "request-no-token", harness: harness)
+
+        await harness.bridge.processInbox()
+
+        let response = try readResponse(id: "request-no-token", harness: harness)
+        #expect(response.status == .rejected)
+        #expect(response.message == "Invalid bridge token.")
+        #expect(harness.actions.executedCommands.isEmpty)
+    }
+
+    @Test func unpreparedBridgeHasNoTokenAndRejectsRequests() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let locations = AgentBridgeLocations(
+            inbox: directory.appendingPathComponent("inbox"),
+            outbox: directory.appendingPathComponent("outbox"),
+            tokenFile: directory.appendingPathComponent("token")
+        )
+        try FileManager.default.createDirectory(at: locations.inbox, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: locations.outbox, withIntermediateDirectories: true)
+        let actions = BridgeEditorActions()
+        let bridge = AgentBridge(locations: locations, actions: actions)
+        try #"{"token":"","commands":[{"type":"undo"}]}"#.write(
+            to: locations.inbox.appendingPathComponent("request-unprepared.json"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        await bridge.processInbox()
+
+        #expect(bridge.token.isEmpty)
+        #expect(actions.executedCommands.isEmpty)
+        let data = try Data(contentsOf: locations.outbox.appendingPathComponent("request-unprepared.json"))
+        let response = try JSONDecoder().decode(AgentBridgeResponse.self, from: data)
+        #expect(response.status == .rejected)
+    }
+
+    @Test func writeFailureKeepsTheRequestFile() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        try FileManager.default.removeItem(at: harness.locations.outbox)
+        try writeRequest(
+            #"{"token":"\#(harness.bridge.token)","commands":[{"type":"undo"}]}"#,
+            id: "request-unwritable",
+            harness: harness
+        )
+
+        let responses = await harness.bridge.processInbox()
+
+        #expect(responses.count == 1)
+        #expect(
+            FileManager.default.fileExists(
+                atPath: harness.locations.inbox.appendingPathComponent("request-unwritable.json").path
+            )
+        )
+    }
+
+    @Test func tokenFileWhitespaceIsTrimmedOnLoad() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let locations = AgentBridgeLocations(
+            inbox: directory.appendingPathComponent("inbox"),
+            outbox: directory.appendingPathComponent("outbox"),
+            tokenFile: directory.appendingPathComponent("token")
+        )
+        try "  spaced-token \n".write(to: locations.tokenFile, atomically: true, encoding: .utf8)
+        let bridge = AgentBridge(locations: locations, actions: BridgeEditorActions())
+
+        try bridge.prepare()
+
+        #expect(bridge.token == "spaced-token")
+    }
+
+    @Test func emptyTokenFileGeneratesANewToken() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let locations = AgentBridgeLocations(
+            inbox: directory.appendingPathComponent("inbox"),
+            outbox: directory.appendingPathComponent("outbox"),
+            tokenFile: directory.appendingPathComponent("token")
+        )
+        try "".write(to: locations.tokenFile, atomically: true, encoding: .utf8)
+        let bridge = AgentBridge(locations: locations, actions: BridgeEditorActions())
+
+        try bridge.prepare()
+
+        #expect(!bridge.token.isEmpty)
+        #expect(try String(contentsOf: locations.tokenFile, encoding: .utf8) == bridge.token)
+    }
+
+    @Test func runProcessesInboxUntilCancelled() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        try writeRequest(
+            #"{"token":"\#(harness.bridge.token)","commands":[{"type":"splitAtPlayhead"}]}"#,
+            id: "request-run",
+            harness: harness
+        )
+
+        let runTask = Task { await harness.bridge.run() }
+        try await Task.sleep(for: .milliseconds(150))
+        runTask.cancel()
+        await runTask.value
+
+        #expect(harness.actions.executedCommands == ["split"])
+    }
+
+    @Test func runStopsWhenPreparationFails() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let blocker = directory.appendingPathComponent("blocker")
+        try Data("file".utf8).write(to: blocker)
+        let locations = AgentBridgeLocations(
+            inbox: blocker.appendingPathComponent("inbox"),
+            outbox: blocker.appendingPathComponent("outbox"),
+            tokenFile: blocker.appendingPathComponent("token")
+        )
+        let bridge = AgentBridge(locations: locations, actions: BridgeEditorActions())
+
+        await bridge.run()
+
+        #expect(bridge.token.isEmpty)
+    }
+
+    @Test func processesMultipleRequestsInFilenameOrder() async throws {
+        let harness = try makeHarness()
+        defer { try? FileManager.default.removeItem(at: harness.directory) }
+        try writeRequest(
+            #"{"token":"\#(harness.bridge.token)","commands":[{"type":"undo"}]}"#,
+            id: "b-request",
+            harness: harness
+        )
+        try writeRequest(
+            #"{"token":"\#(harness.bridge.token)","commands":[{"type":"redo"}]}"#,
+            id: "a-request",
+            harness: harness
+        )
+
+        let responses = await harness.bridge.processInbox()
+
+        #expect(responses.map(\.requestID) == ["a-request", "b-request"])
+        #expect(harness.actions.executedCommands == ["redo", "undo"])
+    }
 }

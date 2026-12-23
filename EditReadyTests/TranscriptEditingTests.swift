@@ -176,6 +176,7 @@ struct TranscriptEditingFlowTests {
         let pause = try #require(viewModel.transcriptPauses.first)
 
         #expect(!viewModel.canSeek(toWordID: wordID))
+        #expect(!viewModel.canSeek(toWordID: UUID()))
         #expect(!viewModel.canRemovePause(pause))
 
         await viewModel.addAssetToTimeline(asset)

@@ -164,6 +164,11 @@ struct FCPXMLTests {
         }
     }
 
+    @Test func errorsDescribeThemselves() {
+        #expect(FCPXMLError.unreadableDocument.errorDescription == "The FCPXML file could not be read.")
+        #expect(FCPXMLError.noClips.errorDescription == "The FCPXML file contains no importable clips.")
+    }
+
     @Test func parseThrowsWhenNoClipsExist() {
         let xml = """
         <fcpxml version="1.9"><library><event><project><sequence><spine></spine></sequence></project></event></library></fcpxml>
@@ -319,5 +324,159 @@ struct FCPXMLEditorFlowTests {
 
         #expect(viewModel.errorMessage != nil)
         viewModel.tearDown()
+    }
+
+    @Test func exportFailureIsReported() async {
+        struct ExportTestError: LocalizedError {
+            var errorDescription: String? { "FCPXML export failed" }
+        }
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        makeProject(harness: harness, viewModel: viewModel)
+        await viewModel.load()
+        harness.documentExportService.error = ExportTestError()
+
+        await viewModel.exportFCPXML(
+            to: FileManager.default.temporaryDirectory.appendingPathComponent("out.fcpxml")
+        )
+
+        #expect(viewModel.errorMessage == "FCPXML export failed")
+        viewModel.tearDown()
+    }
+
+    @Test func confirmedImportAppliesThePendingFile() async throws {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        let xmlURL = try writeImportableXML()
+        defer { try? FileManager.default.removeItem(at: xmlURL) }
+
+        viewModel.beginFCPXMLImport(from: xmlURL)
+        await viewModel.confirmFCPXMLImport()
+
+        #expect(!viewModel.isConfirmingFCPXMLImport)
+        #expect(viewModel.pendingFCPXMLImportURL == nil)
+        #expect(viewModel.timeline.clips.count == 1)
+        viewModel.tearDown()
+    }
+
+    @Test func importDropsTimelineGapsAndReportsThem() async throws {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <fcpxml version="1.9">
+          <resources>
+            <format id="r1" frameDuration="1/30s"/>
+            <asset id="r2" start="0s" duration="10s" hasVideo="1">
+              <media-rep kind="original-media" src="file:///tmp/source.mov"/>
+            </asset>
+          </resources>
+          <library><event><project><sequence>
+            <spine>
+              <asset-clip ref="r2" offset="0s" start="0s" duration="2s"/>
+              <asset-clip ref="r2" offset="3s" start="0s" duration="1s"/>
+            </spine>
+          </sequence></project></event></library>
+        </fcpxml>
+        """
+        let xmlURL = try write(xml)
+        defer { try? FileManager.default.removeItem(at: xmlURL) }
+
+        await viewModel.importFCPXML(from: xmlURL)
+
+        #expect(viewModel.timeline.clips.count == 2)
+        #expect(viewModel.noticeMessage?.contains("gaps in the video spine") == true)
+        viewModel.tearDown()
+    }
+
+    @Test func importSkipsAudioWhenMediaCannotBeImported() async throws {
+        struct ImportTestError: Error {}
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        harness.mediaLibrary.importError = ImportTestError()
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <fcpxml version="1.9">
+          <resources>
+            <format id="r1" frameDuration="1/30s"/>
+            <asset id="r2" start="0s" duration="10s" hasVideo="1" hasAudio="1">
+              <media-rep kind="original-media" src="file:///tmp/source.mov"/>
+            </asset>
+          </resources>
+          <library><event><project><sequence>
+            <spine>
+              <asset-clip ref="r2" lane="-1" offset="0s" start="0s" duration="2s"/>
+            </spine>
+          </sequence></project></event></library>
+        </fcpxml>
+        """
+        let xmlURL = try write(xml)
+        defer { try? FileManager.default.removeItem(at: xmlURL) }
+
+        await viewModel.importFCPXML(from: xmlURL)
+
+        #expect(viewModel.timeline.isEmpty)
+        #expect(viewModel.noticeMessage == "No clips could be imported from the FCPXML file.")
+        viewModel.tearDown()
+    }
+
+    @Test func importSkipsAudioPastTheEndOfItsAsset() async throws {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <fcpxml version="1.9">
+          <resources>
+            <format id="r1" frameDuration="1/30s"/>
+            <asset id="r2" start="0s" duration="10s" hasVideo="1" hasAudio="1">
+              <media-rep kind="original-media" src="file:///tmp/source.mov"/>
+            </asset>
+          </resources>
+          <library><event><project><sequence>
+            <spine>
+              <asset-clip ref="r2" lane="-1" offset="0s" start="6s" duration="1s"/>
+            </spine>
+          </sequence></project></event></library>
+        </fcpxml>
+        """
+        let xmlURL = try write(xml)
+        defer { try? FileManager.default.removeItem(at: xmlURL) }
+
+        await viewModel.importFCPXML(from: xmlURL)
+
+        #expect(viewModel.timeline.isEmpty)
+        #expect(viewModel.noticeMessage == "No clips could be imported from the FCPXML file.")
+        viewModel.tearDown()
+    }
+
+    private func write(_ xml: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("fcpxml")
+        try xml.write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    private func writeImportableXML() throws -> URL {
+        try write("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <fcpxml version="1.9">
+          <resources>
+            <format id="r1" frameDuration="1/30s"/>
+            <asset id="r2" start="0s" duration="5s" hasVideo="1">
+              <media-rep kind="original-media" src="file:///tmp/imported.mov"/>
+            </asset>
+          </resources>
+          <library><event><project><sequence>
+            <spine>
+              <asset-clip ref="r2" offset="0s" start="0s" duration="2s"/>
+            </spine>
+          </sequence></project></event></library>
+        </fcpxml>
+        """)
     }
 }

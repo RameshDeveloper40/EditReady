@@ -138,7 +138,8 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
 
     @MainActor
     func loadExportRangeMarkers() async throws -> ExportRangeMarkers? {
-        exportRangeMarkers
+        if let loadError { throw loadError }
+        return exportRangeMarkers
     }
 
     @MainActor

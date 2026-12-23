@@ -54,6 +54,10 @@ struct ExportRangeStateTests {
 @Suite("Export range editor flow")
 @MainActor
 struct ExportRangeEditorFlowTests {
+    private struct ExportRangeTestError: LocalizedError {
+        var errorDescription: String? { "Export range unavailable" }
+    }
+
     private func makeLoadedViewModel(harness: TestHarness) async -> EditorViewModel {
         harness.mediaLibrary.assets = [MediaAsset(name: "Clip", duration: 10, kind: .video)]
         harness.timelineRepository.timeline = Timeline(
@@ -112,6 +116,21 @@ struct ExportRangeEditorFlowTests {
         #expect(secondViewModel.effectiveExportRange == TimeRange(start: 2, duration: 4))
         viewModel.tearDown()
         secondViewModel.tearDown()
+    }
+
+    @Test func markerFailuresAreReported() async {
+        let harness = TestHarness()
+        let viewModel = await makeLoadedViewModel(harness: harness)
+
+        harness.settingsRepository.loadError = ExportRangeTestError()
+        await viewModel.loadExportRangeMarkers()
+        #expect(viewModel.errorMessage == "Export range unavailable")
+
+        harness.settingsRepository.saveError = ExportRangeTestError()
+        viewModel.seek(to: 1)
+        await viewModel.markInAtPlayhead()
+        #expect(viewModel.errorMessage == "Export range unavailable")
+        viewModel.tearDown()
     }
 
     @Test func captionExportHonorsRange() async {

@@ -113,6 +113,16 @@ struct CaptionStylePersistenceTests {
     }
 }
 
+@Suite("Caption style errors")
+struct CaptionStyleErrorTests {
+    @Test func unreadableErrorIncludesTheReason() {
+        #expect(
+            CaptionStyleError.unreadable(reason: "bad JSON").errorDescription
+                == "Saved caption styles could not be read: bad JSON"
+        )
+    }
+}
+
 @Suite("Caption style editor flow")
 @MainActor
 struct CaptionStyleEditorFlowTests {
@@ -139,6 +149,19 @@ struct CaptionStyleEditorFlowTests {
 
         #expect(viewModel.captionStyle(for: nil).preset == .boxed)
         #expect(harness.settingsRepository.captionStyles?.defaultStyle.preset == .boxed)
+        viewModel.tearDown()
+    }
+
+    @Test func resetRestoresTheDefaultStyleAndPersists() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.updateCaptionStyle(CaptionStyle(preset: .boxed), for: nil)
+
+        await viewModel.resetCaptionStyle(for: nil)
+
+        #expect(viewModel.captionStyle(for: nil).preset == .classic)
+        #expect(harness.settingsRepository.captionStyles?.defaultStyle.preset == .classic)
         viewModel.tearDown()
     }
 

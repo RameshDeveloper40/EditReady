@@ -49,6 +49,17 @@ struct AgentReferenceTests {
         #expect(first.label.contains("A"))
     }
 
+    @Test func everyReferenceKindHasADescriptiveLabel() {
+        let range = TimeRange(start: 1, duration: 2)
+
+        #expect(AgentReference.audioClip(id: UUID(), name: "VO", range: range).label.hasPrefix("audio \"VO\" at "))
+        #expect(AgentReference.title(id: UUID(), name: "Intro", range: range).label.hasPrefix("title \"Intro\" at "))
+        #expect(
+            AgentReference.transcriptWord(wordID: UUID(), text: "hello", range: range)
+                .label.hasPrefix("transcript word \"hello\" at ")
+        )
+    }
+
     @Test func attachingSelectionsDedupes() {
         let editor = TestHarness().makeViewModel()
         let chat = makeChatViewModel(actions: editor)

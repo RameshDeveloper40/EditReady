@@ -49,6 +49,24 @@ struct WebPageParsingTests {
         ])
     }
 
+    @Test func brandColorsPickUpVisibleHexColors() {
+        let html = #"<body><p>Palette #00ff00 and #00ff00 again</p></body>"#
+
+        let content = ParseWebPageUseCase().execute(html: html, baseURL: baseURL)
+
+        #expect(content.brandColors == ["#00ff00"])
+    }
+
+    @Test func linkErrorsDescribeThemselves() {
+        #expect(WebPageLinkError.invalidLink.errorDescription == "Paste a full http or https link.")
+        #expect(
+            WebPageLinkError.requestFailed(statusCode: 503).errorDescription
+                == "The page request failed with status 503."
+        )
+        #expect(WebPageLinkError.unreadablePage.errorDescription == "The page could not be read as text.")
+        #expect(WebPageLinkError.unavailable.errorDescription == "Link ingestion is not available here.")
+    }
+
     @Test func textDropsMarkupScriptsAndEntities() {
         let content = ParseWebPageUseCase().execute(html: sampleHTML, baseURL: baseURL)
 
