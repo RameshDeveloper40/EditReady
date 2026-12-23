@@ -125,7 +125,7 @@ struct TranscriptPanelView: View {
     }
 
     private func pauseChip(_ pause: TranscriptPause) -> some View {
-        HStack(spacing: 3) {
+        let stack = HStack(spacing: 3) {
             Image(systemName: "pause.fill")
                 .accessibilityHidden(true)
             Text(String(format: "%.1fs", pause.range.duration))
@@ -134,45 +134,46 @@ struct TranscriptPanelView: View {
             } label: {
                 Image(systemName: "scissors")
             }
-            .buttonStyle(.plain)
-            .disabled(!viewModel.canRemovePause(pause))
-            .help("Remove this pause from the timeline")
-            .accessibilityLabel("Remove pause")
         }
-        .font(Typography.caption())
-        .foregroundStyle(ColorPalette.textSecondary)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 2)
-        .background(ColorPalette.surfaceBackground)
-        .clipShape(Capsule())
-        .overlay(Capsule().strokeBorder(ColorPalette.border))
-        .accessibilityIdentifier("transcript.pause")
+        let f1 = stack.font(Typography.caption())
+        let f2 = f1.foregroundStyle(ColorPalette.textSecondary)
+        let f3 = f2.padding(.horizontal, 5)
+        let f4 = f3.padding(.vertical, 2)
+        let f5 = f4.background(ColorPalette.surfaceBackground)
+        let chip = f5.clipShape(Capsule())
+        return chip.accessibilityIdentifier("transcript.pause")
     }
 
     private func wordChip(_ word: TranscriptWord) -> some View {
-        Button {
+        let label = Text(word.text)
+            .font(Typography.body())
+            .foregroundStyle(ColorPalette.textPrimary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(ColorPalette.surfaceRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        let b1 = Button {
             viewModel.seekToWord(word.id)
         } label: {
-            Text(word.text)
-                .font(Typography.body())
-                .foregroundStyle(ColorPalette.textPrimary)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(ColorPalette.surfaceRaised)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+            label
         }
-        .buttonStyle(.plain)
-        .disabled(!viewModel.canSeek(toWordID: word.id))
-        .accessibilityLabel(word.text)
-        .accessibilityHint("Seeks the playhead to this word")
-        .contextMenu {
-            Button("Attach to Agent") { onAttachToAgent(word) }
-            Divider()
-            Button("Delete from Timeline", role: .destructive) {
-                Task { await viewModel.deleteWord(word.id) }
-            }
+        let b2 = b1.buttonStyle(.plain)
+        let b3 = b2.disabled(!viewModel.canSeek(toWordID: word.id))
+        let b4 = b3.help(word.sourceRange.start.clockLabel)
+        let b5 = b4.accessibilityLabel(word.text)
+        let chip = b5.accessibilityHint("Seeks the playhead to this word")
+        return chip.contextMenu {
+            wordChipMenu(for: word)
         }
-        .help(word.sourceRange.start.clockLabel)
+    }
+
+    @ViewBuilder
+    private func wordChipMenu(for word: TranscriptWord) -> some View {
+        Button("Attach to Agent") { onAttachToAgent(word) }
+        Divider()
+        Button("Delete from Timeline", role: .destructive) {
+            Task { await viewModel.deleteWord(word.id) }
+        }
     }
 
     private var footer: some View {
