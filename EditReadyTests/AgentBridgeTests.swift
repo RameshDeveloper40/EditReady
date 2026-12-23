@@ -203,9 +203,9 @@ struct AgentBridgeTests {
         #expect(response.executedCommands == ["splitAtPlayhead"])
         #expect(
             response.skippedCommands
-                == [AgentBridgeResponse.SkippedCommand(type: "moveSelectedClipLeft", reason: "Not available right now.")]
+                == [AgentBridgeResponse.SkippedCommand(type: "moveSelectedClip", reason: "Not available right now.")]
         )
-        #expect(response.message.contains("moveSelectedClipLeft (Not available right now.)"))
+        #expect(response.message.contains("moveSelectedClip (Not available right now.)"))
     }
 
     @Test func allSkippedCommandsAreRejectedWithReasons() async throws {
