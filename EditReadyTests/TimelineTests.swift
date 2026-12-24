@@ -128,6 +128,91 @@ struct TimelineTests {
     }
 }
 
+@Suite("Timeline clip speed and freeze frame")
+struct TimelineClipSpeedTests {
+    private func makeClip(duration: Double, speed: Double = 1, freezeFrameTime: Double? = nil) -> TimelineClip {
+        TimelineClip(
+            assetID: UUID(),
+            sourceRange: TimeRange(start: 0, duration: duration),
+            speed: speed,
+            freezeFrameTime: freezeFrameTime
+        )
+    }
+
+    @Test func durationScalesBySpeed() {
+        var timeline = Timeline.empty
+        timeline.append(makeClip(duration: 10, speed: 2))
+        #expect(abs(timeline.clips[0].duration - 5) < 0.001)
+
+        timeline.setSpeed(0.5, clipID: timeline.clips[0].id)
+        #expect(abs(timeline.clips[0].duration - 20) < 0.001)
+    }
+
+    @Test func speedClampsToPositive() {
+        let clip = TimelineClip(
+            assetID: UUID(),
+            sourceRange: TimeRange(start: 0, duration: 4),
+            speed: -2
+        )
+        #expect(clip.speed > 0)
+    }
+
+    @Test func freezeFrameDurationIsSourceRangeDuration() {
+        var timeline = Timeline.empty
+        timeline.append(makeClip(duration: 4, freezeFrameTime: 2))
+        #expect(abs(timeline.clips[0].duration - 4) < 0.001)
+        #expect(timeline.clips[0].freezeFrameTime == 2)
+    }
+
+    @Test func setSpeedUpdatesDurationAndRipples() {
+        var timeline = Timeline.empty
+        timeline.append(makeClip(duration: 4))
+        timeline.append(makeClip(duration: 2))
+        #expect(timeline.duration == 6)
+
+        timeline.setSpeed(2, clipID: timeline.clips[0].id)
+        #expect(abs(timeline.clips[0].duration - 2) < 0.001)
+        #expect(abs(timeline.duration - 4) < 0.001)
+    }
+
+    @Test func setFreezeFrameClampsToSourceRange() {
+        var timeline = Timeline.empty
+        timeline.append(makeClip(duration: 4))
+        timeline.setFreezeFrame(10, clipID: timeline.clips[0].id)
+        #expect(timeline.clips[0].freezeFrameTime == 4)
+        timeline.setFreezeFrame(-1, clipID: timeline.clips[0].id)
+        #expect(timeline.clips[0].freezeFrameTime == 0)
+    }
+
+    @Test func splitAtSpeedConvertsTimelineTimeToSourceTime() {
+        var timeline = Timeline.empty
+        timeline.append(makeClip(duration: 10, speed: 2)) // occupies 5 seconds on timeline
+        let didSplit = timeline.split(at: 2) // 2 seconds into the clip on timeline
+        #expect(didSplit)
+        #expect(timeline.clips.count == 2)
+        // 2 timeline seconds at 2x speed = 4 source seconds
+        #expect(timeline.clips[0].sourceRange == TimeRange(start: 0, duration: 4))
+        #expect(timeline.clips[1].sourceRange == TimeRange(start: 4, duration: 6))
+    }
+
+    @Test func trimAtSpeedConvertsDeltaToSourceTime() {
+        var timeline = Timeline.empty
+        timeline.append(makeClip(duration: 10, speed: 2))
+        timeline.trim(clipID: timeline.clips[0].id, edge: .trailing, by: -2, assetDuration: 10)
+        // -2 timeline seconds at 2x speed = -4 source seconds
+        #expect(abs(timeline.clips[0].sourceRange.duration - 6) < 0.001)
+    }
+
+    @Test func codableRoundTripPreservesSpeedAndFreezeFrame() throws {
+        var timeline = Timeline.empty
+        timeline.append(makeClip(duration: 4, speed: 1.5, freezeFrameTime: 2))
+        let data = try JSONEncoder().encode(timeline)
+        let decoded = try JSONDecoder().decode(Timeline.self, from: data)
+        #expect(abs(decoded.clips[0].speed - 1.5) < 0.001)
+        #expect(decoded.clips[0].freezeFrameTime == 2)
+    }
+}
+
 @Suite("Timeline audio tracks")
 struct TimelineAudioTrackTests {
     private func makeAudioClip(start: Double, duration: Double, sourceStart: Double = 0) -> TimelineAudioClip {

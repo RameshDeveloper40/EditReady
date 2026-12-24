@@ -27,6 +27,8 @@ final class TimelineClipModel {
     var sourceStart: Double
     var sourceDuration: Double
     var orderIndex: Int
+    var speed: Double = 1
+    var freezeFrameTime: Double?
     var exposure: Double = 0
     var contrast: Double = 1
     var saturation: Double = 1
@@ -38,6 +40,8 @@ final class TimelineClipModel {
         sourceStart: Double,
         sourceDuration: Double,
         orderIndex: Int,
+        speed: Double = 1,
+        freezeFrameTime: Double? = nil,
         exposure: Double = 0,
         contrast: Double = 1,
         saturation: Double = 1,
@@ -48,6 +52,8 @@ final class TimelineClipModel {
         self.sourceStart = sourceStart
         self.sourceDuration = sourceDuration
         self.orderIndex = orderIndex
+        self.speed = speed
+        self.freezeFrameTime = freezeFrameTime
         self.exposure = exposure
         self.contrast = contrast
         self.saturation = saturation

@@ -20,26 +20,39 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     let assetID: UUID
     var sourceRange: TimeRange
+    var speed: Double
+    var freezeFrameTime: Double?
     var colorCorrection: ColorCorrection
 
     init(
         id: UUID = UUID(),
         assetID: UUID,
         sourceRange: TimeRange,
+        speed: Double = 1.0,
+        freezeFrameTime: Double? = nil,
         colorCorrection: ColorCorrection = .neutral
     ) {
         self.id = id
         self.assetID = assetID
         self.sourceRange = sourceRange
+        self.speed = max(speed, 0.01)
+        self.freezeFrameTime = freezeFrameTime.map {
+            min(max($0, sourceRange.start), sourceRange.end)
+        }
         self.colorCorrection = colorCorrection
     }
 
-    var duration: Double { sourceRange.duration }
+    var duration: Double {
+        if freezeFrameTime != nil { return sourceRange.duration }
+        return sourceRange.duration / speed
+    }
 
     nonisolated private enum CodingKeys: String, CodingKey {
         case id
         case assetID
         case sourceRange
+        case speed
+        case freezeFrameTime
         case colorCorrection
     }
 
@@ -49,6 +62,8 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Codable, Sendable {
             id: try container.decode(UUID.self, forKey: .id),
             assetID: try container.decode(UUID.self, forKey: .assetID),
             sourceRange: try container.decode(TimeRange.self, forKey: .sourceRange),
+            speed: try container.decodeIfPresent(Double.self, forKey: .speed) ?? 1.0,
+            freezeFrameTime: try container.decodeIfPresent(Double.self, forKey: .freezeFrameTime),
             colorCorrection: try container.decodeIfPresent(ColorCorrection.self, forKey: .colorCorrection)
                 ?? .neutral
         )
@@ -320,17 +335,26 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
             return false
         }
         let clip = clips[index]
-        let localTime = time - timelineRange(ofClipAt: index).start
+        let clipRange = timelineRange(ofClipAt: index)
+        let localTime = time - clipRange.start
+        let sourceDelta = localTime * clip.speed
         clips[index] = TimelineClip(
             id: clip.id,
             assetID: clip.assetID,
-            sourceRange: TimeRange(start: clip.sourceRange.start, duration: localTime),
+            sourceRange: TimeRange(start: clip.sourceRange.start, duration: sourceDelta),
+            speed: clip.speed,
+            freezeFrameTime: clip.freezeFrameTime,
             colorCorrection: clip.colorCorrection
         )
         clips.insert(
             TimelineClip(
                 assetID: clip.assetID,
-                sourceRange: TimeRange(start: clip.sourceRange.start + localTime, duration: clip.duration - localTime),
+                sourceRange: TimeRange(
+                    start: clip.sourceRange.start + sourceDelta,
+                    duration: clip.sourceRange.duration - sourceDelta
+                ),
+                speed: clip.speed,
+                freezeFrameTime: clip.freezeFrameTime,
                 colorCorrection: clip.colorCorrection
             ),
             at: index + 1
@@ -358,12 +382,13 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
     mutating func trim(clipID: UUID, edge: TimelineClipEdge, by delta: Double, assetDuration: Double) {
         guard let index = index(of: clipID) else { return }
         let range = clips[index].sourceRange
+        let sourceDelta = delta * clips[index].speed
         switch edge {
         case .leading:
-            let newStart = min(max(0, range.start + delta), range.end - Self.minimumClipDuration)
+            let newStart = min(max(0, range.start + sourceDelta), range.end - Self.minimumClipDuration)
             clips[index].sourceRange = TimeRange(start: newStart, duration: range.end - newStart)
         case .trailing:
-            let newEnd = min(max(range.start + Self.minimumClipDuration, range.end + delta), assetDuration)
+            let newEnd = min(max(range.start + Self.minimumClipDuration, range.end + sourceDelta), assetDuration)
             clips[index].sourceRange = TimeRange(start: range.start, duration: newEnd - range.start)
         }
     }
@@ -397,6 +422,18 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
     mutating func setColorCorrection(_ correction: ColorCorrection, clipID: UUID) {
         guard let index = index(of: clipID) else { return }
         clips[index].colorCorrection = correction
+    }
+
+    mutating func setSpeed(_ speed: Double, clipID: UUID) {
+        guard let index = index(of: clipID), speed > 0 else { return }
+        clips[index].speed = max(speed, 0.01)
+    }
+
+    mutating func setFreezeFrame(_ time: Double?, clipID: UUID) {
+        guard let index = index(of: clipID) else { return }
+        clips[index].freezeFrameTime = time.map {
+            min(max($0, clips[index].sourceRange.start), clips[index].sourceRange.end)
+        }
     }
 
     mutating func cutSource(assetID: UUID, range: TimeRange) {

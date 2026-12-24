@@ -115,6 +115,7 @@ final class EditorViewModel {
     var lastAutomaticSnapshot: Timeline?
     var isTrimming = false
     var isAdjustingColor = false
+    var isAdjustingSpeed = false
     var colorPreviewTask: Task<Void, Never>?
     static let waveformBucketCount = 240
 

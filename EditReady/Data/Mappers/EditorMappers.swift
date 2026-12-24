@@ -16,6 +16,8 @@ enum TimelineClipMapper {
             id: model.id,
             assetID: model.assetID,
             sourceRange: TimeRange(start: model.sourceStart, duration: model.sourceDuration),
+            speed: model.speed,
+            freezeFrameTime: model.freezeFrameTime,
             colorCorrection: ColorCorrection(
                 exposure: model.exposure,
                 contrast: model.contrast,
@@ -32,6 +34,8 @@ enum TimelineClipMapper {
             sourceStart: clip.sourceRange.start,
             sourceDuration: clip.sourceRange.duration,
             orderIndex: orderIndex,
+            speed: clip.speed,
+            freezeFrameTime: clip.freezeFrameTime,
             exposure: clip.colorCorrection.exposure,
             contrast: clip.colorCorrection.contrast,
             saturation: clip.colorCorrection.saturation,

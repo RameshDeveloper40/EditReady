@@ -5,6 +5,7 @@ enum InspectorMode: String, CaseIterable, Identifiable {
     case transcript = "Transcript"
     case graphics = "Graphics"
     case color = "Color"
+    case speed = "Speed"
 
     var id: String { rawValue }
 }
@@ -49,6 +50,8 @@ struct InspectorPanelView: View {
                 TitleInspectorView(editorViewModel: editorViewModel)
             case .color:
                 ColorInspectorView(editorViewModel: editorViewModel)
+            case .speed:
+                SpeedInspectorView(editorViewModel: editorViewModel)
             }
         }
         .background(ColorPalette.sidebarBackground)

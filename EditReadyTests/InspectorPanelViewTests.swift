@@ -40,7 +40,22 @@ struct InspectorPanelViewTests {
             render(mode: mode, editor: viewModel)
         }
 
-        #expect(InspectorMode.allCases.count == 4)
+        #expect(InspectorMode.allCases.count == 5)
+        viewModel.tearDown()
+    }
+
+    @Test func rendersSpeedWithSelectedClip() async {
+        let harness = TestHarness()
+        let video = MediaAsset(name: "Interview", duration: 4, kind: .video)
+        harness.mediaLibrary.assets = [video]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(video)
+        viewModel.selectClip(id: viewModel.timeline.clips[0].id)
+
+        render(mode: .speed, editor: viewModel)
+
+        #expect(viewModel.selectedClipID == viewModel.timeline.clips[0].id)
         viewModel.tearDown()
     }
 
