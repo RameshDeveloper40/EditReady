@@ -396,6 +396,94 @@ struct TimelineAudioTrackTests {
         #expect(timeline.isEmpty)
     }
 
+    @Test func audioTrackSettingsDefaultsToEnabledUnmuted() {
+        var timeline = Timeline.empty
+        _ = timeline.addAudioTrack()
+        _ = timeline.addAudioTrack()
+
+        #expect(timeline.audioTrackSettings(at: 0) == AudioTrackSettings(isEnabled: true, isMuted: false))
+        #expect(timeline.audioTrackSettings(at: 1).isEnabled == true)
+        #expect(timeline.audioTrackSettings(at: 1).isMuted == false)
+    }
+
+    @Test func setAudioTrackEnabledFlipsState() {
+        var timeline = Timeline.empty
+        _ = timeline.addAudioTrack()
+
+        let didDisable = timeline.setAudioTrackEnabled(false, trackIndex: 0)
+        #expect(didDisable)
+        #expect(timeline.audioTrackSettings(at: 0).isEnabled == false)
+
+        let didEnable = timeline.setAudioTrackEnabled(true, trackIndex: 0)
+        #expect(didEnable)
+        #expect(timeline.audioTrackSettings(at: 0).isEnabled == true)
+    }
+
+    @Test func setAudioTrackMutedFlipsStateIndependently() {
+        var timeline = Timeline.empty
+        _ = timeline.addAudioTrack()
+
+        let didMute = timeline.setAudioTrackMuted(true, trackIndex: 0)
+        #expect(didMute)
+        #expect(timeline.audioTrackSettings(at: 0).isMuted == true)
+        #expect(timeline.audioTrackSettings(at: 0).isEnabled == true)
+
+        let didUnmute = timeline.setAudioTrackMuted(false, trackIndex: 0)
+        #expect(didUnmute)
+        #expect(timeline.audioTrackSettings(at: 0).isMuted == false)
+    }
+
+    @Test func outOfBoundsTrackIndexReturnsFalse() {
+        var timeline = Timeline.empty
+        _ = timeline.addAudioTrack()
+
+        let didDisable = timeline.setAudioTrackEnabled(false, trackIndex: 5)
+        #expect(!didDisable)
+        let didMute = timeline.setAudioTrackMuted(true, trackIndex: 5)
+        #expect(!didMute)
+        #expect(timeline.audioTrackSettings[5] == nil)
+    }
+
+    @Test func removeAudioTrackReindexesSettings() {
+        var timeline = Timeline.empty
+        _ = timeline.addAudioTrack()
+        _ = timeline.addAudioTrack()
+        _ = timeline.addAudioTrack()
+
+        timeline.setAudioTrackEnabled(false, trackIndex: 0)
+        timeline.setAudioTrackMuted(true, trackIndex: 2)
+
+        timeline.removeAudioTrack(at: 1)
+
+        #expect(timeline.audioTracks.count == 2)
+        #expect(timeline.audioTrackSettings(at: 0).isEnabled == false)
+        #expect(timeline.audioTrackSettings(at: 1).isMuted == true)
+    }
+
+    @Test func trimmedCarriesOverTrackSettings() {
+        var timeline = Timeline.empty
+        _ = timeline.addAudioTrack()
+        _ = timeline.addAudioTrack()
+
+        timeline.setAudioTrackMuted(true, trackIndex: 1)
+
+        let trimmed = timeline.trimmed(to: TimeRange(start: 0, duration: 1))
+        #expect(trimmed.audioTrackSettings(at: 0).isMuted == false)
+        #expect(trimmed.audioTrackSettings(at: 1).isMuted == true)
+    }
+
+    @Test func audioTrackSettingsIsCodable() throws {
+        var timeline = Timeline.empty
+        let index = timeline.addAudioTrack()
+        timeline.setAudioTrackEnabled(false, trackIndex: index)
+        timeline.setAudioTrackMuted(true, trackIndex: index)
+
+        let encoded = try JSONEncoder().encode(timeline)
+        let decoded = try JSONDecoder().decode(Timeline.self, from: encoded)
+
+        #expect(decoded.audioTrackSettings(at: index) == AudioTrackSettings(isEnabled: false, isMuted: true))
+    }
+
     // MARK: - Overlay (V2) clip tests
 
     private func makeOverlayClip(duration: Double, start: Double = 0) -> TimelineOverlayClip {

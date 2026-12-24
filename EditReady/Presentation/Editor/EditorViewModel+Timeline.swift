@@ -125,6 +125,24 @@ extension EditorViewModel {
         await persistAndRefresh()
     }
 
+    func setAudioTrackEnabled(_ enabled: Bool, trackIndex: Int) async {
+        guard timeline.audioTracks.indices.contains(trackIndex) else { return }
+        recordHistory()
+        timeline.setAudioTrackEnabled(enabled, trackIndex: trackIndex)
+        await persistAndRefresh()
+    }
+
+    func setAudioTrackMuted(_ muted: Bool, trackIndex: Int) async {
+        guard timeline.audioTracks.indices.contains(trackIndex) else { return }
+        recordHistory()
+        timeline.setAudioTrackMuted(muted, trackIndex: trackIndex)
+        await persistAndRefresh()
+    }
+
+    func audioTrackSettings(at trackIndex: Int) -> AudioTrackSettings {
+        timeline.audioTrackSettings(at: trackIndex)
+    }
+
     func firstAvailableAudioTrackIndex(at time: Double) -> Int? {
         timeline.audioTracks.indices.first { trackIndex in
             !timeline.audioTracks[trackIndex].contains { $0.timelineRange.contains(time) }

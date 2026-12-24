@@ -95,6 +95,12 @@ nonisolated enum TimelineClipEdge: Sendable {
     case trailing
 }
 
+/// Per-audio-track playback state persisted with the timeline.
+nonisolated struct AudioTrackSettings: Equatable, Codable, Sendable {
+    var isEnabled: Bool = true
+    var isMuted: Bool = false
+}
+
 /// A video clip placed on an overlay track (V2) at an absolute timeline position.
 /// Unlike V1 sequential clips, overlay clips can overlap the V1 track and each other.
 nonisolated struct TimelineOverlayClip: Identifiable, Equatable, Codable, Sendable {
@@ -152,6 +158,7 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
 
     private(set) var clips: [TimelineClip]
     private(set) var audioTracks: [[TimelineAudioClip]]
+    private(set) var audioTrackSettings: [Int: AudioTrackSettings]
     private(set) var overlayClips: [TimelineOverlayClip]
     private(set) var titles: [MotionGraphicsTemplate]
 
@@ -160,6 +167,7 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         name: String = "Main",
         clips: [TimelineClip] = [],
         audioTracks: [[TimelineAudioClip]] = [],
+        audioTrackSettings: [Int: AudioTrackSettings] = [:],
         overlayClips: [TimelineOverlayClip] = [],
         titles: [MotionGraphicsTemplate] = []
     ) {
@@ -167,6 +175,7 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         self.name = name
         self.clips = clips
         self.audioTracks = audioTracks.isEmpty ? [[]] : audioTracks
+        self.audioTrackSettings = audioTrackSettings
         self.overlayClips = overlayClips
         self.titles = titles
     }
@@ -176,6 +185,7 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         case name
         case clips
         case audioTracks
+        case audioTrackSettings
         case overlayClips
         case titles
     }
@@ -187,6 +197,7 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
             name: try container.decodeIfPresent(String.self, forKey: .name) ?? "Main",
             clips: try container.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? [],
             audioTracks: try container.decodeIfPresent([[TimelineAudioClip]].self, forKey: .audioTracks) ?? [],
+            audioTrackSettings: try container.decodeIfPresent([Int: AudioTrackSettings].self, forKey: .audioTrackSettings) ?? [:],
             overlayClips: try container.decodeIfPresent([TimelineOverlayClip].self, forKey: .overlayClips) ?? [],
             titles: try container.decodeIfPresent([MotionGraphicsTemplate].self, forKey: .titles) ?? []
         )
@@ -287,6 +298,7 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         return Timeline(
             clips: trimmedClips,
             audioTracks: trimmedAudioTracks,
+            audioTrackSettings: audioTrackSettings,
             overlayClips: trimmedOverlays,
             titles: trimmedTitles
         )
@@ -526,6 +538,34 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
     mutating func removeAudioTrack(at index: Int) {
         guard audioTracks.indices.contains(index), audioTracks.count > 1 else { return }
         audioTracks.remove(at: index)
+        audioTrackSettings.removeValue(forKey: index)
+        audioTrackSettings = Dictionary(
+            uniqueKeysWithValues: audioTrackSettings
+                .filter { $0.key > index }
+                .map { ($0.key - 1, $0.value) }
+        )
+    }
+
+    func audioTrackSettings(at trackIndex: Int) -> AudioTrackSettings {
+        audioTrackSettings[trackIndex] ?? .init()
+    }
+
+    @discardableResult
+    mutating func setAudioTrackEnabled(_ enabled: Bool, trackIndex: Int) -> Bool {
+        guard audioTracks.indices.contains(trackIndex) else { return false }
+        var settings = audioTrackSettings[trackIndex] ?? .init()
+        settings.isEnabled = enabled
+        audioTrackSettings[trackIndex] = settings
+        return true
+    }
+
+    @discardableResult
+    mutating func setAudioTrackMuted(_ muted: Bool, trackIndex: Int) -> Bool {
+        guard audioTracks.indices.contains(trackIndex) else { return false }
+        var settings = audioTrackSettings[trackIndex] ?? .init()
+        settings.isMuted = muted
+        audioTrackSettings[trackIndex] = settings
+        return true
     }
 
     @discardableResult

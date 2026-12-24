@@ -396,12 +396,33 @@ struct TimelineView: View {
     }
 
     private func audioTrackLabel(trackIndex: Int, clipCount: Int) -> some View {
-        HStack(spacing: 4) {
+        let settings = viewModel.audioTrackSettings(at: trackIndex)
+        return HStack(spacing: 4) {
             Image(systemName: "waveform")
                 .font(.system(size: 10))
             Text("A\(trackIndex + 1)")
                 .font(Typography.caption())
             Spacer(minLength: 0)
+            Button {
+                Task { await viewModel.setAudioTrackEnabled(!settings.isEnabled, trackIndex: trackIndex) }
+            } label: {
+                Image(systemName: settings.isEnabled ? "speaker.wave.3.fill" : "speaker.wave.3")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .disabled(!settings.isEnabled)
+            .help(settings.isEnabled ? "Disable audio track \(trackIndex + 1)" : "Enable audio track \(trackIndex + 1)")
+            .accessibilityIdentifier("timeline.audioTrackEnabled.\(trackIndex)")
+            Button {
+                Task { await viewModel.setAudioTrackMuted(!settings.isMuted, trackIndex: trackIndex) }
+            } label: {
+                Image(systemName: settings.isMuted ? "speaker.slash.fill" : "speaker.fill")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.plain)
+            .disabled(!settings.isEnabled)
+            .help(settings.isMuted ? "Unmute audio track \(trackIndex + 1)" : "Mute audio track \(trackIndex + 1)")
+            .accessibilityIdentifier("timeline.audioTrackMuted.\(trackIndex)")
             Button("Remove audio track", systemImage: "xmark") {
                 Task { await viewModel.removeAudioTrack(at: trackIndex) }
             }
