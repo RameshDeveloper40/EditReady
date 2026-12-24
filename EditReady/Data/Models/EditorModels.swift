@@ -74,6 +74,8 @@ final class ProjectSettingsModel {
     var canvasWidth: Int = 1920
     var canvasHeight: Int = 1080
     var captionStylesData: Data = Data()
+    var timelinesData: Data = Data()
+    var activeTimelineID: UUID?
     var exportInPoint: Double?
     var exportOutPoint: Double?
 
@@ -84,6 +86,8 @@ final class ProjectSettingsModel {
         canvasWidth: Int = 1920,
         canvasHeight: Int = 1080,
         captionStylesData: Data = Data(),
+        timelinesData: Data = Data(),
+        activeTimelineID: UUID? = nil,
         exportInPoint: Double? = nil,
         exportOutPoint: Double? = nil
     ) {
@@ -93,6 +97,8 @@ final class ProjectSettingsModel {
         self.canvasWidth = canvasWidth
         self.canvasHeight = canvasHeight
         self.captionStylesData = captionStylesData
+        self.timelinesData = timelinesData
+        self.activeTimelineID = activeTimelineID
         self.exportInPoint = exportInPoint
         self.exportOutPoint = exportOutPoint
     }
@@ -183,6 +189,41 @@ final class TimelineAudioClipModel {
         self.timelineStart = timelineStart
         self.trackIndex = trackIndex
         self.orderIndex = orderIndex
+    }
+}
+
+@Model
+final class TimelineOverlayClipModel {
+    var id: UUID
+    var assetID: UUID
+    var sourceStart: Double
+    var sourceDuration: Double
+    var timelineStart: Double
+    var exposure: Double = 0
+    var contrast: Double = 1
+    var saturation: Double = 1
+    var temperature: Double = 0
+
+    init(
+        id: UUID,
+        assetID: UUID,
+        sourceStart: Double,
+        sourceDuration: Double,
+        timelineStart: Double,
+        exposure: Double = 0,
+        contrast: Double = 1,
+        saturation: Double = 1,
+        temperature: Double = 0
+    ) {
+        self.id = id
+        self.assetID = assetID
+        self.sourceStart = sourceStart
+        self.sourceDuration = sourceDuration
+        self.timelineStart = timelineStart
+        self.exposure = exposure
+        self.contrast = contrast
+        self.saturation = saturation
+        self.temperature = temperature
     }
 }
 

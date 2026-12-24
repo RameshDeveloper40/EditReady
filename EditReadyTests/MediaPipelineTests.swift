@@ -164,6 +164,8 @@ struct MediaPipelineTests {
             TimelineClipModel.self,
             TimelineAudioClipModel.self,
             TimelineAudioTrackModel.self,
+            TimelineOverlayClipModel.self,
+            ProjectSettingsModel.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let repository = SwiftDataTimelineRepository(modelContext: container.mainContext)
@@ -180,13 +182,13 @@ struct MediaPipelineTests {
             audioTracks: [[audioClip], []]
         )
 
-        try await repository.save(timeline)
-        let loaded = try await repository.loadTimeline()
+        try await repository.saveTimelines([timeline])
+        let loaded = try await repository.loadTimelines().first ?? Timeline()
         #expect(loaded == timeline)
         #expect(loaded.audioTracks.count == 2)
 
-        try await repository.save(.empty)
-        let emptied = try await repository.loadTimeline()
+        try await repository.saveTimelines([.empty])
+        let emptied = try await repository.loadTimelines().first ?? Timeline()
         #expect(emptied.isEmpty)
         #expect(emptied.audioTracks == [[]])
     }
@@ -197,6 +199,8 @@ struct MediaPipelineTests {
             TimelineAudioClipModel.self,
             TimelineAudioTrackModel.self,
             TimelineTitleModel.self,
+            TimelineOverlayClipModel.self,
+            ProjectSettingsModel.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let repository = SwiftDataTimelineRepository(modelContext: container.mainContext)
@@ -207,8 +211,8 @@ struct MediaPipelineTests {
             duration: 2
         )
 
-        try await repository.save(Timeline(titles: [title]))
-        let loaded = try await repository.loadTimeline()
+        try await repository.saveTimelines([Timeline(titles: [title])])
+        let loaded = try await repository.loadTimelines().first ?? Timeline()
 
         #expect(loaded.titles == [title])
     }
@@ -219,13 +223,15 @@ struct MediaPipelineTests {
             TimelineAudioClipModel.self,
             TimelineAudioTrackModel.self,
             TimelineTitleModel.self,
+            TimelineOverlayClipModel.self,
+            ProjectSettingsModel.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let repository = SwiftDataTimelineRepository(modelContext: container.mainContext)
         let original = Timeline(
             clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 3))]
         )
-        try await repository.save(original)
+        try await repository.saveTimelines([original])
 
         repository.beforeSave = { throw MediaTestError() }
         let replacement = Timeline(
@@ -235,15 +241,15 @@ struct MediaPipelineTests {
             ]
         )
         await #expect(throws: MediaTestError.self) {
-            try await repository.save(replacement)
+            try await repository.saveTimelines([replacement])
         }
 
-        let loaded = try await repository.loadTimeline()
+        let loaded = try await repository.loadTimelines().first ?? Timeline()
         #expect(loaded == original)
 
         repository.beforeSave = nil
-        try await repository.save(replacement)
-        #expect(try await repository.loadTimeline() == replacement)
+        try await repository.saveTimelines([replacement])
+        #expect(try await repository.loadTimelines().first ?? Timeline() == replacement)
     }
 
     @Test func mediaLibraryImportsAndResolvesMedia() async throws {

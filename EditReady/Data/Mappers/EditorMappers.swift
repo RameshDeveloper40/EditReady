@@ -116,3 +116,34 @@ enum TimelineAudioClipMapper {
         )
     }
 }
+
+enum TimelineOverlayClipMapper {
+    static func toDomain(_ model: TimelineOverlayClipModel) -> TimelineOverlayClip {
+        TimelineOverlayClip(
+            id: model.id,
+            assetID: model.assetID,
+            sourceRange: TimeRange(start: model.sourceStart, duration: model.sourceDuration),
+            timelineStart: model.timelineStart,
+            colorCorrection: ColorCorrection(
+                exposure: model.exposure,
+                contrast: model.contrast,
+                saturation: model.saturation,
+                temperature: model.temperature
+            )
+        )
+    }
+
+    static func toModel(_ clip: TimelineOverlayClip) -> TimelineOverlayClipModel {
+        TimelineOverlayClipModel(
+            id: clip.id,
+            assetID: clip.assetID,
+            sourceStart: clip.sourceRange.start,
+            sourceDuration: clip.sourceRange.duration,
+            timelineStart: clip.timelineStart,
+            exposure: clip.colorCorrection.exposure,
+            contrast: clip.colorCorrection.contrast,
+            saturation: clip.colorCorrection.saturation,
+            temperature: clip.colorCorrection.temperature
+        )
+    }
+}

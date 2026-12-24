@@ -165,6 +165,8 @@ struct ColorCorrectionPersistenceTests {
             TimelineAudioClipModel.self,
             TimelineAudioTrackModel.self,
             TimelineTitleModel.self,
+            TimelineOverlayClipModel.self,
+            ProjectSettingsModel.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let repository = SwiftDataTimelineRepository(modelContext: container.mainContext)
@@ -173,8 +175,8 @@ struct ColorCorrectionPersistenceTests {
             clips: [TimelineClip(assetID: UUID(), sourceRange: TimeRange(start: 0, duration: 1), colorCorrection: correction)]
         )
 
-        try await repository.save(timeline)
-        let loaded = try await repository.loadTimeline()
+        try await repository.saveTimelines([timeline])
+        let loaded = try await repository.loadTimelines().first ?? Timeline()
 
         #expect(loaded.clips.first?.colorCorrection == correction)
     }

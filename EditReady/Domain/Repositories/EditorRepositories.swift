@@ -14,8 +14,10 @@ nonisolated protocol TranscriptRepository {
 }
 
 nonisolated protocol TimelineRepository {
-    func loadTimeline() async throws -> Timeline
-    func save(_ timeline: Timeline) async throws
+    func loadTimelines() async throws -> [Timeline]
+    func saveTimelines(_ timelines: [Timeline]) async throws
+    func saveActiveTimelineID(_ id: UUID) async throws
+    func loadActiveTimelineID() async throws -> UUID?
 }
 
 nonisolated struct ExportRangeMarkers: Equatable, Sendable {
@@ -38,6 +40,8 @@ nonisolated protocol ProjectSettingsRepository {
     func saveCanvasSize(_ size: CanvasSize) async throws
     func loadCaptionStyles() async throws -> CaptionStyleSettings?
     func saveCaptionStyles(_ settings: CaptionStyleSettings) async throws
+    func loadActiveTimelineID() async throws -> UUID?
+    func saveActiveTimelineID(_ id: UUID) async throws
 }
 
 nonisolated protocol TimelineVersionRepository {

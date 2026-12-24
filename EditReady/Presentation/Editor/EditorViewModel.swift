@@ -12,7 +12,29 @@ nonisolated enum TranscriptCleanupTarget: Equatable {
 @Observable
 final class EditorViewModel {
      var assets: [MediaAsset] = []
-     var timeline: Timeline = .empty
+     var timelines: [Timeline] = []
+     var activeTimelineID: UUID = UUID()
+    var timeline: Timeline {
+        get {
+            timelines.first { $0.id == activeTimelineID } ?? Timeline(id: activeTimelineID)
+        }
+        set {
+            if let index = timelines.firstIndex(where: { $0.id == activeTimelineID }) {
+                timelines[index] = newValue
+            } else {
+                timelines.append(
+                    Timeline(
+                        id: activeTimelineID,
+                        name: newValue.name,
+                        clips: newValue.clips,
+                        audioTracks: newValue.audioTracks,
+                        overlayClips: newValue.overlayClips,
+                        titles: newValue.titles
+                    )
+                )
+            }
+        }
+    }
      var projectName = RenameProjectUseCase.defaultName
      var canvas: CanvasSize = .defaultCanvas
      var captionStyleSettings = CaptionStyleSettings()
@@ -39,6 +61,7 @@ final class EditorViewModel {
         set { selectedClipIDs = newValue.map { [$0] } ?? [] }
     }
     var selectedAudioClipID: UUID?
+    var selectedOverlayClipIDs: Set<UUID> = []
     var selectedTitleID: UUID?
     var selectedAssetID: UUID?
     let generation = GenerationPanelState()
@@ -285,7 +308,8 @@ final class EditorViewModel {
 
     func persistAndRefresh() async {
         do {
-            try await saveTimelineUseCase.execute(timeline)
+            try await saveTimelineUseCase.execute(timelines)
+            try await projectSettingsRepository.saveActiveTimelineID(activeTimelineID)
             await recordAutomaticVersionIfNeeded()
         } catch {
             present(error)

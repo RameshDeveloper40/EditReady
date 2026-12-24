@@ -120,6 +120,8 @@ struct MotionGraphicsPersistenceTests {
             TimelineAudioClipModel.self,
             TimelineAudioTrackModel.self,
             TimelineTitleModel.self,
+            TimelineOverlayClipModel.self,
+            ProjectSettingsModel.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true)
         )
         let repository = SwiftDataTimelineRepository(modelContext: container.mainContext)
@@ -134,8 +136,8 @@ struct MotionGraphicsPersistenceTests {
         )
         let timeline = Timeline(titles: [title])
 
-        try await repository.save(timeline)
-        let loaded = try await repository.loadTimeline()
+        try await repository.saveTimelines([timeline])
+        let loaded = try await repository.loadTimelines().first ?? Timeline()
 
         #expect(loaded.titles == [title])
         #expect(loaded == timeline)

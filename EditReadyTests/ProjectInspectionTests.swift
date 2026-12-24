@@ -98,9 +98,11 @@ struct ProjectAwareAgentTests {
     @Test func readCommandsRunWithoutMutatingTheTimeline() async {
         let harness = TestHarness()
         harness.mediaLibrary.assets = [MediaAsset(name: "Clip", duration: 4, kind: .video)]
-        harness.timelineRepository.timeline = Timeline(
-            clips: [TimelineClip(assetID: harness.mediaLibrary.assets[0].id, sourceRange: TimeRange(start: 0, duration: 4))]
-        )
+        harness.timelineRepository.timelines = [
+            Timeline(
+                clips: [TimelineClip(assetID: harness.mediaLibrary.assets[0].id, sourceRange: TimeRange(start: 0, duration: 4))]
+            )
+        ]
         let viewModel = harness.makeViewModel()
         await viewModel.load()
         let before = viewModel.timeline
@@ -120,9 +122,11 @@ struct ProjectAwareAgentTests {
     @Test func chatShowsReadToolCallAndAnswer() async {
         let harness = TestHarness()
         harness.mediaLibrary.assets = [MediaAsset(name: "Clip", duration: 4, kind: .video)]
-        harness.timelineRepository.timeline = Timeline(
-            clips: [TimelineClip(assetID: harness.mediaLibrary.assets[0].id, sourceRange: TimeRange(start: 0, duration: 4))]
-        )
+        harness.timelineRepository.timelines = [
+            Timeline(
+                clips: [TimelineClip(assetID: harness.mediaLibrary.assets[0].id, sourceRange: TimeRange(start: 0, duration: 4))]
+            )
+        ]
         let editor = harness.makeViewModel()
         await editor.load()
         let before = editor.timeline

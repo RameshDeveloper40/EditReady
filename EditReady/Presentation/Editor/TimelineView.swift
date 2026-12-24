@@ -5,6 +5,7 @@ struct TimelineView: View {
     private static let rulerHeight = 26.0
     private static let titleLaneHeight = 34.0
     private static let videoLaneHeight = 80.0
+    private static let overlayLaneHeight = 56.0
     private static let audioLaneHeight = 56.0
     private static let gutterWidth = 56.0
 
@@ -29,6 +30,7 @@ struct TimelineView: View {
         Self.rulerHeight
             + Self.titleLaneHeight
             + Self.videoLaneHeight
+            + Self.overlayLaneHeight
             + Double(viewModel.timeline.audioTracks.count) * Self.audioLaneHeight
     }
 
@@ -171,6 +173,12 @@ struct TimelineView: View {
                         .frame(height: Self.titleLaneHeight)
                 }
                 HStack(spacing: 0) {
+                    laneLabel(title: "V2", icon: "square.on.circle")
+                        .frame(width: Self.gutterWidth, height: Self.overlayLaneHeight)
+                    overlayLane
+                        .frame(height: Self.overlayLaneHeight, alignment: .top)
+                }
+                HStack(spacing: 0) {
                     laneLabel(title: "V1", icon: "film")
                         .frame(width: Self.gutterWidth, height: Self.videoLaneHeight)
                     clipsLane
@@ -226,6 +234,52 @@ struct TimelineView: View {
         .overlay(alignment: .leading) {
             if viewModel.timeline.clips.isEmpty {
                 Text("Add media from the Media panel to start your edit.")
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                    .padding(.leading, 12)
+                    .padding(.top, 12)
+            }
+        }
+    }
+
+    private var overlayLane: some View {
+        let onSelectOverlay: (TimelineOverlayClip, Bool) -> Void = { clip, extending in
+            if extending {
+                viewModel.toggleOverlayClipSelection(id: clip.id, extending: true)
+            } else {
+                viewModel.selectOverlayClip(id: clip.id)
+            }
+        }
+        return ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(ColorPalette.panelBackground)
+            ForEach(viewModel.overlayClips) { clip in
+                TimelineOverlayClipView(
+                    clip: clip,
+                    name: name(for: clip),
+                    pixelsPerSecond: pixelsPerSecond,
+                    isSelected: viewModel.selectedOverlayClipIDs.contains(clip.id),
+                    onSelect: { extending in
+                        onSelectOverlay(clip, extending)
+                    },
+                    onTrim: { edge, delta in
+                        viewModel.trimOverlayClip(id: clip.id, edge: edge, by: delta)
+                    },
+                    onTrimEnded: { Task { await viewModel.commitOverlayTrim() } },
+                    onMove: { start in Task { await viewModel.moveOverlayClip(id: clip.id, toTimelineStart: start) } },
+                    onDelete: { Task { await viewModel.deleteOverlayClip(id: clip.id) } },
+                    onSplit: {
+                        viewModel.selectOverlayClip(id: clip.id)
+                        Task { await viewModel.splitOverlayAtPlayhead() }
+                    },
+                    canSplitAtPlayhead: viewModel.canSplitOverlayAtPlayhead()
+                )
+                .offset(x: clip.timelineStart * pixelsPerSecond)
+            }
+        }
+        .overlay(alignment: .leading) {
+            if viewModel.overlayClips.isEmpty {
+                Text("Add B-roll overlays on the V2 track.")
                     .font(Typography.caption())
                     .foregroundStyle(ColorPalette.textSecondary)
                     .padding(.leading, 12)
@@ -413,5 +467,9 @@ struct TimelineView: View {
 
     private func name(for clip: TimelineAudioClip) -> String {
         viewModel.assets.first { $0.id == clip.assetID }?.name ?? "Audio"
+    }
+
+    private func name(for clip: TimelineOverlayClip) -> String {
+        viewModel.assets.first { $0.id == clip.assetID }?.name ?? "Overlay"
     }
 }

@@ -10,79 +10,55 @@ final class SwiftDataTimelineRepository: TimelineRepository {
         self.beforeSave = beforeSave
     }
 
-    @MainActor
-    func loadTimeline() async throws -> Timeline {
-        let clipDescriptor = FetchDescriptor<TimelineClipModel>(sortBy: [SortDescriptor(\.orderIndex)])
-        let clips = try modelContext.fetch(clipDescriptor).map(TimelineClipMapper.toDomain)
-
-        let trackDescriptor = FetchDescriptor<TimelineAudioTrackModel>(
-            sortBy: [SortDescriptor(\.trackIndex)]
-        )
-        let trackModels = try modelContext.fetch(trackDescriptor)
-        let audioDescriptor = FetchDescriptor<TimelineAudioClipModel>(
-            sortBy: [SortDescriptor(\.trackIndex), SortDescriptor(\.orderIndex)]
-        )
-        let audioModels = try modelContext.fetch(audioDescriptor)
-        let titleDescriptor = FetchDescriptor<TimelineTitleModel>(
-            sortBy: [SortDescriptor(\.timelineStart)]
-        )
-        let titles = try modelContext.fetch(titleDescriptor).map(TimelineTitleMapper.toDomain)
-
-        let highestTrackIndex = max(
-            trackModels.map(\.trackIndex).max() ?? 0,
-            audioModels.map(\.trackIndex).max() ?? 0
-        )
-        let trackCount = max(1, highestTrackIndex + 1)
-        var audioTracks = [[TimelineAudioClip]](repeating: [], count: trackCount)
-        for model in audioModels where model.trackIndex >= 0 && model.trackIndex < trackCount {
-            audioTracks[model.trackIndex].append(TimelineAudioClipMapper.toDomain(model))
-        }
-        return Timeline(clips: clips, audioTracks: audioTracks, titles: titles)
+    private func settingsModel() throws -> ProjectSettingsModel {
+        let descriptor = FetchDescriptor<ProjectSettingsModel>()
+        let existing = try modelContext.fetch(descriptor).first
+        if let existing { return existing }
+        let model = ProjectSettingsModel(identifier: "default", projectName: RenameProjectUseCase.defaultName)
+        modelContext.insert(model)
+        return model
     }
 
     @MainActor
-    func save(_ timeline: Timeline) async throws {
+    func loadTimelines() async throws -> [Timeline] {
+        let model = try settingsModel()
+        guard !model.timelinesData.isEmpty else {
+            return [Timeline()]
+        }
+        return try JSONDecoder().decode([Timeline].self, from: model.timelinesData)
+    }
+
+    @MainActor
+    func saveTimelines(_ timelines: [Timeline]) async throws {
         do {
-            try saveInTransaction(timeline)
+            try modelContext.transaction {
+                let model = try settingsModel()
+                model.timelinesData = try JSONEncoder().encode(timelines)
+                try beforeSave?()
+            }
         } catch {
             modelContext.rollback()
             throw error
         }
     }
 
-    private func saveInTransaction(_ timeline: Timeline) throws {
-        try modelContext.transaction {
-            for model in try modelContext.fetch(FetchDescriptor<TimelineClipModel>()) {
-                modelContext.delete(model)
+    @MainActor
+    func saveActiveTimelineID(_ id: UUID) async throws {
+        do {
+            try modelContext.transaction {
+                let model = try settingsModel()
+                model.activeTimelineID = id
+                try beforeSave?()
             }
-            for model in try modelContext.fetch(FetchDescriptor<TimelineAudioClipModel>()) {
-                modelContext.delete(model)
-            }
-            for model in try modelContext.fetch(FetchDescriptor<TimelineAudioTrackModel>()) {
-                modelContext.delete(model)
-            }
-            for model in try modelContext.fetch(FetchDescriptor<TimelineTitleModel>()) {
-                modelContext.delete(model)
-            }
-            for title in timeline.titles {
-                modelContext.insert(TimelineTitleMapper.toModel(title))
-            }
-            for (index, clip) in timeline.clips.enumerated() {
-                modelContext.insert(TimelineClipMapper.toModel(clip, orderIndex: index))
-            }
-            for (trackIndex, trackClips) in timeline.audioTracks.enumerated() {
-                modelContext.insert(TimelineAudioTrackModel(trackIndex: trackIndex))
-                for (orderIndex, clip) in trackClips.enumerated() {
-                    modelContext.insert(
-                        TimelineAudioClipMapper.toModel(
-                            clip,
-                            trackIndex: trackIndex,
-                            orderIndex: orderIndex
-                        )
-                    )
-                }
-            }
-            try beforeSave?()
+        } catch {
+            modelContext.rollback()
+            throw error
         }
+    }
+
+    @MainActor
+    func loadActiveTimelineID() async throws -> UUID? {
+        let descriptor = FetchDescriptor<ProjectSettingsModel>()
+        return try modelContext.fetch(descriptor).first?.activeTimelineID
     }
 }

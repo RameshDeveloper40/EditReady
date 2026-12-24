@@ -17,6 +17,12 @@ nonisolated enum CaptionStylePreset: String, CaseIterable, Identifiable, Codable
     case boxed
     case outline
     case wordPop
+    case karaoke
+    case highlight
+    case neon
+    case retro
+    case minimal
+    case speechBubble
 
     var id: String { rawValue }
 
@@ -27,22 +33,32 @@ nonisolated enum CaptionStylePreset: String, CaseIterable, Identifiable, Codable
         case .boxed: return "Boxed"
         case .outline: return "Outline"
         case .wordPop: return "Word Pop"
+        case .karaoke: return "Karaoke"
+        case .highlight: return "Highlight"
+        case .neon: return "Neon"
+        case .retro: return "Retro"
+        case .minimal: return "Minimal"
+        case .speechBubble: return "Speech Bubble"
         }
     }
 
-    var isAnimated: Bool { self == .wordPop }
+    var isAnimated: Bool {
+        self == .wordPop || self == .karaoke
+    }
 
     var fontWeight: CaptionFontWeight {
         switch self {
         case .classic: return .medium
-        case .bold, .wordPop: return .bold
-        case .boxed, .outline: return .heavy
+        case .bold, .wordPop, .karaoke, .highlight: return .bold
+        case .boxed, .outline, .neon, .speechBubble: return .heavy
+        case .retro, .minimal: return .medium
         }
     }
 
     var usesBackground: Bool {
         switch self {
         case .outline: return false
+        case .minimal: return false
         default: return true
         }
     }
@@ -52,6 +68,12 @@ nonisolated enum CaptionStylePreset: String, CaseIterable, Identifiable, Codable
         case .bold: return 1.1
         case .boxed: return 1.0
         case .wordPop: return 1.15
+        case .karaoke: return 1.2
+        case .highlight: return 1.1
+        case .neon: return 1.05
+        case .retro: return 0.95
+        case .minimal: return 0.9
+        case .speechBubble: return 1.0
         default: return 1.0
         }
     }

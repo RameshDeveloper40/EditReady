@@ -106,6 +106,7 @@ struct AppComposition {
             TimelineAudioClipModel.self,
             TimelineAudioTrackModel.self,
             TimelineTitleModel.self,
+            TimelineOverlayClipModel.self,
             TimelineVersionModel.self,
             TranscriptModel.self,
             ProjectSettingsModel.self

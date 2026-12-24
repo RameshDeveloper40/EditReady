@@ -10,7 +10,8 @@ extension EditorViewModel {
             canvas = project.canvas
             captionStyleSettings = project.captionStyles
             assets = project.media
-            timeline = project.timeline
+            timelines = project.timelines
+            activeTimelineID = project.activeTimelineID
         } catch {
             projectLoadError = error
         }

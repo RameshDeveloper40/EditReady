@@ -3,9 +3,14 @@ import Foundation
 nonisolated struct EditorProject: Equatable, Sendable {
     let name: String
     let media: [MediaAsset]
-    let timeline: Timeline
+    let timelines: [Timeline]
+    let activeTimelineID: UUID
     let canvas: CanvasSize
     let captionStyles: CaptionStyleSettings
+
+    var activeTimeline: Timeline? {
+        timelines.first { $0.id == activeTimelineID }
+    }
 }
 
 nonisolated enum ProjectNameError: LocalizedError, Equatable {
@@ -48,14 +53,16 @@ nonisolated struct LoadProjectUseCase {
 
     func execute() async throws -> EditorProject {
         let media = try await mediaLibrary.loadMedia()
-        let timeline = try await timelineRepository.loadTimeline()
+        let timelines = try await timelineRepository.loadTimelines()
+        let activeTimelineID = try await settingsRepository.loadActiveTimelineID() ?? timelines.first?.id ?? UUID()
         let name = try await settingsRepository.loadProjectName() ?? RenameProjectUseCase.defaultName
         let canvas = try await settingsRepository.loadCanvasSize() ?? CanvasSize.defaultCanvas
         let captionStyles = try await settingsRepository.loadCaptionStyles() ?? CaptionStyleSettings()
         return EditorProject(
             name: name,
             media: media,
-            timeline: timeline,
+            timelines: timelines,
+            activeTimelineID: activeTimelineID,
             canvas: canvas,
             captionStyles: captionStyles
         )
@@ -140,8 +147,20 @@ nonisolated struct SaveTimelineUseCase {
         self.timelineRepository = timelineRepository
     }
 
-    func execute(_ timeline: Timeline) async throws {
-        try await timelineRepository.save(timeline)
+    func execute(_ timelines: [Timeline]) async throws {
+        try await timelineRepository.saveTimelines(timelines)
+    }
+}
+
+nonisolated struct SaveActiveTimelineIDUseCase {
+    private let settingsRepository: any ProjectSettingsRepository
+
+    init(settingsRepository: any ProjectSettingsRepository) {
+        self.settingsRepository = settingsRepository
+    }
+
+    func execute(_ id: UUID) async throws {
+        try await settingsRepository.saveActiveTimelineID(id)
     }
 }
 

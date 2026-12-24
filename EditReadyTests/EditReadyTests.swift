@@ -64,20 +64,37 @@ final class StubTranscriptRepository: TranscriptRepository {
 
 @MainActor
 final class StubTimelineRepository: TimelineRepository {
-    var timeline: Timeline = .empty
+    var timelines: [Timeline] = [.empty]
+    var activeTimelineID: UUID?
     var saveCount = 0
     var saveError: Error?
 
-    @MainActor
-    func loadTimeline() async throws -> Timeline {
-        timeline
+    var timeline: Timeline {
+        get { timelines.first ?? .empty }
+        set { timelines = [newValue] }
     }
 
     @MainActor
-    func save(_ timeline: Timeline) async throws {
+    func loadTimelines() async throws -> [Timeline] {
+        timelines
+    }
+
+    @MainActor
+    func saveTimelines(_ timelines: [Timeline]) async throws {
         if let saveError { throw saveError }
-        self.timeline = timeline
+        self.timelines = timelines
         saveCount += 1
+    }
+
+    @MainActor
+    func saveActiveTimelineID(_ id: UUID) async throws {
+        if let saveError { throw saveError }
+        activeTimelineID = id
+    }
+
+    @MainActor
+    func loadActiveTimelineID() async throws -> UUID? {
+        activeTimelineID
     }
 }
 
@@ -88,6 +105,7 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
     var canvasSize: CanvasSize?
     var captionStyles: CaptionStyleSettings?
     var exportRangeMarkers: ExportRangeMarkers?
+    var activeTimelineID: UUID?
     var loadError: Error?
     var saveError: Error?
 
@@ -146,6 +164,17 @@ final class StubProjectSettingsRepository: ProjectSettingsRepository {
     func saveExportRangeMarkers(_ markers: ExportRangeMarkers) async throws {
         if let saveError { throw saveError }
         exportRangeMarkers = markers
+    }
+
+    @MainActor
+    func loadActiveTimelineID() async throws -> UUID? {
+        activeTimelineID
+    }
+
+    @MainActor
+    func saveActiveTimelineID(_ id: UUID) async throws {
+        if let saveError { throw saveError }
+        activeTimelineID = id
     }
 }
 

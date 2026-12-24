@@ -310,6 +310,118 @@ struct TimelineAudioTrackTests {
         timeline.deleteAudioClip(id: timeline.audioTracks[0][0].id)
         #expect(timeline.isEmpty)
     }
+
+    // MARK: - Overlay (V2) clip tests
+
+    private func makeOverlayClip(duration: Double, start: Double = 0) -> TimelineOverlayClip {
+        TimelineOverlayClip(
+            assetID: UUID(),
+            sourceRange: TimeRange(start: start, duration: duration),
+            timelineStart: start
+        )
+    }
+
+    @Test func appendOverlayClipAddsToOverlayLane() {
+        var timeline = Timeline.empty
+        let first = makeOverlayClip(duration: 3)
+        let second = makeOverlayClip(duration: 2, start: 4)
+        let didAppendFirst = timeline.appendOverlayClip(first)
+        let didAppendSecond = timeline.appendOverlayClip(second)
+        #expect(didAppendFirst)
+        #expect(didAppendSecond)
+        #expect(timeline.overlayClips.count == 2)
+        #expect(timeline.overlayClips.map(\.timelineStart) == [0, 4])
+    }
+
+    @Test func appendOverlayClipRejectsOverlap() {
+        var timeline = Timeline.empty
+        let first = makeOverlayClip(duration: 3)
+        let overlapping = makeOverlayClip(duration: 2, start: 1)
+        let didAppendFirst = timeline.appendOverlayClip(first)
+        let didAppendOverlap = timeline.appendOverlayClip(overlapping)
+        #expect(didAppendFirst)
+        #expect(!didAppendOverlap)
+        #expect(timeline.overlayClips.count == 1)
+    }
+
+    @Test func deleteOverlayClipRemovesOnlyMatching() {
+        var timeline = Timeline.empty
+        let first = makeOverlayClip(duration: 1)
+        let second = makeOverlayClip(duration: 2, start: 2)
+        timeline.appendOverlayClip(first)
+        timeline.appendOverlayClip(second)
+        timeline.deleteOverlayClip(id: first.id)
+        #expect(timeline.overlayClips.map(\.id) == [second.id])
+    }
+
+    @Test func moveOverlayClipUpdatesStartAndSorts() {
+        var timeline = Timeline.empty
+        let first = makeOverlayClip(duration: 1, start: 0)
+        let second = makeOverlayClip(duration: 1, start: 5)
+        timeline.appendOverlayClip(first)
+        timeline.appendOverlayClip(second)
+        let didMove = timeline.moveOverlayClip(id: first.id, toTimelineStart: 6)
+        #expect(didMove)
+        #expect(timeline.overlayClips.map(\.timelineStart) == [5, 6])
+    }
+
+    @Test func moveOverlayClipRejectsOverlap() {
+        var timeline = Timeline.empty
+        let first = makeOverlayClip(duration: 3, start: 0)
+        let second = makeOverlayClip(duration: 2, start: 4)
+        timeline.appendOverlayClip(first)
+        timeline.appendOverlayClip(second)
+        let didMove = timeline.moveOverlayClip(id: second.id, toTimelineStart: 1)
+        #expect(!didMove)
+        #expect(timeline.overlayClips.map(\.timelineStart) == [0, 4])
+    }
+
+    @Test func trimOverlayClipLeadingShiftsTimelineStart() {
+        var timeline = Timeline.empty
+        let clip = makeOverlayClip(duration: 4, start: 2)
+        timeline.appendOverlayClip(clip)
+        timeline.trimOverlayClip(id: clip.id, edge: .leading, by: 1, assetDuration: 10)
+        #expect(timeline.overlayClip(id: clip.id)?.sourceRange == TimeRange(start: 3, duration: 3))
+        #expect(timeline.overlayClip(id: clip.id)?.timelineStart == 3)
+    }
+
+    @Test func splitOverlayClipProducesTwoClips() {
+        var timeline = Timeline.empty
+        let clip = makeOverlayClip(duration: 4, start: 2)
+        timeline.appendOverlayClip(clip)
+        let didSplit = timeline.splitOverlayClip(id: clip.id, at: 4)
+        #expect(didSplit)
+        #expect(timeline.overlayClips.count == 2)
+        #expect(timeline.overlayClips[0].sourceRange == TimeRange(start: 2, duration: 2))
+        #expect(timeline.overlayClips[1].sourceRange == TimeRange(start: 4, duration: 2))
+        #expect(timeline.overlayClips[1].timelineStart == 4)
+    }
+
+    @Test func durationIncludesOverlayClips() {
+        var timeline = Timeline.empty
+        _ = timeline.appendOverlayClip(makeOverlayClip(duration: 5, start: 10))
+        #expect(timeline.duration == 15)
+    }
+
+    @Test func isEmptyIncludesOverlayClips() {
+        var timeline = Timeline.empty
+        #expect(timeline.isEmpty)
+        _ = timeline.appendOverlayClip(makeOverlayClip(duration: 1))
+        #expect(!timeline.isEmpty)
+        timeline.deleteOverlayClip(id: timeline.overlayClips[0].id)
+        #expect(timeline.isEmpty)
+    }
+
+    @Test func codableRoundTripPreservesOverlays() throws {
+        var timeline = Timeline.empty
+        let clip = makeOverlayClip(duration: 2, start: 1)
+        timeline.appendOverlayClip(clip)
+        let data = try JSONEncoder().encode(timeline)
+        let decoded = try JSONDecoder().decode(Timeline.self, from: data)
+        #expect(decoded.overlayClips.count == 1)
+        #expect(decoded.overlayClips[0].timelineStart == 1)
+        #expect(decoded.overlayClips[0].sourceRange == TimeRange(start: 1, duration: 2))
+    }
 }
 
 @Suite("Timeline history")

@@ -178,4 +178,127 @@ extension EditorViewModel {
         await persistAndRefresh()
         return .performed
     }
+
+    // MARK: - Overlay (V2) clips
+
+    var overlayClips: [TimelineOverlayClip] {
+        timeline.overlayClips
+    }
+
+    var selectedOverlayClipID: UUID? {
+        get { selectedOverlayClipIDs.count == 1 ? selectedOverlayClipIDs.first : nil }
+        set { selectedOverlayClipIDs = newValue.map { [$0] } ?? [] }
+    }
+
+    func selectOverlayClip(id: UUID) {
+        selectedOverlayClipID = id
+        selectedAudioClipID = nil
+        selectedClipIDs = []
+        selectedTitleID = nil
+    }
+
+    func toggleOverlayClipSelection(id: UUID, extending: Bool) {
+        if extending {
+            if selectedOverlayClipIDs.contains(id) {
+                selectedOverlayClipIDs.remove(id)
+            } else {
+                selectedOverlayClipIDs.insert(id)
+            }
+        } else {
+            selectedOverlayClipID = id
+        }
+    }
+
+    func addOverlayClip(at time: Double, assetID: UUID, sourceRange: TimeRange) async {
+        recordHistory()
+        let clip = TimelineOverlayClip(
+            assetID: assetID,
+            sourceRange: sourceRange,
+            timelineStart: max(0, time)
+        )
+        guard timeline.appendOverlayClip(clip) else {
+            errorMessage = "Overlay clip would overlap another overlay clip."
+            return
+        }
+        await persistAndRefresh()
+    }
+
+    func deleteOverlayClip(id: UUID) async {
+        recordHistory()
+        timeline.deleteOverlayClip(id: id)
+        selectedOverlayClipIDs.remove(id)
+        if selectedOverlayClipID == id { selectedOverlayClipID = nil }
+        await persistAndRefresh()
+    }
+
+    func deleteSelectedOverlayClip() async -> AgentActionOutcome {
+        guard !selectedOverlayClipIDs.isEmpty else {
+            return .skipped("Select an overlay clip first.")
+        }
+        await deleteOverlayClips(ids: selectedOverlayClipIDs)
+        return .performed
+    }
+
+    func deleteOverlayClips(ids: Set<UUID>) async {
+        guard !ids.isEmpty else { return }
+        recordHistory()
+        for id in ids {
+            timeline.deleteOverlayClip(id: id)
+        }
+        selectedOverlayClipIDs.subtract(ids)
+        await persistAndRefresh()
+    }
+
+    func moveOverlayClip(id: UUID, toTimelineStart start: Double) async {
+        guard let clip = timeline.overlayClip(id: id),
+              abs(clip.timelineStart - start) > 0.001 else { return }
+        guard timeline.canMoveOverlayClip(id: id, toTimelineStart: start) else {
+            errorMessage = "Overlay clips cannot overlap."
+            return
+        }
+        recordHistory()
+        timeline.moveOverlayClip(id: id, toTimelineStart: start)
+        await persistAndRefresh()
+    }
+
+    func trimOverlayClip(id: UUID, edge: TimelineClipEdge, by delta: Double) {
+        guard let assetID = timeline.overlayClip(id: id)?.assetID,
+              let asset = assets.first(where: { $0.id == assetID }) else { return }
+        if !isTrimming {
+            recordHistory()
+            isTrimming = true
+        }
+        timeline.trimOverlayClip(id: id, edge: edge, by: delta, assetDuration: asset.duration)
+    }
+
+    func commitOverlayTrim() async {
+        isTrimming = false
+        await persistAndRefresh()
+    }
+
+    func canSplitOverlayAtPlayhead() -> Bool {
+        guard let selectedOverlayClipID,
+              timeline.canSplitOverlayClip(id: selectedOverlayClipID, at: playheadSeconds) else {
+            return false
+        }
+        return true
+    }
+
+    func splitOverlayAtPlayhead() async -> AgentActionOutcome {
+        guard canSplitOverlayAtPlayhead() else {
+            return .skipped("Nothing to split at the playhead.")
+        }
+        recordHistory()
+        guard timeline.splitOverlayClip(id: selectedOverlayClipID!, at: playheadSeconds) else {
+            return .skipped("Nothing to split at the playhead.")
+        }
+        await persistAndRefresh()
+        return .performed
+    }
+
+    func setOverlayColorCorrection(_ correction: ColorCorrection, clipID: UUID) {
+        recordHistory()
+        timeline.setOverlayColorCorrection(correction, clipID: clipID)
+        Task { await persistAndRefresh() }
+    }
 }

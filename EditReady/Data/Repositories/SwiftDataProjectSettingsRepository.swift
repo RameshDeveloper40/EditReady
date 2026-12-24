@@ -139,6 +139,27 @@ final class SwiftDataProjectSettingsRepository: ProjectSettingsRepository {
         try modelContext.save()
     }
 
+    @MainActor
+    func loadActiveTimelineID() async throws -> UUID? {
+        try settingsModel()?.activeTimelineID
+    }
+
+    @MainActor
+    func saveActiveTimelineID(_ id: UUID) async throws {
+        if let settings = try settingsModel() {
+            settings.activeTimelineID = id
+        } else {
+            modelContext.insert(
+                ProjectSettingsModel(
+                    identifier: Self.settingsIdentifier,
+                    projectName: RenameProjectUseCase.defaultName,
+                    activeTimelineID: id
+                )
+            )
+        }
+        try modelContext.save()
+    }
+
     private func settingsModel() throws -> ProjectSettingsModel? {
         let identifier = Self.settingsIdentifier
         let descriptor = FetchDescriptor<ProjectSettingsModel>(

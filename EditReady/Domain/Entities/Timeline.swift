@@ -80,34 +80,99 @@ nonisolated enum TimelineClipEdge: Sendable {
     case trailing
 }
 
+/// A video clip placed on an overlay track (V2) at an absolute timeline position.
+/// Unlike V1 sequential clips, overlay clips can overlap the V1 track and each other.
+nonisolated struct TimelineOverlayClip: Identifiable, Equatable, Codable, Sendable {
+    let id: UUID
+    let assetID: UUID
+    var sourceRange: TimeRange
+    var timelineStart: Double
+    var colorCorrection: ColorCorrection
+
+    init(
+        id: UUID = UUID(),
+        assetID: UUID,
+        sourceRange: TimeRange,
+        timelineStart: Double,
+        colorCorrection: ColorCorrection = .neutral
+    ) {
+        self.id = id
+        self.assetID = assetID
+        self.sourceRange = sourceRange
+        self.timelineStart = max(0, timelineStart)
+        self.colorCorrection = colorCorrection
+    }
+
+    var duration: Double { sourceRange.duration }
+
+    var timelineRange: TimeRange {
+        TimeRange(start: timelineStart, duration: sourceRange.duration)
+    }
+
+    nonisolated private enum CodingKeys: String, CodingKey {
+        case id
+        case assetID
+        case sourceRange
+        case timelineStart
+        case colorCorrection
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(UUID.self, forKey: .id),
+            assetID: try container.decode(UUID.self, forKey: .assetID),
+            sourceRange: try container.decode(TimeRange.self, forKey: .sourceRange),
+            timelineStart: try container.decode(Double.self, forKey: .timelineStart),
+            colorCorrection: try container.decodeIfPresent(ColorCorrection.self, forKey: .colorCorrection) ?? .neutral
+        )
+    }
+}
+
 nonisolated struct Timeline: Equatable, Codable, Sendable {
     private static let minimumClipDuration = 0.05
 
+    let id: UUID
+    var name: String
+
     private(set) var clips: [TimelineClip]
     private(set) var audioTracks: [[TimelineAudioClip]]
+    private(set) var overlayClips: [TimelineOverlayClip]
     private(set) var titles: [MotionGraphicsTemplate]
 
     init(
+        id: UUID = UUID(),
+        name: String = "Main",
         clips: [TimelineClip] = [],
         audioTracks: [[TimelineAudioClip]] = [],
+        overlayClips: [TimelineOverlayClip] = [],
         titles: [MotionGraphicsTemplate] = []
     ) {
+        self.id = id
+        self.name = name
         self.clips = clips
         self.audioTracks = audioTracks.isEmpty ? [[]] : audioTracks
+        self.overlayClips = overlayClips
         self.titles = titles
     }
 
     nonisolated private enum CodingKeys: String, CodingKey {
+        case id
+        case name
         case clips
         case audioTracks
+        case overlayClips
         case titles
     }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
+            id: try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID(),
+            name: try container.decodeIfPresent(String.self, forKey: .name) ?? "Main",
             clips: try container.decodeIfPresent([TimelineClip].self, forKey: .clips) ?? [],
             audioTracks: try container.decodeIfPresent([[TimelineAudioClip]].self, forKey: .audioTracks) ?? [],
+            overlayClips: try container.decodeIfPresent([TimelineOverlayClip].self, forKey: .overlayClips) ?? [],
             titles: try container.decodeIfPresent([MotionGraphicsTemplate].self, forKey: .titles) ?? []
         )
     }
@@ -122,16 +187,21 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         audioTracks.flatMap { $0 }
     }
 
+    var allOverlayClips: [TimelineOverlayClip] {
+        overlayClips
+    }
+
     var duration: Double {
         max(
             videoDuration,
+            allOverlayClips.map(\.timelineRange.end).max() ?? 0,
             allAudioClips.map(\.timelineRange.end).max() ?? 0,
             titles.map(\.timelineRange.end).max() ?? 0
         )
     }
 
     var isEmpty: Bool {
-        clips.isEmpty && allAudioClips.isEmpty
+        clips.isEmpty && allAudioClips.isEmpty && overlayClips.isEmpty
     }
 
     func trimmed(to range: TimeRange?) -> Timeline {
@@ -183,7 +253,28 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
             trimmedTitle.duration = overlapEnd - overlapStart
             return trimmedTitle
         }
-        return Timeline(clips: trimmedClips, audioTracks: trimmedAudioTracks, titles: trimmedTitles)
+        let trimmedOverlays = overlayClips.compactMap { clip -> TimelineOverlayClip? in
+            let clipRange = clip.timelineRange
+            let overlapStart = max(clipRange.start, rangeStart)
+            let overlapEnd = min(clipRange.end, rangeEnd)
+            guard overlapEnd > overlapStart else { return nil }
+            return TimelineOverlayClip(
+                id: clip.id,
+                assetID: clip.assetID,
+                sourceRange: TimeRange(
+                    start: clip.sourceRange.start + (overlapStart - clipRange.start),
+                    duration: overlapEnd - overlapStart
+                ),
+                timelineStart: overlapStart - rangeStart,
+                colorCorrection: clip.colorCorrection
+            )
+        }
+        return Timeline(
+            clips: trimmedClips,
+            audioTracks: trimmedAudioTracks,
+            overlayClips: trimmedOverlays,
+            titles: trimmedTitles
+        )
     }
 
     func index(of clipID: UUID) -> Int? {
@@ -485,5 +576,109 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
             at: clipIndex + 1
         )
         return true
+    }
+
+    func overlayClip(id: UUID) -> TimelineOverlayClip? {
+        overlayClips.first { $0.id == id }
+    }
+
+    func indexOfOverlayClip(id: UUID) -> Int? {
+        overlayClips.firstIndex { $0.id == id }
+    }
+
+    @discardableResult
+    mutating func appendOverlayClip(_ clip: TimelineOverlayClip) -> Bool {
+        guard !overlapsOverlayClip(clip) else { return false }
+        overlayClips.append(clip)
+        overlayClips.sort { $0.timelineStart < $1.timelineStart }
+        return true
+    }
+
+    mutating func deleteOverlayClip(id: UUID) {
+        overlayClips.removeAll { $0.id == id }
+    }
+
+    func canMoveOverlayClip(id: UUID, toTimelineStart start: Double) -> Bool {
+        guard let clip = overlayClip(id: id) else { return false }
+        var candidate = clip
+        candidate.timelineStart = max(0, start)
+        return !overlapsOverlayClip(candidate, excludingID: id)
+    }
+
+    mutating func moveOverlayClip(id: UUID, toTimelineStart start: Double) -> Bool {
+        guard canMoveOverlayClip(id: id, toTimelineStart: start) else { return false }
+        guard let index = indexOfOverlayClip(id: id) else { return false }
+        var candidate = overlayClips[index]
+        candidate.timelineStart = max(0, start)
+        overlayClips[index] = candidate
+        overlayClips.sort { $0.timelineStart < $1.timelineStart }
+        return true
+    }
+
+    mutating func trimOverlayClip(id: UUID, edge: TimelineClipEdge, by delta: Double, assetDuration: Double) {
+        guard let index = indexOfOverlayClip(id: id) else { return }
+        let range = overlayClips[index].sourceRange
+        var candidate = overlayClips[index]
+        switch edge {
+        case .leading:
+            let newStart = min(max(0, range.start + delta), range.end - Self.minimumClipDuration)
+            candidate.sourceRange = TimeRange(start: newStart, duration: range.end - newStart)
+            candidate.timelineStart = max(0, candidate.timelineStart + (newStart - range.start))
+        case .trailing:
+            let newEnd = min(max(range.start + Self.minimumClipDuration, range.end + delta), assetDuration)
+            candidate.sourceRange = TimeRange(start: range.start, duration: newEnd - range.start)
+        }
+        guard !overlapsOverlayClip(candidate, excludingID: id) else { return }
+        overlayClips[index] = candidate
+    }
+
+    func canSplitOverlayClip(id: UUID, at timelineTime: Double) -> Bool {
+        guard let index = indexOfOverlayClip(id: id) else { return false }
+        let clip = overlayClips[index]
+        let localTime = timelineTime - clip.timelineStart
+        return localTime > Self.minimumClipDuration
+            && clip.sourceRange.duration - localTime > Self.minimumClipDuration
+    }
+
+    @discardableResult
+    mutating func splitOverlayClip(id: UUID, at timelineTime: Double) -> Bool {
+        guard let index = indexOfOverlayClip(id: id),
+              canSplitOverlayClip(id: id, at: timelineTime) else { return false }
+        let clip = overlayClips[index]
+        let localTime = timelineTime - clip.timelineStart
+        overlayClips[index] = TimelineOverlayClip(
+            id: clip.id,
+            assetID: clip.assetID,
+            sourceRange: TimeRange(start: clip.sourceRange.start, duration: localTime),
+            timelineStart: clip.timelineStart,
+            colorCorrection: clip.colorCorrection
+        )
+        overlayClips.insert(
+            TimelineOverlayClip(
+                assetID: clip.assetID,
+                sourceRange: TimeRange(
+                    start: clip.sourceRange.start + localTime,
+                    duration: clip.sourceRange.duration - localTime
+                ),
+                timelineStart: timelineTime,
+                colorCorrection: clip.colorCorrection
+            ),
+            at: index + 1
+        )
+        return true
+    }
+
+    mutating func setOverlayColorCorrection(_ correction: ColorCorrection, clipID: UUID) {
+        guard let index = indexOfOverlayClip(id: clipID) else { return }
+        overlayClips[index].colorCorrection = correction
+    }
+
+    func overlapsOverlayClip(_ clip: TimelineOverlayClip, excludingID: UUID? = nil) -> Bool {
+        return overlayClips.contains { existing in
+            existing.id != clip.id
+                && existing.id != excludingID
+                && clip.timelineStart < existing.timelineRange.end
+                && existing.timelineStart < clip.timelineRange.end
+        }
     }
 }
