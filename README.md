@@ -27,6 +27,10 @@ natively in Swift. Their code is not copied. OpenChatCut is AGPL-3.0.
 - V1 sequential video track. V2 overlay track for B-roll at absolute times.
   Title track above both.
 - Multiple audio tracks with per-track enable and mute.
+- Audio ducking per clip. Right-click an audio clip and choose Duck Under
+  Speech. The clip drops to quarter volume under caption speech ranges and
+  returns at full volume elsewhere, in preview and in export. One undo
+  restores the change.
 - Clip move, trim, split at playhead or at a time, delete, and reorder.
   Fifty-step undo and redo. Named versions with restore and delete.
 - Clip speed and freeze frame, edited in the Speed inspector.
@@ -120,8 +124,7 @@ claimed as shipped.
 - WebGL or shader effects, transitions library, and custom `.cube` LUTs.
   Color scopes, wheels, and curves.
 - Chroma key, background removal, stabilization, and motion tracking.
-- Audio ducking, loudness measurement, vocal isolation, and voiceover
-  recording.
+- Loudness measurement, vocal isolation, and voiceover recording.
 - Caption translation, speaker tools beyond cleanup, and pancake timeline.
 - Script shots in the OpenFilm `film.html` format. A WKWebView shot host is
   feasible. Frame logic measured cheap in a Node prototype. Viewport

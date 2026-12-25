@@ -373,7 +373,8 @@ struct TimelineView: View {
                     canSplitAtPlayhead: viewModel.timeline.canSplitAudioClip(
                         id: clip.id,
                         at: viewModel.playheadSeconds
-                    )
+                    ),
+                    onToggleDucking: { Task { await viewModel.toggleDucking(forAudioClipID: clip.id) } }
                 )
                 .offset(x: clip.timelineStart * pixelsPerSecond)
             }

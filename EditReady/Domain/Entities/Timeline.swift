@@ -75,12 +75,20 @@ nonisolated struct TimelineAudioClip: Identifiable, Equatable, Codable, Sendable
     let assetID: UUID
     var sourceRange: TimeRange
     var timelineStart: Double
+    var ducking: AudioDuckingSettings?
 
-    init(id: UUID = UUID(), assetID: UUID, sourceRange: TimeRange, timelineStart: Double) {
+    init(
+        id: UUID = UUID(),
+        assetID: UUID,
+        sourceRange: TimeRange,
+        timelineStart: Double,
+        ducking: AudioDuckingSettings? = nil
+    ) {
         self.id = id
         self.assetID = assetID
         self.sourceRange = sourceRange
         self.timelineStart = max(0, timelineStart)
+        self.ducking = ducking
     }
 
     var duration: Double { sourceRange.duration }
@@ -347,6 +355,14 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
 
     mutating func removeMarker(id: UUID) {
         markers.removeAll { $0.id == id }
+    }
+
+    mutating func setDucking(_ ducking: AudioDuckingSettings?, audioClipID: UUID) {
+        for trackIndex in audioTracks.indices {
+            guard let clipIndex = audioTracks[trackIndex].firstIndex(where: { $0.id == audioClipID }) else { continue }
+            audioTracks[trackIndex][clipIndex].ducking = ducking
+            return
+        }
     }
 
     mutating func delete(clipID: UUID) {

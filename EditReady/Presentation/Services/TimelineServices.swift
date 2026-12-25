@@ -4,6 +4,13 @@ import Foundation
 @MainActor
 protocol TimelinePlaybackService {
     func makePlayerItem(for timeline: Timeline, canvas: CanvasSize) async throws -> AVPlayerItem
+    func makePlayerItem(for timeline: Timeline, canvas: CanvasSize, speechRanges: [TimeRange]) async throws -> AVPlayerItem
+}
+
+extension TimelinePlaybackService {
+    func makePlayerItem(for timeline: Timeline, canvas: CanvasSize, speechRanges: [TimeRange]) async throws -> AVPlayerItem {
+        try await makePlayerItem(for: timeline, canvas: canvas)
+    }
 }
 
 @MainActor

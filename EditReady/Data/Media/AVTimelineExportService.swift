@@ -18,7 +18,7 @@ struct AVTimelineExportService: TimelineExportService {
         to url: URL,
         progressHandler: (@MainActor @Sendable (Double) -> Void)?
     ) async throws -> URL {
-        let built = try await builder.makeComposition(for: timeline)
+        let built = try await builder.makeComposition(for: timeline, speechRanges: captions.map(\.range))
         let videoComposition = try await makeVideoComposition(
             for: built,
             timeline: timeline,

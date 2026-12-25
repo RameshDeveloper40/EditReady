@@ -45,7 +45,9 @@ final class EditorViewModel {
      var exportQueue = ExportQueue()
      var errorMessage: String?
      var noticeMessage: String?
-     var transcripts: [UUID: [TranscriptWord]] = [:]
+     var transcripts: [UUID: [TranscriptWord]] = [:] {
+        didSet { captionCuesCache = nil }
+     }
      var transcriptAssetID: UUID?
      var isTranscribing = false
      var isShowingCaptions = false
@@ -327,7 +329,7 @@ final class EditorViewModel {
         let resumeTime = playheadSeconds
         let task = Task {
             do {
-                let item = try await self.playbackService.makePlayerItem(for: self.timeline, canvas: self.canvas)
+                let item = try await self.playbackService.makePlayerItem(for: self.timeline, canvas: self.canvas, speechRanges: self.captionCues.map(\.range))
                 guard !Task.isCancelled else { return }
                 self.player.replaceCurrentItem(with: item)
                 self.seek(to: min(resumeTime, self.timeline.duration))

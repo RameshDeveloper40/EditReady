@@ -216,6 +216,13 @@ extension EditorViewModel {
         await persistAndRefresh()
     }
 
+    func toggleDucking(forAudioClipID clipID: UUID) async {
+        guard let clip = timeline.audioClip(id: clipID) else { return }
+        recordHistory()
+        editTimeline { $0.setDucking(clip.ducking == nil ? .default : nil, audioClipID: clipID) }
+        await persistAndRefresh()
+    }
+
     // MARK: - Overlay (V2) clips
 
     var overlayClips: [TimelineOverlayClip] {

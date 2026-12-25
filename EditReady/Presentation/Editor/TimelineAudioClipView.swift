@@ -13,6 +13,7 @@ struct TimelineAudioClipView: View {
     let onDelete: () -> Void
     let onSplit: () -> Void
     let canSplitAtPlayhead: Bool
+    var onToggleDucking: () -> Void = {}
 
     @State private var lastTrimTranslation: Double = 0
     @State private var dragTranslation: CGFloat = 0
@@ -70,6 +71,7 @@ struct TimelineAudioClipView: View {
         .contextMenu {
             Button("Split at Playhead") { onSplit() }
                 .disabled(!canSplitAtPlayhead)
+            Button(clip.ducking == nil ? "Duck Under Speech" : "Turn Off Ducking") { onToggleDucking() }
             Divider()
             Button("Delete", role: .destructive) { onDelete() }
         }

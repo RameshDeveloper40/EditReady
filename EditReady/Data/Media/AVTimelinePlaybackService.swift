@@ -8,7 +8,11 @@ struct AVTimelinePlaybackService: TimelinePlaybackService {
     }
 
     func makePlayerItem(for timeline: Timeline, canvas: CanvasSize) async throws -> AVPlayerItem {
-        let built = try await builder.makeComposition(for: timeline)
+        try await makePlayerItem(for: timeline, canvas: canvas, speechRanges: [])
+    }
+
+    func makePlayerItem(for timeline: Timeline, canvas: CanvasSize, speechRanges: [TimeRange]) async throws -> AVPlayerItem {
+        let built = try await builder.makeComposition(for: timeline, speechRanges: speechRanges)
         let item = AVPlayerItem(asset: built.composition)
         item.audioMix = built.audioMix
         if let videoComposition = try await ColorVideoComposition.makeVideoComposition(

@@ -30,7 +30,8 @@ pages hosted by Node or a browser. EditReady has no such host today.
 | Transitions | FCPXML carries transition references. No transition library or crossfade rendering | Partial |
 | Multiple audio tracks, background music, sound effects | Multiple tracks from user media. No bundled library | Partial |
 | Voice-over recording | None | Missing |
-| Loudness and auto-ducking | None | Missing |
+| Loudness measurement | None | Missing |
+| Auto-ducking | Per-clip ducking toggle. Speech ranges come from caption cues. Volume ramps apply in preview and export | Present |
 | Vocal isolation | None. Apple Speech transcription exists, enhancement does not | Missing |
 | Transcription jobs, word-level editing, pause compression | Apple Speech, word editing, filler/pause/retake cleanup with review | Present |
 | Transcript search and speakers | No dedicated search UI or speaker tools. Cleanup covers pauses and retakes | Partial |
@@ -111,8 +112,7 @@ targeted suites before the next item started.
 
 ## Suggested order for what remains
 
-1. Audio ducking calculation in Domain, wired into the audio mix at export.
-2. WKWebView shot host prototype with measured capture cost.
-3. `.cube` LUT loading on top of the preset registry.
-4. Edit-session proposals with per-change approval for the agent.
-5. Bundled music and sound-effect library behind the existing media pool.
+1. WKWebView shot host prototype with measured capture cost.
+2. `.cube` LUT loading on top of the preset registry.
+3. Edit-session proposals with per-change approval for the agent.
+4. Bundled music and sound-effect library behind the existing media pool.
