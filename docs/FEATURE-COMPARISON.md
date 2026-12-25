@@ -1,5 +1,11 @@
 # ChatCut vs EditReady
 
+> **Current state notice, 2026-12-25.** The capability inventory below
+> predates multi-track timelines, the MCP bridge, generation providers,
+> and color presets. It is kept as history. For the supported feature list
+> read the [README](../README.md). For the measured comparison against
+> OpenChatCut and OpenFilm read [FEATURE-GAPS.md](FEATURE-GAPS.md).
+
 Feature comparison and how each product works. Compiled from https://chatcut.io/ and its published documentation (docs index and full docs, December 2026), plus this repository's code and PRD.
 
 Legend: Supported = works in the product today. Partial = some of the capability exists. Not yet = planned with a linked ticket.

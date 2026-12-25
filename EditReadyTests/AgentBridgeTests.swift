@@ -55,7 +55,7 @@ private final class BridgeEditorActions: AgentEditorActions {
         case .inspectTranscript: return .answered(transcriptDescription())
         case .seekPlayhead, .splitAtTime, .addTitle, .selectClip, .addClip, .addAudio,
              .setTitleText, .setTitleColor, .setTitleStyle, .setClipExposure, .setClipContrast,
-             .setClipSaturation, .setClipTemperature, .resetClipColor, .markIn, .markOut,
+             .setClipSaturation, .setClipTemperature, .resetClipColor, .applyColorCorrectionPreset, .addMarker, .deleteMarker, .markIn, .markOut,
              .clearRange, .selectAudioClip, .moveSelectedAudioClip, .trimSelectedAudioClip,
              .createAudioTrack, .deleteAudioTrack, .detectScenes, .matchColorToClip,
              .cleanUpSpeech, .selectMedia, .removeMedia, .deleteWord:

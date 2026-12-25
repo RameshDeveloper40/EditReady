@@ -31,7 +31,7 @@ private final class AnsweringMCPEditorActions: AgentEditorActions {
         case .inspectTimeline, .inspectMedia, .inspectTranscript, .seekPlayhead, .splitAtTime,
              .addTitle, .selectClip, .addClip, .addAudio, .setTitleText, .setTitleColor,
              .setTitleStyle, .setClipExposure, .setClipContrast, .setClipSaturation,
-             .setClipTemperature, .resetClipColor, .markIn, .markOut, .clearRange,
+             .setClipTemperature, .resetClipColor, .applyColorCorrectionPreset, .addMarker, .deleteMarker, .markIn, .markOut, .clearRange,
              .selectAudioClip, .moveSelectedAudioClip, .trimSelectedAudioClip,
              .createAudioTrack, .deleteAudioTrack, .detectScenes, .matchColorToClip,
              .cleanUpSpeech, .selectMedia, .removeMedia, .deleteWord:

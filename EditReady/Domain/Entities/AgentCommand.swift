@@ -30,6 +30,7 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case setClipSaturation(value: Double)
     case setClipTemperature(value: Double)
     case resetClipColor
+    case applyColorCorrectionPreset(preset: ColorCorrectionPreset)
     case markIn
     case markOut
     case clearRange
@@ -44,6 +45,8 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case selectMedia(index: Int)
     case removeMedia(named: String)
     case deleteWord(text: String)
+    case addMarker(name: String)
+    case deleteMarker(index: Int)
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -139,6 +142,8 @@ nonisolated struct AgentCommandCatalog {
             return .init(command: command, executionName: "setClipTemperature", mcpName: "set_clip_temperature", category: .editing, isDestructive: false)
         case .resetClipColor:
             return .init(command: command, executionName: "resetClipColor", mcpName: "reset_clip_color", category: .editing, isDestructive: false)
+        case .applyColorCorrectionPreset:
+            return .init(command: command, executionName: "applyColorCorrectionPreset", mcpName: "apply_color_correction_preset", category: .editing, isDestructive: false)
         case .markIn:
             return .init(command: command, executionName: "markIn", mcpName: "mark_in", category: .editing, isDestructive: false)
         case .markOut:
@@ -167,6 +172,10 @@ nonisolated struct AgentCommandCatalog {
             return .init(command: command, executionName: "removeMedia", mcpName: "remove_media", category: .editing, isDestructive: false)
         case .deleteWord:
             return .init(command: command, executionName: "deleteWord", mcpName: "delete_word", category: .editing, isDestructive: false)
+        case .addMarker:
+            return .init(command: command, executionName: "addMarker", mcpName: "add_marker", category: .editing, isDestructive: false)
+        case .deleteMarker:
+            return .init(command: command, executionName: "deleteMarker", mcpName: "delete_marker", category: .editing, isDestructive: false)
         }
     }
 
@@ -209,6 +218,7 @@ nonisolated struct AgentCommandCatalog {
         case .setClipSaturation(let value): return "Set saturation to \(value)."
         case .setClipTemperature(let value): return "Set temperature to \(value)."
         case .resetClipColor: return "Reset the clip color."
+        case .applyColorCorrectionPreset(let preset): return "Applied the \(preset.displayName.lowercased()) color preset."
         case .markIn: return "Marked the in point."
         case .markOut: return "Marked the out point."
         case .clearRange: return "Cleared the export range."
@@ -223,6 +233,8 @@ nonisolated struct AgentCommandCatalog {
         case .selectMedia(let index): return "Selected media \(index)."
         case .removeMedia(let name): return "Removed the media \(name)."
         case .deleteWord(let text): return "Cut every \"\(text)\" from the transcript."
+        case .addMarker(let name): return "Added the marker \"\(name)\"."
+        case .deleteMarker(let index): return "Deleted marker \(index)."
         }
     }
 }
@@ -240,7 +252,7 @@ nonisolated struct AgentPlan: Equatable, Sendable {
 }
 
 nonisolated enum AgentCapabilities {
-    static let reply = "I can't do that yet. I can: inspect the timeline, media or transcript, remove filler words, clean up pauses and retakes, split at the playhead or at a time, seek the playhead, add clips, audio and titles, edit titles, adjust clip color, select clips, delete, move or trim clips, turn captions on or off, transcribe the selected media, undo and redo."
+    static let reply = "I can't do that yet. I can: inspect the timeline, media or transcript, remove filler words, clean up pauses and retakes, split at the playhead or at a time, seek the playhead, add clips, audio and titles, edit titles, adjust clip color, apply color correction presets (cinematic, vivid, warm, cool, bright, muted), select clips, delete, move or trim clips, turn captions on or off, transcribe the selected media, undo and redo."
 }
 
 nonisolated struct UnsupportedAgentRequest: LocalizedError {
@@ -308,6 +320,19 @@ nonisolated struct InterpretAgentCommandUseCase {
         if text.contains("caption") {
             let shouldHide = text.contains("off") || text.contains("hide")
             commands.append(shouldHide ? .hideCaptions : .showCaptions)
+        }
+        if text.contains("marker") {
+            if text.contains("delete") || text.contains("remove") {
+                if let markerNumber = firstNumber(in: text) {
+                    commands.append(.deleteMarker(index: Int(markerNumber)))
+                }
+            } else if text.contains("add") || text.contains("place") || text.contains("new") || text.contains("put") {
+                commands.append(.addMarker(name: "Marker"))
+            }
+        }
+        if ColorCorrectionPreset.requestsColorCorrection(in: text) {
+            let preset = ColorCorrectionPreset.matched(in: text) ?? .balanced
+            commands.append(.applyColorCorrectionPreset(preset: preset))
         }
         if let trimRange = text.range(of: "trim"), let seconds = firstNumber(in: trimClause(after: trimRange, in: text)) {
             let clause = trimClause(after: trimRange, in: text)

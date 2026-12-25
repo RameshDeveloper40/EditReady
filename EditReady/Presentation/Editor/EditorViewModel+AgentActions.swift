@@ -117,6 +117,10 @@ extension EditorViewModel {
         return .performed
     }
 
+    func applyColorCorrectionPreset(_ preset: ColorCorrectionPreset) async -> AgentActionOutcome {
+        await applyColorChange { $0 = preset.correction }
+    }
+
     func markIn() async -> AgentActionOutcome {
         await markInAtPlayhead()
         return .performed
@@ -196,6 +200,19 @@ extension EditorViewModel {
         await detectScenesForSelectedClip()
     }
 
+    func addMarkerAtPlayhead(name: String) async -> AgentActionOutcome {
+        await addMarker(name: name, at: playheadSeconds)
+        return .performed
+    }
+
+    func deleteMarker(at index: Int) async -> AgentActionOutcome {
+        guard timeline.markers.indices.contains(index - 1) else {
+            return .skipped("There is no marker at position \(index).")
+        }
+        await deleteMarker(id: timeline.markers[index - 1].id)
+        return .performed
+    }
+
     private func applyColorChange(_ change: (inout ColorCorrection) -> Void) async -> AgentActionOutcome {
         guard let selectedClipID else {
             return .skipped("Select a clip first.")
@@ -205,6 +222,16 @@ extension EditorViewModel {
         adjustColorCorrection(correction, forClipID: selectedClipID)
         await commitColorCorrection()
         return .performed
+    }
+
+    private func flashAgentEditedClip() {
+        agentEditedClipID = selectedClipID ?? timeline.clips.first?.id
+        agentEditClearTask?.cancel()
+        agentEditClearTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            self?.agentEditedClipID = nil
+        }
     }
 
     func timelineDescription() -> String {
@@ -346,6 +373,8 @@ extension EditorViewModel {
             outcome = await setClipTemperature(value: value)
         case .resetClipColor:
             outcome = await resetClipColor()
+        case .applyColorCorrectionPreset(let preset):
+            outcome = await applyColorCorrectionPreset(preset)
         case .markIn:
             outcome = await markIn()
         case .markOut:
@@ -374,6 +403,13 @@ extension EditorViewModel {
             outcome = await removeMedia(named: name)
         case .deleteWord(let text):
             outcome = await deleteWordMatching(text: text)
+        case .addMarker(let name):
+            outcome = await addMarkerAtPlayhead(name: name)
+        case .deleteMarker(let index):
+            outcome = await deleteMarker(at: index)
+        }
+        if outcome == .performed {
+            flashAgentEditedClip()
         }
         return outcome
     }

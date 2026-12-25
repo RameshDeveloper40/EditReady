@@ -3,6 +3,7 @@ import SwiftUI
 struct TimelineRuler: View {
     let duration: Double
     let pixelsPerSecond: Double
+    var markers: [TimelineMarker] = []
 
     var body: some View {
         Canvas { context, size in
@@ -24,6 +25,17 @@ struct TimelineRuler: View {
             baseline.move(to: CGPoint(x: 0, y: size.height - 0.5))
             baseline.addLine(to: CGPoint(x: size.width, y: size.height - 0.5))
             context.stroke(baseline, with: .color(ColorPalette.border), lineWidth: 1)
+            for marker in markers {
+                let x = marker.time * pixelsPerSecond
+                guard x >= 0, x <= size.width else { continue }
+                var diamond = Path()
+                diamond.move(to: CGPoint(x: x, y: 1))
+                diamond.addLine(to: CGPoint(x: x + 5, y: 6))
+                diamond.addLine(to: CGPoint(x: x, y: 11))
+                diamond.addLine(to: CGPoint(x: x - 5, y: 6))
+                diamond.closeSubpath()
+                context.fill(diamond, with: .color(ColorPalette.accent))
+            }
         }
         .background(ColorPalette.panelBackground)
         .accessibilityHidden(true)

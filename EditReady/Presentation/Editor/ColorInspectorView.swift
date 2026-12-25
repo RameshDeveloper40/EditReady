@@ -24,6 +24,19 @@ struct ColorInspectorView: View {
 
     private func controls(forClipID clipID: UUID) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text("PRESETS")
+                .font(Typography.sectionHeader())
+                .foregroundStyle(ColorPalette.textSecondary)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                ForEach(ColorCorrectionPreset.allCases) { preset in
+                    Button(preset.displayName) {
+                        Task { await editorViewModel.applyColorCorrectionPreset(preset) }
+                    }
+                    .buttonStyle(EditorButtonStyle())
+                    .disabled(editorViewModel.selectedClipCorrection == preset.correction)
+                    .accessibilityIdentifier("color.preset.\(preset.rawValue)")
+                }
+            }
             slider("Exposure", range: ColorCorrection.exposureRange, keyPath: \.exposure, clipID: clipID)
             slider("Contrast", range: ColorCorrection.contrastRange, keyPath: \.contrast, clipID: clipID)
             slider("Saturation", range: ColorCorrection.saturationRange, keyPath: \.saturation, clipID: clipID)

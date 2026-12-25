@@ -57,6 +57,8 @@ final class EditorViewModel {
         get { selectedClipIDs.count == 1 ? selectedClipIDs.first : nil }
         set { selectedClipIDs = newValue.map { [$0] } ?? [] }
     }
+    var agentEditedClipID: UUID?
+    var agentEditClearTask: Task<Void, Never>?
     var selectedAudioClipID: UUID?
     var selectedOverlayClipIDs: Set<UUID> = []
     var selectedTitleID: UUID?

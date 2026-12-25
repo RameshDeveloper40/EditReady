@@ -63,6 +63,9 @@ final class StubMCPEditorActions: AgentEditorActions {
     func setClipTemperature(value: Double) async -> AgentActionOutcome { record("temperature-\(value)") }
 
     func resetClipColor() async -> AgentActionOutcome { record("resetColor") }
+    func applyColorCorrectionPreset(_ preset: ColorCorrectionPreset) async -> AgentActionOutcome { record("applyColorCorrectionPreset") }
+    func addMarkerAtPlayhead(name: String) async -> AgentActionOutcome { record("addMarker") }
+    func deleteMarker(at index: Int) async -> AgentActionOutcome { record("deleteMarker") }
 
     func markIn() async -> AgentActionOutcome { record("markIn") }
 
@@ -129,6 +132,9 @@ final class StubMCPEditorActions: AgentEditorActions {
         case .setClipSaturation(let value): return await setClipSaturation(value: value)
         case .setClipTemperature(let value): return await setClipTemperature(value: value)
         case .resetClipColor: return await resetClipColor()
+        case .applyColorCorrectionPreset(let preset): return await applyColorCorrectionPreset(preset)
+        case .addMarker(let name): return await addMarkerAtPlayhead(name: name)
+        case .deleteMarker(let index): return await deleteMarker(at: index)
         case .markIn: return await markIn()
         case .markOut: return await markOut()
         case .clearRange: return await clearRange()

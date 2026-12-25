@@ -99,6 +99,11 @@ struct TimelineView: View {
             .disabled(viewModel.selectedClipID == nil)
             .help("Detect scene changes in the selected clip and split it")
             .accessibilityIdentifier("timeline.detectScenes")
+            Button("Add Marker", systemImage: "flag") {
+                Task { await viewModel.addMarker(name: "Marker", at: viewModel.playheadSeconds) }
+            }
+            .help("Add a marker at the playhead")
+            .accessibilityIdentifier("timeline.addMarker")
             Button("Split", systemImage: "scissors") { Task { await viewModel.splitAtPlayhead() } }
                 .disabled(!viewModel.canSplitAtPlayhead)
                 .keyboardShortcut(for: .split, in: viewModel)
@@ -154,7 +159,8 @@ struct TimelineView: View {
                     ZStack(alignment: .leading) {
                         TimelineRuler(
                             duration: max(viewModel.timeline.duration, 8),
-                            pixelsPerSecond: pixelsPerSecond
+                            pixelsPerSecond: pixelsPerSecond,
+                            markers: viewModel.timeline.markers
                         )
                         if let range = viewModel.exportRange.range {
                             Rectangle()
@@ -212,6 +218,7 @@ struct TimelineView: View {
                     waveform: viewModel.waveform(for: clip),
                     pixelsPerSecond: pixelsPerSecond,
                     isSelected: viewModel.selectedClipIDs.contains(clip.id),
+                    isAgentEdited: viewModel.agentEditedClipID == clip.id,
                     onSelect: { extending in
                         if extending {
                             viewModel.toggleClipSelection(id: clip.id)

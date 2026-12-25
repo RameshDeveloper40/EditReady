@@ -185,6 +185,21 @@ struct EditorAgentActionsTests {
         viewModel.tearDown()
     }
 
+    @Test func cinematicPresetAppliesAndHighlightsSelectedClip() async {
+        let harness = TestHarness()
+        let viewModel = await makeLoadedViewModel(harness)
+        await viewModel.addAssetToTimeline(MediaAsset(name: "Main", duration: 4, kind: .video))
+        let clipID = viewModel.timeline.clips[0].id
+        viewModel.selectClip(id: clipID)
+
+        let outcome = await viewModel.perform(.applyColorCorrectionPreset(preset: .cinematic))
+
+        #expect(outcome == .performed)
+        #expect(viewModel.timeline.clips[0].colorCorrection == ColorCorrectionPreset.cinematic.correction)
+        #expect(viewModel.agentEditedClipID == clipID)
+        viewModel.tearDown()
+    }
+
     @Test func moveSelectedAudioClipRequiresASelection() async {
         let harness = TestHarness()
         let viewModel = await makeLoadedViewModel(harness)

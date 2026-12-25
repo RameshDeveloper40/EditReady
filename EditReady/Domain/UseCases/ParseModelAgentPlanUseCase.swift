@@ -20,6 +20,7 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
     case invalidNumber(String)
     case unknownCleanupKind(String)
     case unknownPace(String)
+    case unknownColorPreset(String)
 
     var errorDescription: String? {
         switch self {
@@ -61,6 +62,8 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
             return "The model suggested the unknown cleanup kind \(kind). Nothing was applied."
         case .unknownPace(let pace):
             return "The model suggested the unknown pace \(pace). Nothing was applied."
+        case .unknownColorPreset(let preset):
+            return "The model suggested the unknown color preset \(preset). Nothing was applied."
         }
     }
 }
@@ -127,6 +130,8 @@ nonisolated struct ParseModelAgentPlanUseCase {
         case "setClipTemperature":
             return .setClipTemperature(value: try colorValue(from: raw, in: ColorCorrection.temperatureRange))
         case "resetClipColor": return .resetClipColor
+        case "applyColorCorrectionPreset":
+            return .applyColorCorrectionPreset(preset: try colorPreset(from: raw))
         case "markIn": return .markIn
         case "markOut": return .markOut
         case "clearRange": return .clearRange
@@ -150,6 +155,10 @@ nonisolated struct ParseModelAgentPlanUseCase {
             return .removeMedia(named: try mediaName(from: raw))
         case "deleteWord":
             return .deleteWord(text: try titleText(from: raw))
+        case "addMarker":
+            return .addMarker(name: markerName(from: raw))
+        case "deleteMarker":
+            return .deleteMarker(index: try positiveInt(from: raw, key: "index"))
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }
@@ -216,6 +225,19 @@ nonisolated struct ParseModelAgentPlanUseCase {
             throw InvalidAgentPlanError.missingMediaName
         }
         return name
+    }
+
+    private func markerName(from raw: [String: Any]) -> String {
+        let rawName = (raw["name"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return rawName.isEmpty ? "Marker" : rawName
+    }
+
+    private func colorPreset(from raw: [String: Any]) throws -> ColorCorrectionPreset {
+        let rawPreset = (raw["preset"] as? String) ?? ""
+        guard let preset = ColorCorrectionPreset(rawValue: rawPreset.lowercased()) else {
+            throw InvalidAgentPlanError.unknownColorPreset(rawPreset)
+        }
+        return preset
     }
 
     private func titleColor(from raw: [String: Any]) throws -> TitleColor {

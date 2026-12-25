@@ -201,6 +201,21 @@ extension EditorViewModel {
         return .performed
     }
 
+    // MARK: - Markers
+
+    func addMarker(name: String, at seconds: Double) async {
+        recordHistory()
+        editTimeline { $0.addMarker(TimelineMarker(name: name, time: seconds)) }
+        await persistAndRefresh()
+    }
+
+    func deleteMarker(id: UUID) async {
+        guard timeline.markers.contains(where: { $0.id == id }) else { return }
+        recordHistory()
+        editTimeline { $0.removeMarker(id: id) }
+        await persistAndRefresh()
+    }
+
     // MARK: - Overlay (V2) clips
 
     var overlayClips: [TimelineOverlayClip] {

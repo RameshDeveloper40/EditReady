@@ -150,6 +150,19 @@ nonisolated struct TimelineOverlayClip: Identifiable, Equatable, Codable, Sendab
     }
 }
 
+/// A named point on the timeline, kept sorted by time inside `Timeline`.
+nonisolated struct TimelineMarker: Identifiable, Equatable, Codable, Sendable {
+    let id: UUID
+    var name: String
+    var time: Double
+
+    init(id: UUID = UUID(), name: String, time: Double) {
+        self.id = id
+        self.name = name.isEmpty ? "Marker" : name
+        self.time = max(0, time)
+    }
+}
+
 nonisolated struct Timeline: Equatable, Codable, Sendable {
     private static let minimumClipDuration = 0.05
 
@@ -161,6 +174,7 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
     private(set) var audioTrackSettings: [Int: AudioTrackSettings]
     private(set) var overlayClips: [TimelineOverlayClip]
     private(set) var titles: [MotionGraphicsTemplate]
+    private(set) var markers: [TimelineMarker]
 
     init(
         id: UUID = UUID(),
@@ -169,7 +183,8 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         audioTracks: [[TimelineAudioClip]] = [],
         audioTrackSettings: [Int: AudioTrackSettings] = [:],
         overlayClips: [TimelineOverlayClip] = [],
-        titles: [MotionGraphicsTemplate] = []
+        titles: [MotionGraphicsTemplate] = [],
+        markers: [TimelineMarker] = []
     ) {
         self.id = id
         self.name = name
@@ -178,6 +193,7 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         self.audioTrackSettings = audioTrackSettings
         self.overlayClips = overlayClips
         self.titles = titles
+        self.markers = markers.sorted { $0.time < $1.time }
     }
 
     nonisolated private enum CodingKeys: String, CodingKey {
@@ -188,6 +204,7 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         case audioTrackSettings
         case overlayClips
         case titles
+        case markers
     }
 
     init(from decoder: any Decoder) throws {
@@ -199,7 +216,8 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
             audioTracks: try container.decodeIfPresent([[TimelineAudioClip]].self, forKey: .audioTracks) ?? [],
             audioTrackSettings: try container.decodeIfPresent([Int: AudioTrackSettings].self, forKey: .audioTrackSettings) ?? [:],
             overlayClips: try container.decodeIfPresent([TimelineOverlayClip].self, forKey: .overlayClips) ?? [],
-            titles: try container.decodeIfPresent([MotionGraphicsTemplate].self, forKey: .titles) ?? []
+            titles: try container.decodeIfPresent([MotionGraphicsTemplate].self, forKey: .titles) ?? [],
+            markers: try container.decodeIfPresent([TimelineMarker].self, forKey: .markers) ?? []
         )
     }
 
@@ -295,12 +313,17 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
                 colorCorrection: clip.colorCorrection
             )
         }
+        let trimmedMarkers = markers.compactMap { marker -> TimelineMarker? in
+            guard range.contains(marker.time) else { return nil }
+            return TimelineMarker(id: marker.id, name: marker.name, time: marker.time - rangeStart)
+        }
         return Timeline(
             clips: trimmedClips,
             audioTracks: trimmedAudioTracks,
             audioTrackSettings: audioTrackSettings,
             overlayClips: trimmedOverlays,
-            titles: trimmedTitles
+            titles: trimmedTitles,
+            markers: trimmedMarkers
         )
     }
 
@@ -315,6 +338,15 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
 
     mutating func append(_ clip: TimelineClip) {
         clips.append(clip)
+    }
+
+    mutating func addMarker(_ marker: TimelineMarker) {
+        markers.append(marker)
+        markers.sort { $0.time < $1.time }
+    }
+
+    mutating func removeMarker(id: UUID) {
+        markers.removeAll { $0.id == id }
     }
 
     mutating func delete(clipID: UUID) {
