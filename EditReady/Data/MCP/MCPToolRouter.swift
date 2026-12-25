@@ -256,6 +256,19 @@ struct MCPToolRouter {
             return .command(.setClipTemperature(value: value))
         case "reset_clip_color":
             return .command(.resetClipColor)
+        case "set_clip_speed":
+            guard let value = arguments["value"]?.doubleValue else {
+                return .rejected("The value argument is required.")
+            }
+            guard value > 0 else {
+                return .rejected("Speed must be greater than zero.")
+            }
+            return .command(.setClipSpeed(value: value))
+        case "set_clip_freeze_frame":
+            guard let frozen = arguments["frozen"]?.boolValue else {
+                return .rejected("The frozen argument is required.")
+            }
+            return .command(.setClipFreezeFrame(frozen: frozen))
         case "mark_in":
             return .command(.markIn)
         case "mark_out":

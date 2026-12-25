@@ -66,6 +66,8 @@ final class StubMCPEditorActions: AgentEditorActions {
     func applyColorCorrectionPreset(_ preset: ColorCorrectionPreset) async -> AgentActionOutcome { record("applyColorCorrectionPreset") }
     func addMarkerAtPlayhead(name: String) async -> AgentActionOutcome { record("addMarker") }
     func deleteMarker(at index: Int) async -> AgentActionOutcome { record("deleteMarker") }
+    func setClipSpeed(value: Double) async -> AgentActionOutcome { record("speed-\(value)") }
+    func setClipFreezeFrame(frozen: Bool) async -> AgentActionOutcome { record("freeze-\(frozen)") }
 
     func markIn() async -> AgentActionOutcome { record("markIn") }
 
@@ -135,6 +137,8 @@ final class StubMCPEditorActions: AgentEditorActions {
         case .applyColorCorrectionPreset(let preset): return await applyColorCorrectionPreset(preset)
         case .addMarker(let name): return await addMarkerAtPlayhead(name: name)
         case .deleteMarker(let index): return await deleteMarker(at: index)
+        case .setClipSpeed(let value): return await setClipSpeed(value: value)
+        case .setClipFreezeFrame(let frozen): return await setClipFreezeFrame(frozen: frozen)
         case .markIn: return await markIn()
         case .markOut: return await markOut()
         case .clearRange: return await clearRange()
@@ -295,7 +299,7 @@ struct MCPToolRouterTests {
             "seek_playhead", "split_at_time", "add_title", "select_clip",
             "add_clip", "add_audio", "set_title_text", "set_title_color", "set_title_style",
             "set_clip_exposure", "set_clip_contrast", "set_clip_saturation", "set_clip_temperature",
-            "reset_clip_color", "mark_in", "mark_out", "clear_range",
+            "reset_clip_color", "set_clip_speed", "set_clip_freeze_frame", "mark_in", "mark_out", "clear_range",
             "select_audio_clip", "move_selected_audio_clip", "trim_selected_audio_clip",
             "create_audio_track", "delete_audio_track", "detect_scenes", "match_color_to_clip",
             "clean_up_speech", "select_media", "remove_media", "delete_word"
@@ -336,6 +340,8 @@ struct MCPToolRouterTests {
         _ = try await call("set_clip_saturation", ["value": .number(0.8)])
         _ = try await call("set_clip_temperature", ["value": .number(25)])
         _ = try await call("reset_clip_color")
+        _ = try await call("set_clip_speed", ["value": .number(2)])
+        _ = try await call("set_clip_freeze_frame", ["frozen": .bool(true)])
         _ = try await call("mark_in")
         _ = try await call("mark_out")
         _ = try await call("clear_range")
@@ -357,7 +363,7 @@ struct MCPToolRouterTests {
             "seek-3.0", "splitAt-4.0", "title-Hello", "select-1", "clip-Beach", "audio-Music",
             "titleText-New", "titleColor-red", "titleStyle-lowerThird",
             "exposure-0.5", "contrast-1.2", "saturation-0.8", "temperature-25.0",
-            "resetColor", "markIn", "markOut", "clearRange",
+            "resetColor", "speed-2.0", "freeze-true", "markIn", "markOut", "clearRange",
             "selectAudio-1-2", "moveAudio--1.5", "trimAudio-trailing-2.0",
             "createAudioTrack", "deleteAudioTrack-2", "detectScenes", "matchColor-2",
             "cleanup-pause-natural", "selectMedia-1", "removeMedia-Old", "deleteWord-um"

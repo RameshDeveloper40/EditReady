@@ -54,6 +54,8 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func applyColorCorrectionPreset(_ preset: ColorCorrectionPreset) async -> AgentActionOutcome { record("applyColorCorrectionPreset") }
     func addMarkerAtPlayhead(name: String) async -> AgentActionOutcome { record("addMarker") }
     func deleteMarker(at index: Int) async -> AgentActionOutcome { record("deleteMarker") }
+    func setClipSpeed(value: Double) async -> AgentActionOutcome { record("speed-\(value)") }
+    func setClipFreezeFrame(frozen: Bool) async -> AgentActionOutcome { record("freeze-\(frozen)") }
     func markIn() async -> AgentActionOutcome { record("markIn") }
     func markOut() async -> AgentActionOutcome { record("markOut") }
     func clearRange() async -> AgentActionOutcome { record("clearRange") }
@@ -107,6 +109,8 @@ private final class StubAgentEditorActions: AgentEditorActions {
         case .applyColorCorrectionPreset(let preset): return await applyColorCorrectionPreset(preset)
         case .addMarker(let name): return await addMarkerAtPlayhead(name: name)
         case .deleteMarker(let index): return await deleteMarker(at: index)
+        case .setClipSpeed(let value): return await setClipSpeed(value: value)
+        case .setClipFreezeFrame(let frozen): return await setClipFreezeFrame(frozen: frozen)
         case .markIn: return await markIn()
         case .markOut: return await markOut()
         case .clearRange: return await clearRange()

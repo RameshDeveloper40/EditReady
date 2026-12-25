@@ -77,6 +77,25 @@ struct ColorInspectorView: View {
                 .disabled(editorViewModel.selectedClipCorrection.isNeutral)
                 .accessibilityIdentifier("color.reset")
             }
+            Text("SCOPE")
+                .font(Typography.sectionHeader())
+                .foregroundStyle(ColorPalette.textSecondary)
+            if let scope = editorViewModel.selectedClipScope, !scope.luminanceHistogram.isEmpty {
+                scopeHistogram(scope.luminanceHistogram)
+                Text(String(format: "R %.2f  G %.2f  B %.2f", scope.meanRed, scope.meanGreen, scope.meanBlue))
+                    .font(Typography.mono())
+                    .foregroundStyle(ColorPalette.textSecondary)
+                    .accessibilityIdentifier("color.scopeReadout")
+            } else {
+                Text("Sample the frame at the playhead to see its luminance scope.")
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+            }
+            Button("Sample Frame") {
+                Task { await editorViewModel.measureSelectedClipScope() }
+            }
+            .buttonStyle(EditorButtonStyle())
+            .accessibilityIdentifier("color.sampleScope")
         }
         .fileImporter(
             isPresented: $showingLUTImporter,
@@ -86,6 +105,29 @@ struct ColorInspectorView: View {
                 Task { await editorViewModel.importLUT(from: url) }
             }
         }
+    }
+
+    private func scopeHistogram(_ histogram: [Double]) -> some View {
+        Canvas { context, size in
+            guard let peak = histogram.max(), peak > 0 else { return }
+            let barWidth = size.width / CGFloat(histogram.count)
+            var path = Path()
+            for (index, value) in histogram.enumerated() {
+                let barHeight = CGFloat(value / peak) * size.height
+                path.addPath(Path(CGRect(
+                    x: CGFloat(index) * barWidth,
+                    y: size.height - barHeight,
+                    width: max(barWidth - 1, 0),
+                    height: barHeight
+                )))
+            }
+            context.fill(path, with: .color(ColorPalette.accent))
+        }
+        .frame(height: 56)
+        .background(ColorPalette.panelBackground)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Luminance histogram, \(histogram.count) buckets")
+        .accessibilityIdentifier("color.scopeHistogram")
     }
 
     private func slider(

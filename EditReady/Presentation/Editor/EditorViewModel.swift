@@ -117,6 +117,7 @@ final class EditorViewModel {
     var isTrimming = false
     var isAdjustingColor = false
     var isAdjustingDucking = false
+    var selectedClipScope: ColorStatistics?
     var isAdjustingSpeed = false
     var colorPreviewTask: Task<Void, Never>?
     static let waveformBucketCount = 240

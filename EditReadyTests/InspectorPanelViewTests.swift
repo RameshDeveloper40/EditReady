@@ -40,7 +40,7 @@ struct InspectorPanelViewTests {
             render(mode: mode, editor: viewModel)
         }
 
-        #expect(InspectorMode.allCases.count == 5)
+        #expect(InspectorMode.allCases.count == 6)
         viewModel.tearDown()
     }
 
@@ -107,6 +107,28 @@ struct InspectorPanelViewTests {
         render(mode: .color, editor: viewModel)
 
         #expect(viewModel.selectedClipID == viewModel.timeline.clips[0].id)
+        viewModel.tearDown()
+    }
+
+    @Test func rendersAudioWithDuckedClip() async {
+        let harness = TestHarness()
+        let video = MediaAsset(name: "Interview", duration: 4, kind: .video)
+        harness.mediaLibrary.assets = [video]
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(video)
+        let audioClip = TimelineAudioClip(
+            assetID: video.id,
+            sourceRange: TimeRange(start: 0, duration: 4),
+            timelineStart: 0,
+            ducking: .default
+        )
+        viewModel.editTimeline { $0.appendAudioClip(audioClip, trackIndex: 0) }
+        viewModel.selectAudioClip(id: audioClip.id)
+
+        render(mode: .audio, editor: viewModel)
+
+        #expect(viewModel.selectedAudioClipID == audioClip.id)
         viewModel.tearDown()
     }
 

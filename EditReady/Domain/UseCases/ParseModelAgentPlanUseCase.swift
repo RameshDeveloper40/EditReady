@@ -21,6 +21,7 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
     case unknownCleanupKind(String)
     case unknownPace(String)
     case unknownColorPreset(String)
+    case missingFreezeFlag
 
     var errorDescription: String? {
         switch self {
@@ -64,6 +65,8 @@ nonisolated enum InvalidAgentPlanError: LocalizedError, Equatable {
             return "The model suggested the unknown pace \(pace). Nothing was applied."
         case .unknownColorPreset(let preset):
             return "The model suggested the unknown color preset \(preset). Nothing was applied."
+        case .missingFreezeFlag:
+            return "The model suggested a freeze change without the frozen flag. Nothing was applied."
         }
     }
 }
@@ -159,6 +162,10 @@ nonisolated struct ParseModelAgentPlanUseCase {
             return .addMarker(name: markerName(from: raw))
         case "deleteMarker":
             return .deleteMarker(index: try positiveInt(from: raw, key: "index"))
+        case "setClipSpeed":
+            return .setClipSpeed(value: try speedValue(from: raw))
+        case "setClipFreezeFrame":
+            return .setClipFreezeFrame(frozen: try freezeFlag(from: raw))
         default:
             throw InvalidAgentPlanError.unknownCommand(type)
         }
@@ -225,6 +232,16 @@ nonisolated struct ParseModelAgentPlanUseCase {
             throw InvalidAgentPlanError.missingMediaName
         }
         return name
+    }
+
+    private func speedValue(from raw: [String: Any]) throws -> Double {
+        try colorValue(from: raw, in: 0.01...16)
+    }
+
+    private func freezeFlag(from raw: [String: Any]) throws -> Bool {
+        if let frozen = raw["frozen"] as? Bool { return frozen }
+        if let enabled = raw["enabled"] as? Bool { return enabled }
+        throw InvalidAgentPlanError.missingFreezeFlag
     }
 
     private func markerName(from raw: [String: Any]) -> String {

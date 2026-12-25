@@ -112,8 +112,10 @@ struct TimelineView: View {
             Button("Move Left", systemImage: "arrow.left") { Task { await viewModel.moveSelectedClip(offset: -1) } }
                 .disabled(!viewModel.canMoveSelectedClip(offset: -1))
                 .help("Move selected clip left")
+                .help("Move selected clip left")
             Button("Move Right", systemImage: "arrow.right") { Task { await viewModel.moveSelectedClip(offset: 1) } }
                 .disabled(!viewModel.canMoveSelectedClip(offset: 1))
+                .help("Move selected clip right")
                 .help("Move selected clip right")
             Button("Select All", systemImage: "checklist") { viewModel.selectAllClips() }
                 .disabled(viewModel.timeline.clips.isEmpty)

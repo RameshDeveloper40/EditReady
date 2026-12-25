@@ -38,7 +38,9 @@ struct TimelineRuler: View {
             }
         }
         .background(ColorPalette.panelBackground)
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Timeline ruler")
+        .accessibilityValue("\(Int(duration)) seconds, \(markers.count) markers")
     }
 
     private var tickStep: Double {

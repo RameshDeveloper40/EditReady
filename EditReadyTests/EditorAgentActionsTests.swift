@@ -200,6 +200,23 @@ struct EditorAgentActionsTests {
         viewModel.tearDown()
     }
 
+    @Test func measureSelectedClipScopeStoresHistogramAndMeans() async {
+        let harness = TestHarness()
+        harness.frameColorStatisticsProvider.defaultStatistics = ColorStatistics(
+            meanRed: 0.6, meanGreen: 0.4, meanBlue: 0.2,
+            luminanceHistogram: [0.5, 0.25]
+        )
+        let viewModel = await makeLoadedViewModel(harness)
+        await viewModel.addAssetToTimeline(MediaAsset(name: "Main", duration: 4, kind: .video))
+        viewModel.selectClip(id: viewModel.timeline.clips[0].id)
+
+        await viewModel.measureSelectedClipScope()
+
+        #expect(viewModel.selectedClipScope?.luminanceHistogram == [0.5, 0.25])
+        #expect(viewModel.selectedClipScope?.meanRed == 0.6)
+        viewModel.tearDown()
+    }
+
     @Test func moveSelectedAudioClipRequiresASelection() async {
         let harness = TestHarness()
         let viewModel = await makeLoadedViewModel(harness)

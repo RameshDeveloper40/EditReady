@@ -47,6 +47,8 @@ nonisolated enum AgentCommand: Equatable, Sendable {
     case deleteWord(text: String)
     case addMarker(name: String)
     case deleteMarker(index: Int)
+    case setClipSpeed(value: Double)
+    case setClipFreezeFrame(frozen: Bool)
 }
 
 nonisolated enum AgentActionOutcome: Equatable, Sendable {
@@ -176,6 +178,10 @@ nonisolated struct AgentCommandCatalog {
             return .init(command: command, executionName: "addMarker", mcpName: "add_marker", category: .editing, isDestructive: false)
         case .deleteMarker:
             return .init(command: command, executionName: "deleteMarker", mcpName: "delete_marker", category: .editing, isDestructive: false)
+        case .setClipSpeed:
+            return .init(command: command, executionName: "setClipSpeed", mcpName: "set_clip_speed", category: .editing, isDestructive: false)
+        case .setClipFreezeFrame:
+            return .init(command: command, executionName: "setClipFreezeFrame", mcpName: "set_clip_freeze_frame", category: .editing, isDestructive: false)
         }
     }
 
@@ -235,6 +241,8 @@ nonisolated struct AgentCommandCatalog {
         case .deleteWord(let text): return "Cut every \"\(text)\" from the transcript."
         case .addMarker(let name): return "Added the marker \"\(name)\"."
         case .deleteMarker(let index): return "Deleted marker \(index)."
+        case .setClipSpeed(let value): return "Set clip speed to \(value)x."
+        case .setClipFreezeFrame(let frozen): return frozen ? "Froze the selected clip." : "Cleared the freeze frame."
         }
     }
 }
@@ -333,6 +341,12 @@ nonisolated struct InterpretAgentCommandUseCase {
         if ColorCorrectionPreset.requestsColorCorrection(in: text) {
             let preset = ColorCorrectionPreset.matched(in: text) ?? .balanced
             commands.append(.applyColorCorrectionPreset(preset: preset))
+        }
+        if text.contains("speed"), let speedValue = firstNumber(in: text) {
+            commands.append(.setClipSpeed(value: speedValue))
+        }
+        if text.contains("freeze") {
+            commands.append(.setClipFreezeFrame(frozen: !text.contains("unfreeze")))
         }
         if let trimRange = text.range(of: "trim"), let seconds = firstNumber(in: trimClause(after: trimRange, in: text)) {
             let clause = trimClause(after: trimRange, in: text)

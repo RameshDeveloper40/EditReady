@@ -247,6 +247,32 @@ extension MCPToolRouter {
                 inputSchema: schema()
             ),
             MCPTool(
+                name: "set_clip_speed",
+                description: "Set the playback speed of the selected clip (0.01 to 16).",
+                inputSchema: schema(
+                    properties: [
+                        "value": .object([
+                            "type": .string("number"),
+                            "description": .string("Playback speed multiplier.")
+                        ])
+                    ],
+                    required: ["value"]
+                )
+            ),
+            MCPTool(
+                name: "set_clip_freeze_frame",
+                description: "Freeze the selected clip on its first frame, or clear the freeze.",
+                inputSchema: schema(
+                    properties: [
+                        "frozen": .object([
+                            "type": .string("boolean"),
+                            "description": .string("True freezes the clip. False clears the freeze.")
+                        ])
+                    ],
+                    required: ["frozen"]
+                )
+            ),
+            MCPTool(
                 name: "mark_in",
                 description: "Mark the in point of the export range at the playhead.",
                 inputSchema: schema()

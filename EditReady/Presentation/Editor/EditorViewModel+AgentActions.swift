@@ -200,6 +200,26 @@ extension EditorViewModel {
         await detectScenesForSelectedClip()
     }
 
+    func setClipSpeed(value: Double) async -> AgentActionOutcome {
+        guard selectedClipID != nil else {
+            return .skipped("Select a clip first.")
+        }
+        guard value > 0 else {
+            return .skipped("Speed must be greater than zero.")
+        }
+        setClipSpeed(value)
+        await commitClipSpeed()
+        return .performed
+    }
+
+    func setClipFreezeFrame(frozen: Bool) async -> AgentActionOutcome {
+        guard let clip = selectedClip else {
+            return .skipped("Select a clip first.")
+        }
+        setClipFreezeFrame(frozen ? clip.sourceRange.start : nil)
+        return .performed
+    }
+
     func addMarkerAtPlayhead(name: String) async -> AgentActionOutcome {
         await addMarker(name: name, at: playheadSeconds)
         return .performed
@@ -407,6 +427,10 @@ extension EditorViewModel {
             outcome = await addMarkerAtPlayhead(name: name)
         case .deleteMarker(let index):
             outcome = await deleteMarker(at: index)
+        case .setClipSpeed(let value):
+            outcome = await setClipSpeed(value: value)
+        case .setClipFreezeFrame(let frozen):
+            outcome = await setClipFreezeFrame(frozen: frozen)
         }
         if outcome == .performed {
             flashAgentEditedClip()

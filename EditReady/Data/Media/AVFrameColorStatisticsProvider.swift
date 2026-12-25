@@ -44,7 +44,40 @@ struct AVFrameColorStatisticsProvider: FrameColorStatisticsProviding {
         return ColorStatistics(
             meanRed: Double(bitmap[0]) / 255,
             meanGreen: Double(bitmap[1]) / 255,
-            meanBlue: Double(bitmap[2]) / 255
+            meanBlue: Double(bitmap[2]) / 255,
+            luminanceHistogram: luminanceHistogram(of: ciImage)
         )
+    }
+
+    nonisolated private static func luminanceHistogram(of ciImage: CIImage) -> [Double] {
+        let bucketCount = 32
+        let width = Int(ciImage.extent.width.rounded())
+        let height = Int(ciImage.extent.height.rounded())
+        guard width > 0, height > 0 else { return [] }
+        let normalized = ciImage.transformed(by: CGAffineTransform(
+            translationX: -ciImage.extent.origin.x,
+            y: -ciImage.extent.origin.y
+        ))
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        CIContext().render(
+            normalized,
+            toBitmap: &pixels,
+            rowBytes: width * 4,
+            bounds: CGRect(x: 0, y: 0, width: width, height: height),
+            format: .RGBA8,
+            colorSpace: CGColorSpaceCreateDeviceRGB()
+        )
+        var buckets = [Int](repeating: 0, count: bucketCount)
+        var total = 0
+        for pixelIndex in stride(from: 0, to: pixels.count, by: 4) {
+            let luma = 0.299 * Double(pixels[pixelIndex])
+                + 0.587 * Double(pixels[pixelIndex + 1])
+                + 0.114 * Double(pixels[pixelIndex + 2])
+            let bucket = min(Int(luma / 255 * Double(bucketCount)), bucketCount - 1)
+            buckets[bucket] += 1
+            total += 1
+        }
+        guard total > 0 else { return [] }
+        return buckets.map { Double($0) / Double(total) }
     }
 }

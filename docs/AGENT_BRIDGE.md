@@ -26,9 +26,9 @@ Write a request as `<id>.json` into the inbox. EditReady consumes it within abou
 }
 ```
 
-Command types: `removeFillerWords`, `splitAtPlayhead`, `deleteSelectedClip`, `moveSelectedClipLeft`, `moveSelectedClipRight`, `trimSelectedLeading`, `trimSelectedTrailing`, `undo`, `redo`, `showCaptions`, `hideCaptions`, `transcribeSelectedAsset`.
+Command types include `removeFillerWords`, `splitAtPlayhead`, `deleteSelectedClip`, `moveSelectedClipLeft`, `moveSelectedClipRight`, `trimSelectedLeading`, `trimSelectedTrailing`, `undo`, `redo`, `showCaptions`, `hideCaptions`, `transcribeSelectedAsset`, `inspectTimeline`, `inspectMedia`, `inspectTranscript`, `seekPlayhead`, `splitAtTime`, `addTitle`, `selectClip`, `addClip`, `addAudio`, `setTitleText`, `setTitleColor`, `setTitleStyle`, `setClipExposure`, `setClipContrast`, `setClipSaturation`, `setClipTemperature`, `resetClipColor`, `applyColorCorrectionPreset`, `markIn`, `markOut`, `clearRange`, `selectAudioClip`, `moveSelectedAudioClip`, `trimSelectedAudioClip`, `createAudioTrack`, `deleteAudioTrack`, `detectScenes`, `matchColorToClip`, `cleanUpSpeech`, `selectMedia`, `removeMedia`, `deleteWord`, `addMarker`, `deleteMarker`, `setClipSpeed`, and `setClipFreezeFrame`. The MCP `tools/list` response is the authoritative surface with schemas for every tool.
 
-`trimSelectedLeading` and `trimSelectedTrailing` take `seconds` between 0 and 30.
+`trimSelectedLeading` and `trimSelectedTrailing` take `seconds` between 0 and 30. `setClipSpeed` takes a positive `value` multiplier. `setClipFreezeFrame` takes `frozen` (true freezes on the first frame, false clears it). `applyColorCorrectionPreset` takes `preset` in `balanced`, `cinematic`, `vivid`, `warm`, `cool`, `bright`, or `muted`. Errors surface as skipped outcomes with a plain reason, for example "Select a clip first." or "Speed must be greater than zero."
 
 Destructive or content-changing commands (`removeFillerWords`, `deleteSelectedClip`, the trims) are rejected unless the request sets `"confirmed": true`.
 

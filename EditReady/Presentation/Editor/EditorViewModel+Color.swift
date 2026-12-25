@@ -38,6 +38,25 @@ extension EditorViewModel {
         await persistAndRefresh()
     }
 
+    func measureSelectedClipScope() async {
+        guard let clip = selectedClip else {
+            selectedClipScope = nil
+            return
+        }
+        guard let index = timeline.clips.firstIndex(where: { $0.id == clip.id }) else { return }
+        let clipRange = timeline.timelineRange(ofClipAt: index)
+        let offsetWithinClip = min(max(playheadSeconds - clipRange.start, 0), clipRange.duration)
+        let sourceSeconds = clip.freezeFrameTime ?? (clip.sourceRange.start + offsetWithinClip * clip.speed)
+        do {
+            selectedClipScope = try await frameColorStatisticsProvider.statistics(
+                for: clip.assetID,
+                at: sourceSeconds
+            )
+        } catch {
+            present(error)
+        }
+    }
+
     func adjustColorCorrection(_ correction: ColorCorrection, forClipID clipID: UUID) {
         guard timeline.clips.contains(where: { $0.id == clipID }) else { return }
         if !isAdjustingColor {

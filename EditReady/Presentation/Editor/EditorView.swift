@@ -16,6 +16,7 @@ struct EditorView: View {
     @State private var isVersionsPresented = false
     @State private var isMCPPresented = false
     @State private var isDebugPresented = false
+    @State private var isLibraryPresented = false
     @State private var inspectorMode: InspectorMode = .chat
 
     init(
@@ -130,6 +131,9 @@ struct EditorView: View {
         .sheet(isPresented: $isDebugPresented) {
             DebugSettingsView(logExporting: logExporting)
         }
+        .sheet(isPresented: $isLibraryPresented) {
+            MediaLibraryView(editorViewModel: viewModel)
+        }
         .task { await viewModel.load() }
         .task { await agentBridge.run() }
         .task { mcpService.startIfEnabled() }
@@ -212,6 +216,11 @@ struct EditorView: View {
                 }
                 .help("Caption styles")
                 .accessibilityIdentifier("toolbar.captionStyles")
+                Button("Library", systemImage: "music.note.list") {
+                    isLibraryPresented = true
+                }
+                .help("Built-in music and sound effects")
+                .accessibilityIdentifier("toolbar.library")
                 Button("Transcript", systemImage: "text.bubble") {
                     inspectorMode = inspectorMode == .transcript ? .chat : .transcript
                 }

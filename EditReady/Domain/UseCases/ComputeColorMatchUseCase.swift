@@ -4,11 +4,20 @@ nonisolated struct ColorStatistics: Equatable, Sendable {
     var meanRed: Double
     var meanGreen: Double
     var meanBlue: Double
+    /// Normalized luminance histogram buckets (counts divided by pixel
+    /// total, each clamped to 0...1). Empty when no scope was sampled.
+    var luminanceHistogram: [Double]
 
-    init(meanRed: Double, meanGreen: Double, meanBlue: Double) {
+    init(
+        meanRed: Double,
+        meanGreen: Double,
+        meanBlue: Double,
+        luminanceHistogram: [Double] = []
+    ) {
         self.meanRed = min(max(meanRed, 0), 1)
         self.meanGreen = min(max(meanGreen, 0), 1)
         self.meanBlue = min(max(meanBlue, 0), 1)
+        self.luminanceHistogram = luminanceHistogram.map { min(max($0, 0), 1) }
     }
 
     var luma: Double {

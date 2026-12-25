@@ -58,6 +58,7 @@ Source: EditReady/docs/PRD.md sections 6, 9, 12 and Appendix A/B. Each ticket is
 **Definition of done:** Secure store unit test; privacy UI renders.
 
 ### P4-3 Built-in media/SFX library
+**Status:** Done 2026-12-25. `MediaLibraryCatalog` items generated deterministically on-device as WAV (`GenerateLibraryAudioUseCase`), `MediaLibraryView` sheet with preview via `AVPlayer` and Insert, toolbar Library button, `insertLibraryItem` places audio at playhead. Caches directory under `EditReadyLibrary`.
 **Goal:** Local library of royalty-free music and SFX assets insertable to timeline.
 **Scope:** Bundled asset catalog; media pool import for generated/local library items; preview before insert.
 **Blocking edges:** Media import (`FR-M1`–`FR-M6`) exists.
@@ -92,6 +93,7 @@ Source: EditReady/docs/PRD.md sections 6, 9, 12 and Appendix A/B. Each ticket is
 **Definition of done:** `ColorCorrectionTests` extended; UI test for color panel.
 
 ### P5-3 Plugin surface
+**Status:** Stub 2026-12-25. `PluginRegistry` (`@MainActor`) registers named command handlers executed against `EditorViewModel` returning `AgentActionOutcome`; tests cover register/execute/unregister. Discovery of plugin bundles still open.
 **Goal:** Allow external plugins to register commands/providers.
 **Scope:** Plugin registration port; discovery of plugin bundles; sandbox-safe loading.
 **Blocking edges:** MCP server exists for external agents.
@@ -110,6 +112,7 @@ Source: EditReady/docs/PRD.md sections 6, 9, 12 and Appendix A/B. Each ticket is
 **Definition of done:** Settings shows signed-in/signed-out state.
 
 ### P6-2 License / subscription enforcement
+**Status:** Stub 2026-12-25. `EntitlementProviding` protocol in Domain; `LocalEntitlementService` keeps generation enabled (user-supplied provider keys, no account). Account-backed service can replace it without touching callers.
 **Goal:** Gate generation/R5 features behind subscription; local editing remains free.
 **Scope:** Receipt validation / entitlement check; feature-gating in UI; no credit meter for core editing.
 **Blocking edges:** P6-1.
