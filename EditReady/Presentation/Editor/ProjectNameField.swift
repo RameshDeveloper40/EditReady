@@ -10,7 +10,7 @@ struct ProjectNameField: View {
     var body: some View {
         TextField("Project name", text: $draft)
             .textFieldStyle(.plain)
-            .font(Typography.title())
+            .font(Typography.heading())
             .foregroundStyle(ColorPalette.textPrimary)
             .focused($isFocused)
             .frame(minWidth: 80, idealWidth: 180, maxWidth: 320)

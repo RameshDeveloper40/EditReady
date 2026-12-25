@@ -39,7 +39,9 @@ struct AVCompositionBuilder {
                 start: clip.sourceRange.start.cmTime,
                 duration: clip.sourceRange.duration.cmTime
             )
-            if let track = try await asset.loadTracks(withMediaType: .video).first {
+            async let videoTracks = try? asset.loadTracks(withMediaType: .video)
+            async let audioTracks = try? asset.loadTracks(withMediaType: .audio)
+            if let track = try await videoTracks?.first {
                 if videoTrack == nil {
                     videoTrack = composition.addMutableTrack(
                         withMediaType: .video,
@@ -55,7 +57,7 @@ struct AVCompositionBuilder {
                 )
                 try videoTrack?.insertTimeRange(sourceRange, of: track, at: cursor)
             }
-            if let track = try await asset.loadTracks(withMediaType: .audio).first {
+            if let track = try await audioTracks?.first {
                 if audioTrack == nil {
                     audioTrack = composition.addMutableTrack(
                         withMediaType: .audio,

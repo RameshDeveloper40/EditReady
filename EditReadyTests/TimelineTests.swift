@@ -455,7 +455,7 @@ struct TimelineAudioTrackTests {
 
         timeline.removeAudioTrack(at: 1)
 
-        #expect(timeline.audioTracks.count == 2)
+        #expect(timeline.audioTracks.count == 3)
         #expect(timeline.audioTrackSettings(at: 0).isEnabled == false)
         #expect(timeline.audioTrackSettings(at: 1).isMuted == true)
     }

@@ -1,6 +1,10 @@
 import Foundation
 
 extension EditorViewModel {
+    private var assetDictionary: [UUID: MediaAsset] {
+        Dictionary(uniqueKeysWithValues: assets.map { ($0.id, $0) })
+    }
+
     func deleteSelectedClip() async -> AgentActionOutcome {
         if let selectedTitleID {
             await deleteTitle(id: selectedTitleID)
@@ -82,7 +86,7 @@ extension EditorViewModel {
 
     func trimClip(id: UUID, edge: TimelineClipEdge, by delta: Double) {
         guard let assetID = timeline.clips.first(where: { $0.id == id })?.assetID,
-              let asset = assets.first(where: { $0.id == assetID }) else { return }
+              let asset = assetDictionary[assetID] else { return }
         if !isTrimming {
             recordHistory()
             isTrimming = true
@@ -177,7 +181,7 @@ extension EditorViewModel {
 
     func trimAudioClip(id: UUID, edge: TimelineClipEdge, by delta: Double) {
         guard let assetID = timeline.audioClip(id: id)?.assetID,
-              let asset = assets.first(where: { $0.id == assetID }) else { return }
+              let asset = assetDictionary[assetID] else { return }
         if !isTrimming {
             recordHistory()
             isTrimming = true
@@ -281,7 +285,7 @@ extension EditorViewModel {
 
     func trimOverlayClip(id: UUID, edge: TimelineClipEdge, by delta: Double) {
         guard let assetID = timeline.overlayClip(id: id)?.assetID,
-              let asset = assets.first(where: { $0.id == assetID }) else { return }
+              let asset = assetDictionary[assetID] else { return }
         if !isTrimming {
             recordHistory()
             isTrimming = true

@@ -39,7 +39,7 @@ struct SpeechCleanupReviewView: View {
     private var header: some View {
         HStack {
             Label("Clean Speech", systemImage: "wand.and.stars")
-                .font(Typography.title())
+                .font(Typography.heading())
                 .foregroundStyle(ColorPalette.textPrimary)
             Spacer()
             Button("Done") {

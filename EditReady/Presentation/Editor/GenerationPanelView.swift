@@ -29,7 +29,7 @@ struct GenerationPanelView: View {
     private var header: some View {
         HStack {
             Label("Generate Media", systemImage: "sparkles")
-                .font(Typography.title())
+                .font(Typography.heading())
                 .foregroundStyle(ColorPalette.textPrimary)
             Spacer()
             Button(

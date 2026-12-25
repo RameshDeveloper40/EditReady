@@ -539,11 +539,15 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
         guard audioTracks.indices.contains(index), audioTracks.count > 1 else { return }
         audioTracks.remove(at: index)
         audioTrackSettings.removeValue(forKey: index)
-        audioTrackSettings = Dictionary(
-            uniqueKeysWithValues: audioTrackSettings
-                .filter { $0.key > index }
-                .map { ($0.key - 1, $0.value) }
-        )
+        var reindexed: [Int: AudioTrackSettings] = [:]
+        for (key, value) in audioTrackSettings {
+            if key < index {
+                reindexed[key] = value
+            } else if key > index {
+                reindexed[key - 1] = value
+            }
+        }
+        audioTrackSettings = reindexed
     }
 
     func audioTrackSettings(at trackIndex: Int) -> AudioTrackSettings {

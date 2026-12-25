@@ -34,7 +34,7 @@ struct VersionsPanelView: View {
     private var header: some View {
         HStack {
             Label("Versions", systemImage: "clock.arrow.circlepath")
-                .font(Typography.title())
+                .font(Typography.heading())
                 .foregroundStyle(ColorPalette.textPrimary)
             Spacer()
             Button("Done") { dismiss() }

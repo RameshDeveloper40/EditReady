@@ -34,7 +34,7 @@ struct ExportQueueView: View {
     private var header: some View {
         HStack {
             Label("Export Queue", systemImage: "square.and.arrow.up.on.square")
-                .font(Typography.title())
+                .font(Typography.heading())
                 .foregroundStyle(ColorPalette.textPrimary)
             Spacer()
             Button("Done") { dismiss() }

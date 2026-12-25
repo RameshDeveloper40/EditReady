@@ -9,6 +9,7 @@ struct WaveformView: View {
             guard !peaks.isEmpty, size.width > 0, size.height > 0 else { return }
             let slotWidth = size.width / CGFloat(peaks.count)
             let barWidth = max(0.5, slotWidth - 1)
+            var path = Path()
             for (index, peak) in peaks.enumerated() {
                 let clampedPeak = CGFloat(min(max(peak, 0), 1))
                 let barHeight = max(1, clampedPeak * size.height)
@@ -18,8 +19,9 @@ struct WaveformView: View {
                     width: barWidth,
                     height: barHeight
                 )
-                context.fill(Path(rect), with: .color(color))
+                path.addPath(Path(rect))
             }
+            context.fill(path, with: .color(color))
         }
         .accessibilityHidden(true)
     }

@@ -45,7 +45,7 @@ struct ShortcutEditorView: View {
     private var header: some View {
         HStack {
             Label("Keyboard Shortcuts", systemImage: "keyboard")
-                .font(Typography.title())
+                .font(Typography.heading())
                 .foregroundStyle(ColorPalette.textPrimary)
             Spacer()
             Button("Done") { dismiss() }

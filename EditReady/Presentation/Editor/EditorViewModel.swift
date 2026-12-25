@@ -19,22 +19,19 @@ final class EditorViewModel {
             timelines.first { $0.id == activeTimelineID } ?? Timeline(id: activeTimelineID)
         }
         set {
-            if let index = timelines.firstIndex(where: { $0.id == activeTimelineID }) {
+            let previousTimelineID = activeTimelineID
+            activeTimelineID = newValue.id
+            captionCuesCache = nil
+            if let index = timelines.firstIndex(where: { $0.id == previousTimelineID }) {
+                timelines[index] = newValue
+            } else if let index = timelines.firstIndex(where: { $0.id == newValue.id }) {
                 timelines[index] = newValue
             } else {
-                timelines.append(
-                    Timeline(
-                        id: activeTimelineID,
-                        name: newValue.name,
-                        clips: newValue.clips,
-                        audioTracks: newValue.audioTracks,
-                        overlayClips: newValue.overlayClips,
-                        titles: newValue.titles
-                    )
-                )
+                timelines.append(newValue)
             }
         }
     }
+     private var captionCuesCache: [CaptionCue]?
      var projectName = RenameProjectUseCase.defaultName
      var canvas: CanvasSize = .defaultCanvas
      var captionStyleSettings = CaptionStyleSettings()
@@ -193,7 +190,11 @@ final class EditorViewModel {
     }
 
     var captionCues: [CaptionCue] {
-        GenerateCaptionsUseCase().execute(timeline: timeline, transcripts: transcripts)
+        if let cached = captionCuesCache {
+            return cached
+        }
+        captionCuesCache = GenerateCaptionsUseCase().execute(timeline: timeline, transcripts: transcripts)
+        return captionCuesCache ?? []
     }
 
     var currentCaptionCue: CaptionCue? {
@@ -297,6 +298,7 @@ final class EditorViewModel {
 
     func setTranscriptWords(_ words: [TranscriptWord], for assetID: UUID) {
         transcripts[assetID] = words
+        captionCuesCache = nil
     }
 
     func editShortcutSettings(_ change: (inout ShortcutSettings) -> Void) {
