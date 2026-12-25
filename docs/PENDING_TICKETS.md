@@ -65,7 +65,7 @@ Source: EditReady/docs/PRD.md sections 6, 9, 12 and Appendix A/B. Each ticket is
 **Definition of done:** Integration test inserting library audio to timeline.
 
 ### P4-4 Audio ducking
-**Status:** Done 2026-12-25. `AudioDuckingSettings` on `TimelineAudioClip`, `ComputeDuckingUseCase` plateaus from caption-cue speech ranges, volume-ramp automation in `AVCompositionBuilder` for preview and export, right-click toggle on audio clips. Ducked volume and fade use defaults (0.25, 0.25s). Settings UI for those values is still open.
+**Status:** Done 2026-12-25. `AudioDuckingSettings` on `TimelineAudioClip`, `ComputeDuckingUseCase` plateaus from caption-cue speech ranges, volume-ramp automation in `AVCompositionBuilder` for preview and export, right-click toggle on audio clips. Ducked volume and fade are adjustable in the Audio inspector tab.
 **Goal:** Auto-lower music under dialogue/voiceover.
 **Scope:** Detect speech regions (from transcript or waveform envelope); gain automation on music clips; export applies ducking.
 **Blocking edges:** Transcript word timings exist (`FR-A1`); audio tracks exist (P3-2).
@@ -84,6 +84,7 @@ Source: EditReady/docs/PRD.md sections 6, 9, 12 and Appendix A/B. Each ticket is
 **Definition of done:** FCPXML round-trip integration test.
 
 ### P5-2 Color basics
+**Status:** Partial 2026-12-25. `.cube` LUT import per clip shipped (`CubeLUT` parser, sampler, CIColorCube rendering, inspector import/clear). Scopes, wheels, and curves still open.
 **Goal:** Extend color correction beyond exposure/contrast/saturation/temperature; scopes.
 **Scope:** Add color wheels/curves optionally; keep `ColorCorrection` struct; waveform/vectorscope preview.
 **Blocking edges:** `ColorInspectorView` exists; `frameColorStatisticsProvider` exists.

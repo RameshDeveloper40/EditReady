@@ -1,7 +1,10 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ColorInspectorView: View {
     let editorViewModel: EditorViewModel
+
+    @State private var showingLUTImporter = false
 
     var body: some View {
         ScrollView {
@@ -37,6 +40,30 @@ struct ColorInspectorView: View {
                     .accessibilityIdentifier("color.preset.\(preset.rawValue)")
                 }
             }
+            Text("LUT")
+                .font(Typography.sectionHeader())
+                .foregroundStyle(ColorPalette.textSecondary)
+            if let lut = editorViewModel.selectedClipLUT {
+                HStack {
+                    Text(lut.title?.isEmpty == false ? lut.title! : "Custom LUT \(lut.size)^3")
+                        .font(Typography.caption())
+                        .foregroundStyle(ColorPalette.textPrimary)
+                        .lineLimit(1)
+                    Spacer()
+                    Button("Clear") {
+                        Task { await editorViewModel.clearLUT(forClipID: clipID) }
+                    }
+                    .buttonStyle(EditorButtonStyle())
+                    .accessibilityIdentifier("color.clearLUT")
+                }
+            } else {
+                Text("No LUT applied. Import a .cube file to grade this clip.")
+                    .font(Typography.caption())
+                    .foregroundStyle(ColorPalette.textSecondary)
+            }
+            Button("Import .cube...") { showingLUTImporter = true }
+                .buttonStyle(EditorButtonStyle())
+                .accessibilityIdentifier("color.importLUT")
             slider("Exposure", range: ColorCorrection.exposureRange, keyPath: \.exposure, clipID: clipID)
             slider("Contrast", range: ColorCorrection.contrastRange, keyPath: \.contrast, clipID: clipID)
             slider("Saturation", range: ColorCorrection.saturationRange, keyPath: \.saturation, clipID: clipID)
@@ -49,6 +76,14 @@ struct ColorInspectorView: View {
                 .buttonStyle(EditorButtonStyle())
                 .disabled(editorViewModel.selectedClipCorrection.isNeutral)
                 .accessibilityIdentifier("color.reset")
+            }
+        }
+        .fileImporter(
+            isPresented: $showingLUTImporter,
+            allowedContentTypes: [UTType(filenameExtension: "cube") ?? .plainText]
+        ) { result in
+            if case .success(let url) = result {
+                Task { await editorViewModel.importLUT(from: url) }
             }
         }
     }

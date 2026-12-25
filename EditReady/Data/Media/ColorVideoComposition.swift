@@ -5,6 +5,7 @@ import Foundation
 nonisolated struct ColorCorrectionEntry: Sendable {
     let range: TimeRange
     let correction: ColorCorrection
+    let lut: CubeLUT?
 }
 
 nonisolated struct ClipVideoTransform: Sendable {
@@ -23,17 +24,22 @@ nonisolated enum ColorCorrectionRenderer {
         timeline.clips.enumerated().map { index, clip in
             ColorCorrectionEntry(
                 range: timeline.timelineRange(ofClipAt: index),
-                correction: clip.colorCorrection
+                correction: clip.colorCorrection,
+                lut: clip.lut
             )
         }
     }
 
     static func correction(at time: Double, in entries: [ColorCorrectionEntry]) -> ColorCorrection {
-        entries.first { $0.range.contains(time) }?.correction ?? .neutral
+        entry(at: time, in: entries)?.correction ?? .neutral
     }
 
-    static func apply(_ correction: ColorCorrection, to image: CIImage) -> CIImage {
-        guard !correction.isNeutral else { return image }
+    static func entry(at time: Double, in entries: [ColorCorrectionEntry]) -> ColorCorrectionEntry? {
+        entries.first { $0.range.contains(time) }
+    }
+
+    static func apply(_ correction: ColorCorrection, lut: CubeLUT? = nil, to image: CIImage) -> CIImage {
+        guard !correction.isNeutral || lut != nil else { return image }
         var output = image
         if correction.exposure != 0, let exposureFilter = CIFilter(name: "CIExposureAdjust") {
             exposureFilter.setValue(output, forKey: kCIInputImageKey)
@@ -55,6 +61,14 @@ nonisolated enum ColorCorrectionRenderer {
             controls.setValue(correction.contrast, forKey: kCIInputContrastKey)
             controls.setValue(correction.saturation, forKey: kCIInputSaturationKey)
             output = controls.outputImage ?? output
+        }
+        if let lut, let cubeFilter = CIFilter(name: "CIColorCube") {
+            cubeFilter.setValue(output, forKey: kCIInputImageKey)
+            cubeFilter.setValue(lut.size, forKey: "inputCubeDimension")
+            var floats = lut.colorCubeFloats()
+            let cubeData = floats.withUnsafeBytes { Data($0) }
+            cubeFilter.setValue(cubeData, forKey: "inputCubeData")
+            output = cubeFilter.outputImage ?? output
         }
         return output
     }

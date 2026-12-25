@@ -24,7 +24,7 @@ pages hosted by Node or a browser. EditReady has no such host today.
 | Keyframes | Caption and motion graphics animation only. No clip transform keyframes | Partial |
 | Markers | Timeline markers with ruler diamonds, persistence, agent commands | Present |
 | WebGL effects and custom shaders | None. Native motion graphics templates render instead | Missing |
-| LUTs | Color presets (Balanced, Cinematic, Vivid, Warm, Cool, Bright, Muted) in the inspector and agent. No `.cube` files | Partial |
+| LUTs | Presets plus `.cube` import per clip, applied in preview and export via CIColorCube. No scopes or wheels | Present |
 | Chroma key | None | Missing |
 | Zoom effects | Timeline zoom only. No camera push or pull moves | Missing |
 | Transitions | FCPXML carries transition references. No transition library or crossfade rendering | Partial |
@@ -62,7 +62,7 @@ pages hosted by Node or a browser. EditReady has no such host today.
 | Screening editor. Watch full size, point at anything | Preview player with scrubbing. Agent references can point at clips and selections, but there is no element pointing on the canvas | Partial |
 | Edit editor with a full timeline | Timeline, inspector tabs for Chat, Transcript, Graphics, Color, and Speed, title and caption editing, export to NLE formats | Present |
 | Canvas planning board | None | Missing |
-| Color editor with scopes, wheels, curves, and `.cube` LUTs | Sliders for exposure, contrast, saturation, and temperature, presets, and match-to-clip. No scopes or wheels | Partial |
+| Color editor with scopes, wheels, curves, and `.cube` LUTs | Sliders, presets, match-to-clip, and `.cube` import per clip. No scopes, wheels, or curves | Partial |
 | Film as `film.html` shots with `frame(t)` | Native AVFoundation composition only | Missing |
 | Per-element overrides that survive agent rewrites | Native per-clip properties. No HTML elements or override layer | Missing |
 | In-shot element move, scale, rotate, retype, restyle, word animation | Title text, color, and style are editable. No element geometry editing | Partial |
@@ -113,6 +113,5 @@ targeted suites before the next item started.
 ## Suggested order for what remains
 
 1. WKWebView shot host prototype with measured capture cost.
-2. `.cube` LUT loading on top of the preset registry.
-3. Edit-session proposals with per-change approval for the agent.
-4. Bundled music and sound-effect library behind the existing media pool.
+2. Edit-session proposals with per-change approval for the agent.
+3. Bundled music and sound-effect library behind the existing media pool.

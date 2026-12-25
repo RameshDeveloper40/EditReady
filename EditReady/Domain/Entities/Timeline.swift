@@ -23,6 +23,7 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Codable, Sendable {
     var speed: Double
     var freezeFrameTime: Double?
     var colorCorrection: ColorCorrection
+    var lut: CubeLUT?
 
     init(
         id: UUID = UUID(),
@@ -30,7 +31,8 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Codable, Sendable {
         sourceRange: TimeRange,
         speed: Double = 1.0,
         freezeFrameTime: Double? = nil,
-        colorCorrection: ColorCorrection = .neutral
+        colorCorrection: ColorCorrection = .neutral,
+        lut: CubeLUT? = nil
     ) {
         self.id = id
         self.assetID = assetID
@@ -40,6 +42,7 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Codable, Sendable {
             min(max($0, sourceRange.start), sourceRange.end)
         }
         self.colorCorrection = colorCorrection
+        self.lut = lut
     }
 
     var duration: Double {
@@ -54,6 +57,7 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Codable, Sendable {
         case speed
         case freezeFrameTime
         case colorCorrection
+        case lut
     }
 
     init(from decoder: any Decoder) throws {
@@ -65,7 +69,8 @@ nonisolated struct TimelineClip: Identifiable, Equatable, Codable, Sendable {
             speed: try container.decodeIfPresent(Double.self, forKey: .speed) ?? 1.0,
             freezeFrameTime: try container.decodeIfPresent(Double.self, forKey: .freezeFrameTime),
             colorCorrection: try container.decodeIfPresent(ColorCorrection.self, forKey: .colorCorrection)
-                ?? .neutral
+                ?? .neutral,
+            lut: try container.decodeIfPresent(CubeLUT.self, forKey: .lut)
         )
     }
 }
@@ -275,7 +280,8 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
                         start: clip.sourceRange.start + (overlapStart - clipRange.start),
                         duration: overlapEnd - overlapStart
                     ),
-                    colorCorrection: clip.colorCorrection
+                    colorCorrection: clip.colorCorrection,
+                    lut: clip.lut
                 )
             )
         }
@@ -482,6 +488,11 @@ nonisolated struct Timeline: Equatable, Codable, Sendable {
     mutating func setColorCorrection(_ correction: ColorCorrection, clipID: UUID) {
         guard let index = index(of: clipID) else { return }
         clips[index].colorCorrection = correction
+    }
+
+    mutating func setLUT(_ lut: CubeLUT?, clipID: UUID) {
+        guard let index = index(of: clipID) else { return }
+        clips[index].lut = lut
     }
 
     mutating func setSpeed(_ speed: Double, clipID: UUID) {

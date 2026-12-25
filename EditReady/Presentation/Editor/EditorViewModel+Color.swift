@@ -9,6 +9,35 @@ extension EditorViewModel {
         return clip.colorCorrection
     }
 
+    var selectedClipLUT: CubeLUT? {
+        guard let selectedClipID,
+              let clip = timeline.clips.first(where: { $0.id == selectedClipID }) else {
+            return nil
+        }
+        return clip.lut
+    }
+
+    func importLUT(from url: URL) async {
+        guard let selectedClipID else { return }
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let lut = try CubeLUT.parse(text)
+            recordHistory()
+            editTimeline { $0.setLUT(lut, clipID: selectedClipID) }
+            await persistAndRefresh()
+        } catch {
+            present(error)
+        }
+    }
+
+    func clearLUT(forClipID clipID: UUID) async {
+        recordHistory()
+        editTimeline { $0.setLUT(nil, clipID: clipID) }
+        await persistAndRefresh()
+    }
+
     func adjustColorCorrection(_ correction: ColorCorrection, forClipID clipID: UUID) {
         guard timeline.clips.contains(where: { $0.id == clipID }) else { return }
         if !isAdjustingColor {

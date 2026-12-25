@@ -28,9 +28,9 @@ natively in Swift. Their code is not copied. OpenChatCut is AGPL-3.0.
   Title track above both.
 - Multiple audio tracks with per-track enable and mute.
 - Audio ducking per clip. Right-click an audio clip and choose Duck Under
-  Speech. The clip drops to quarter volume under caption speech ranges and
-  returns at full volume elsewhere, in preview and in export. One undo
-  restores the change.
+  Speech, then tune ducked volume and fade in the Audio inspector tab. The
+  clip drops under caption speech ranges and returns at full volume
+  elsewhere, in preview and in export. One undo restores the change.
 - Clip move, trim, split at playhead or at a time, delete, and reorder.
   Fifty-step undo and redo. Named versions with restore and delete.
 - Clip speed and freeze frame, edited in the Speed inspector.
@@ -71,6 +71,9 @@ natively in Swift. Their code is not copied. OpenChatCut is AGPL-3.0.
 - Per-clip exposure, contrast, saturation, and temperature in the Color
   inspector.
 - Color match from a reference clip.
+- Custom `.cube` LUTs. Import a LUT file in the Color inspector. It applies
+  to the selected clip in preview and export, persists with the project,
+  and clears in one click. Sizes 2 to 64 are supported.
 - Color correction presets in the inspector and through the agent.
   Balanced, Cinematic, Vivid, Warm, Cool, Bright, and Muted. Asking for
   "cinematic color correction" or plain "color correction" applies the
@@ -121,7 +124,7 @@ These capabilities exist in OpenChatCut or OpenFilm and are tracked in
 [docs/FEATURE-GAPS.md](docs/FEATURE-GAPS.md) as future work. They are not
 claimed as shipped.
 
-- WebGL or shader effects, transitions library, and custom `.cube` LUTs.
+- WebGL or shader effects and a transitions library.
   Color scopes, wheels, and curves.
 - Chroma key, background removal, stabilization, and motion tracking.
 - Loudness measurement, vocal isolation, and voiceover recording.

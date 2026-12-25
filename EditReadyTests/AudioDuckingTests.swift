@@ -96,4 +96,29 @@ struct EditorDuckingActionTests {
         #expect(viewModel.timeline.audioClip(id: audioClip.id)?.ducking == nil)
         viewModel.tearDown()
     }
+
+    @Test func updateDuckingStoresSettingsAndCommitKeepsThem() async {
+        let harness = TestHarness()
+        let viewModel = harness.makeViewModel()
+        await viewModel.load()
+        await viewModel.addAssetToTimeline(MediaAsset(name: "Main", duration: 4, kind: .video))
+        let audioClip = TimelineAudioClip(
+            assetID: viewModel.timeline.clips[0].assetID,
+            sourceRange: TimeRange(start: 0, duration: 4),
+            timelineStart: 0,
+            ducking: .default
+        )
+        viewModel.editTimeline { $0.appendAudioClip(audioClip, trackIndex: 0) }
+
+        viewModel.updateDucking(
+            AudioDuckingSettings(duckedVolume: 0.5, fadeSeconds: 0.8),
+            forAudioClipID: audioClip.id
+        )
+        #expect(viewModel.timeline.audioClip(id: audioClip.id)?.ducking?.duckedVolume == 0.5)
+        #expect(viewModel.timeline.audioClip(id: audioClip.id)?.ducking?.fadeSeconds == 0.8)
+
+        await viewModel.commitDucking()
+        #expect(viewModel.timeline.audioClip(id: audioClip.id)?.ducking?.duckedVolume == 0.5)
+        viewModel.tearDown()
+    }
 }

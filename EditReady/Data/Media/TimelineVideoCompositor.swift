@@ -77,16 +77,17 @@ nonisolated final class TimelineVideoCompositor: NSObject, AVVideoCompositing {
             request.finish(with: error)
             return
         }
-        let correction = ColorCorrectionRenderer.correction(
+        let colorEntry = ColorCorrectionRenderer.entry(
             at: request.compositionTime.seconds,
             in: instruction.colorEntries
         )
+        let correction = colorEntry?.correction ?? .neutral
         let canvasRect = CGRect(origin: .zero, size: instruction.canvasSize)
         sourceBuffer.withUnsafeBuffer { sourcePixelBuffer in
             destination.withUnsafeBuffer { destinationPixelBuffer in
                 let oriented = CIImage(cvPixelBuffer: sourcePixelBuffer)
                     .transformed(by: instruction.transform(at: request.compositionTime.seconds))
-                let corrected = ColorCorrectionRenderer.apply(correction, to: oriented)
+                let corrected = ColorCorrectionRenderer.apply(correction, lut: colorEntry?.lut, to: oriented)
                 let fitted = ColorVideoComposition.aspectFit(corrected, in: instruction.canvasSize)
                 ciContext.render(
                     fitted,
