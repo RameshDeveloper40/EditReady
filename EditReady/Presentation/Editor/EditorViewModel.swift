@@ -61,6 +61,7 @@ final class EditorViewModel {
     }
     var agentEditedClipID: UUID?
     var agentEditClearTask: Task<Void, Never>?
+    var pendingPreviewClipIDs: Set<UUID> = []
     var selectedAudioClipID: UUID?
     var selectedOverlayClipIDs: Set<UUID> = []
     var selectedTitleID: UUID?

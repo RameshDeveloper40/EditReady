@@ -257,6 +257,30 @@ nonisolated struct AgentPlan: Equatable, Sendable {
         self.summary = summary
         self.reply = reply
     }
+
+    func affectedClipIDs(selectedClipID: UUID?, clips: [TimelineClip]) -> Set<UUID> {
+        var ids = Set<UUID>()
+        for command in commands {
+            switch command {
+            case .selectClip(let index):
+                if index >= 1, index <= clips.count {
+                    ids.insert(clips[index - 1].id)
+                }
+            case .setClipSpeed, .setClipExposure, .setClipContrast,
+                 .setClipSaturation, .setClipTemperature, .resetClipColor,
+                 .applyColorCorrectionPreset, .trimSelectedLeading,
+                 .trimSelectedTrailing, .moveSelectedClipLeft,
+                 .moveSelectedClipRight, .deleteSelectedClip,
+                 .splitAtPlayhead:
+                if let selectedClipID {
+                    ids.insert(selectedClipID)
+                }
+            default:
+                break
+            }
+        }
+        return ids
+    }
 }
 
 nonisolated enum AgentCapabilities {

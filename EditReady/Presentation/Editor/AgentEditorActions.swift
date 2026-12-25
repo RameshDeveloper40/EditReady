@@ -7,4 +7,5 @@ protocol AgentEditorActions {
     func timelineDescription() -> String
     func mediaDescription() -> String
     func transcriptDescription() -> String
+    func setPendingEditPreview(plan: AgentPlan?)
 }

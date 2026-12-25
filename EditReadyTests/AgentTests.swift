@@ -75,6 +75,11 @@ private final class StubAgentEditorActions: AgentEditorActions {
     func mediaDescription() -> String { "Media pool: stub." }
     func transcriptDescription() -> String { "Transcript: stub." }
 
+    var previewPlans: [AgentPlan?] = []
+    func setPendingEditPreview(plan: AgentPlan?) {
+        previewPlans.append(plan)
+    }
+
     func perform(_ command: AgentCommand) async -> AgentActionOutcome {
         switch command {
         case .removeFillerWords: return await removeFillerWordsFromTranscript()
@@ -756,6 +761,35 @@ struct AgentChatViewModelTests {
         await viewModel.applyPendingPlan()
         #expect(actions.executedCommands == ["undo"])
         #expect(viewModel.pendingPlan == nil)
+    }
+
+    @Test func pendingPlanSetsPreviewOnEditor() async {
+        let actions = StubAgentEditorActions()
+        let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
+        viewModel.settings.autoApplyEdits = false
+        await viewModel.send("Undo")
+        #expect(actions.previewPlans.count == 1)
+        #expect(actions.previewPlans.first??.commands == [.undo])
+    }
+
+    @Test func applyingPendingPlanClearsPreview() async {
+        let actions = StubAgentEditorActions()
+        let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
+        viewModel.settings.autoApplyEdits = false
+        await viewModel.send("Undo")
+        await viewModel.applyPendingPlan()
+        #expect(actions.previewPlans.count == 2)
+        #expect(actions.previewPlans.last??.commands == nil)
+    }
+
+    @Test func discardingPendingPlanClearsPreview() async {
+        let actions = StubAgentEditorActions()
+        let viewModel = AgentChatViewModel(editor: actions, memoryStore: StubAgentMemoryStore(), defaults: makeDefaults(), modelConfigurationStore: StubAgentModelConfigurationStore(), interpreterFactory: StubAgentInterpreterFactory())
+        viewModel.settings.autoApplyEdits = false
+        await viewModel.send("Undo")
+        viewModel.discardPendingPlan()
+        #expect(actions.previewPlans.count == 2)
+        #expect(actions.previewPlans.last??.commands == nil)
     }
 
     @Test func discardingProposalDoesNotExecute() async {

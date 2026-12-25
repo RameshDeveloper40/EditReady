@@ -7,6 +7,7 @@ struct TimelineClipView: View {
     let pixelsPerSecond: Double
     let isSelected: Bool
     var isAgentEdited: Bool = false
+    var isPendingAgentEdit: Bool = false
     let onSelect: (Bool) -> Void
     let onTrim: (TimelineClipEdge, Double) -> Void
     let onTrimEnded: () -> Void
@@ -47,8 +48,11 @@ struct TimelineClipView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(
-                    (isSelected || isAgentEdited) ? ColorPalette.accent : ColorPalette.border,
-                    lineWidth: isAgentEdited ? 3 : (isSelected ? 2 : 1)
+                    (isSelected || isAgentEdited || isPendingAgentEdit) ? ColorPalette.accent : ColorPalette.border,
+                    style: StrokeStyle(
+                        lineWidth: isAgentEdited ? 3 : (isPendingAgentEdit ? 2 : (isSelected ? 2 : 1)),
+                        dash: isPendingAgentEdit ? [5, 3] : []
+                    )
                 )
         )
         .contentShape(Rectangle())
@@ -65,7 +69,13 @@ struct TimelineClipView: View {
             Button("Delete", role: .destructive) { onDelete() }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isAgentEdited ? "\(name) clip, \(clip.duration.clockLabel), edited by agent" : "\(name) clip, \(clip.duration.clockLabel)")
+        .accessibilityLabel(
+            isAgentEdited
+                ? "\(name) clip, \(clip.duration.clockLabel), edited by agent"
+                : isPendingAgentEdit
+                    ? "\(name) clip, \(clip.duration.clockLabel), pending agent edit"
+                    : "\(name) clip, \(clip.duration.clockLabel)"
+        )
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityIdentifier("timeline.videoClip")
     }

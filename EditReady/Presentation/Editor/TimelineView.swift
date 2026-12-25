@@ -221,6 +221,7 @@ struct TimelineView: View {
                     pixelsPerSecond: pixelsPerSecond,
                     isSelected: viewModel.selectedClipIDs.contains(clip.id),
                     isAgentEdited: viewModel.agentEditedClipID == clip.id,
+                    isPendingAgentEdit: viewModel.pendingPreviewClipIDs.contains(clip.id),
                     onSelect: { extending in
                         if extending {
                             viewModel.toggleClipSelection(id: clip.id)

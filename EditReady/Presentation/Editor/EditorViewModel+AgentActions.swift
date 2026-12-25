@@ -254,6 +254,17 @@ extension EditorViewModel {
         }
     }
 
+    func setPendingEditPreview(plan: AgentPlan?) {
+        guard let plan else {
+            pendingPreviewClipIDs = []
+            return
+        }
+        pendingPreviewClipIDs = plan.affectedClipIDs(
+            selectedClipID: selectedClipID,
+            clips: timeline.clips
+        )
+    }
+
     func timelineDescription() -> String {
         DescribeTimelineUseCase().execute(timeline: timeline, captions: captionCues)
     }

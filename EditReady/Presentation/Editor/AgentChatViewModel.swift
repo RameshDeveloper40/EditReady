@@ -289,6 +289,7 @@ final class AgentChatViewModel {
     func applyPendingPlan() async {
         guard let plan = pendingPlan else { return }
         pendingPlan = nil
+        editor.setPendingEditPreview(plan: nil)
         let report = await execute(plan.commands)
         appendReply(for: plan, report: report)
     }
@@ -296,6 +297,7 @@ final class AgentChatViewModel {
     func discardPendingPlan() {
         guard let plan = pendingPlan else { return }
         pendingPlan = nil
+        editor.setPendingEditPreview(plan: nil)
         messages.append(AgentMessage(role: .assistant, text: "Discarded. \(plan.summary)"))
     }
 
@@ -370,6 +372,7 @@ final class AgentChatViewModel {
     private func handle(_ plan: AgentPlan) async -> AgentCommandReport {
         guard settings.autoApplyEdits else {
             pendingPlan = plan
+            editor.setPendingEditPreview(plan: plan)
             let proposal = plan.reply.map { "\($0) \(plan.summary)" } ?? plan.summary
             messages.append(AgentMessage(role: .assistant, text: "\(proposal) Apply? Auto-apply edits is off."))
             return AgentCommandReport()
@@ -398,6 +401,7 @@ final class AgentChatViewModel {
         }
         let heldPlan = AgentPlan(commands: heldCommands, summary: AgentCommandSummary.make(for: heldCommands))
         pendingPlan = heldPlan
+        editor.setPendingEditPreview(plan: heldPlan)
         let allowedSummary = allowedReport.performedCommands.isEmpty
             ? ""
             : AgentCommandSummary.make(for: allowedReport.performedCommands) + " "
